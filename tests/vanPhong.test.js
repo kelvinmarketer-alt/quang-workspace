@@ -26,6 +26,16 @@ describe("cầu nối /van-phong", () => {
     expect(r.status).toBe(200);
     expect(await r.text()).toBe("ok /van-phong/viec/abc");
   });
+  it("file /assets/ cũ đã bị thay (bên kia trả trang HTML) → 404 thật để trang tự tải lại; file còn → trả nguyên", async () => {
+    vi.stubGlobal("fetch", async () => new Response("<!doctype html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
+    const r = await onRequest({ request: new Request("https://boss.2bkin.io.vn/van-phong/assets/index-OLD.css") });
+    expect(r.status).toBe(404);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    vi.stubGlobal("fetch", async () => new Response("a{}", { status: 200, headers: { "content-type": "text/css" } }));
+    const ok = await onRequest({ request: new Request("https://boss.2bkin.io.vn/van-phong/assets/index-NEW.css") });
+    expect(ok.status).toBe(200);
+    expect(await ok.text()).toBe("a{}");
+  });
   it("chuyển hướng trả về tên miền pages.dev → đổi lại về tên miền đang mở", async () => {
     vi.stubGlobal("fetch", async () => new Response(null, { status: 302, headers: { location: `${PROD}/van-phong/dang-nhap` } }));
     const r = await onRequest({ request: new Request("https://boss.2bkin.io.vn/van-phong/x") });

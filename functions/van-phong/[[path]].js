@@ -13,6 +13,10 @@ export async function onRequest({ request }) {
   if (url.pathname === "/van-phong") return Response.redirect(`${url.origin}/van-phong/${url.search}`, 301);
   const target = originFor(url.hostname) + url.pathname + url.search;
   const res = await fetch(new Request(target, request), { redirect: "manual" });
+  // 30/11/2026: file /assets/ không còn (trang cũ xin bản trước lần cập nhật) → bên kia trả trang HTML 200 → trình duyệt bỏ hết giao diện.
+  // Trả 404 thật để trang biết lỗi và tự tải lại (đoạn chặn trong index.html).
+  if (/^\/van-phong\/assets\//.test(url.pathname) && (res.headers.get("content-type") || "").includes("text/html"))
+    return new Response("Không còn file này (đã có bản mới) — tải lại trang.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const out = new Response(res.body, res);
   // Văn phòng trả chuyển hướng tuyệt đối về tên miền của nó → đổi lại về tên miền đang mở
   const loc = res.headers.get("location");

@@ -6,6 +6,9 @@
     <link rel="apple-touch-icon" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Quang Workspace — Quản lý công việc & dòng tiền</title>
+    <!-- 30/11/2026: trang mở từ trước lần cập nhật xin file giao diện/JS cũ đã bị thay → trang mất hết giao diện (chữ Times, menu trơn).
+         Gặp file /assets/ lỗi hoặc CSS không áp được → tự tải lại 1 lần (cách nhau ≥30 giây để không lặp vô hạn) -->
+    <script>(function(){var K="asset-reload";function go(){try{var l=+sessionStorage.getItem(K)||0;if(Date.now()-l<30000)return;sessionStorage.setItem(K,String(Date.now()))}catch(_){return}location.reload()}addEventListener("error",function(e){var t=e.target;if(!t||!t.tagName)return;var u=t.href||t.src||"";if(/\/assets\//.test(u)&&(t.tagName==="SCRIPT"||(t.tagName==="LINK"&&/stylesheet|modulepreload/.test(t.rel))))go()},true);addEventListener("load",function(){var a=document.querySelectorAll('link[rel="stylesheet"][href*="/assets/"]');for(var i=0;i<a.length;i++){var s=a[i].sheet,n=0;try{n=s?s.cssRules.length:0}catch(_){n=1}if(!n){go();return}}})})()</script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="description" content="Không gian làm việc riêng: công việc, dự án, dòng tiền, quảng cáo và giao dịch." />
     <meta name="robots" content="noindex, nofollow" />
