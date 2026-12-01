@@ -98,7 +98,7 @@ export function suggest(qRaw, { coins = [], fx = [], watched = new Set(), limit 
   const q = String(qRaw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/USDT$/, "");
   if (!q) return [];
   const score = (v, sym) => {
-    const nm = nameOf(v, sym).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/[^A-Z0-9]/g, ""); // gõ "vang" ra Vàng
+    const nm = (v === "forex" ? FX_NAMES[sym] || "" : COIN_NAMES[sym] || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/[^A-Z0-9]/g, ""); // gõ "vang" ra Vàng; KHÔNG khớp đuôi "/ Tether" (gõ "eth" từng ra cả BTC)
     const s = sym === q ? 0 : sym.startsWith(q) ? 1 : sym.includes(q) ? 2 : nm.includes(q) ? 3 : 9;
     return s === 9 ? null : s * 2 - (watched.has(`${v}:${sym}`) ? 1 : 0);
   };

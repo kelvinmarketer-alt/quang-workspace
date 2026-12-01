@@ -48,7 +48,7 @@ function SymSearch({ coins, fxList, watched, onChoose, canFx }) {
     else if (e.key === "Escape") { setOpen(false); e.currentTarget.blur(); }
   };
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative z-30">{/* z-30: khung có hiệu ứng (transform) → ô gợi ý phải nổi trên danh sách bên dưới */}
       <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 focus-within:border-amber-400">
         <Search size={15} className="shrink-0 text-slate-400" />
         <input id="mkt-search" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); setErr(""); }} onFocus={() => setOpen(true)} onKeyDown={onKey}

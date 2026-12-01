@@ -18,6 +18,9 @@ describe("gợi ý mã (trang Thị trường)", () => {
     expect(suggest("", { coins, fx })).toEqual([]);
     expect(nameOf("forex", "XAUUSD")).toMatch(/Vàng/);
   });
+  it("gõ ETH không ra BTC (tên 'Tether' không tính)", () => {
+    expect(suggest("eth", { coins, fx }).map((x) => x.sym)).not.toContain("BTC");
+  });
   it("giá Forex: thay đổi theo giá mở nến ngày", () => {
     const q = fxQuote({ q: { XAUUSD: { bid: 2650, digits: 2, f: { "1d": [0, 2600, 2660, 2590, 2650, 1] } } } }, "XAUUSD");
     expect(q.chg).toBe(50);
