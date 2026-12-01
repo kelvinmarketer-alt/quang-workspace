@@ -18,8 +18,13 @@ describe("gợi ý mã (trang Thị trường)", () => {
     expect(suggest("", { coins, fx })).toEqual([]);
     expect(nameOf("forex", "XAUUSD")).toMatch(/Vàng/);
   });
-  it("gõ ETH không ra BTC (tên 'Tether' không tính)", () => {
-    expect(suggest("eth", { coins, fx }).map((x) => x.sym)).not.toContain("BTC");
+  it("gõ ETH không ra BTC / XAUT (chữ 'eth' nằm giữa tên 'Tether' không tính)", () => {
+    const list = [...coins, { base: "XAUT", price: 3600, pct: 0 }, { base: "ETHFI", price: 0.4, pct: 0 }];
+    const r = suggest("eth", { coins: list, fx: ["ETHUSD"] }).map((x) => x.sym);
+    expect(r).not.toContain("BTC");
+    expect(r).not.toContain("XAUT");
+    expect(r).toEqual(expect.arrayContaining(["ETHFI", "ETHUSD"]));
+    expect(suggest("gold", { coins: list, fx: [] }).map((x) => x.sym)).toEqual(["XAUT"]); // tìm theo đầu từ vẫn chạy
   });
   it("giá Forex: thay đổi theo giá mở nến ngày", () => {
     const q = fxQuote({ q: { XAUUSD: { bid: 2650, digits: 2, f: { "1d": [0, 2600, 2660, 2590, 2650, 1] } } } }, "XAUUSD");

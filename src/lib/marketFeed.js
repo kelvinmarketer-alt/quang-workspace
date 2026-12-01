@@ -98,8 +98,9 @@ export function suggest(qRaw, { coins = [], fx = [], watched = new Set(), limit 
   const q = String(qRaw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/USDT$/, "");
   if (!q) return [];
   const score = (v, sym) => {
-    const nm = (v === "forex" ? FX_NAMES[sym] || "" : COIN_NAMES[sym] || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/[^A-Z0-9]/g, ""); // gõ "vang" ra Vàng; KHÔNG khớp đuôi "/ Tether" (gõ "eth" từng ra cả BTC)
-    const s = sym === q ? 0 : sym.startsWith(q) ? 1 : sym.includes(q) ? 2 : nm.includes(q) ? 3 : 9;
+    // Tên: chỉ khớp ĐẦU TỪNG TỪ (gõ "vang" ra Vàng) — không khớp giữa từ: "eth" từng ra XAUT vì tên "Tether Gold"
+    const words = (v === "forex" ? FX_NAMES[sym] || "" : COIN_NAMES[sym] || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+    const s = sym === q ? 0 : sym.startsWith(q) ? 1 : sym.includes(q) ? 2 : words.some((w) => w.startsWith(q)) ? 3 : 9;
     return s === 9 ? null : s * 2 - (watched.has(`${v}:${sym}`) ? 1 : 0);
   };
   const out = [];
