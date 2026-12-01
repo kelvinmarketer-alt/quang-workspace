@@ -1,8 +1,9 @@
 // 01/12/2026: Quỹ ngân hàng — mỗi tài khoản / quỹ nhóm Techcombank là 1 quỹ; số dư + tiền vào/ra lấy từ tin báo biến động số dư
 // (bộ nghe Zalo trên máy bàn ghi vào qws_bank_tx). Chỉ chủ tài khoản thấy. Xem src/lib/bank.js.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Landmark, Pencil, RefreshCw, Repeat, Wifi, WifiOff, X } from "lucide-react";
-import { Badge, Card, formatShort, formatVND } from "../ui.jsx";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Landmark, Pencil, RefreshCw, Repeat, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
+import { num } from "./fundUtil.js";
 import { KIND_LABEL, accountsView, internalIds, loadBank, monthSummary, saveAccount, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 
 const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
@@ -17,6 +18,7 @@ export default function BankAccounts({ cats = [], setToast }) {
   const [month, setMonth] = useState(() => vnMonth(new Date().toISOString()));
   const [sel, setSel] = useState(null); // tài khoản đang lọc
   const [edit, setEdit] = useState(null); // { tail, name }
+  const [balEdit, setBalEdit] = useState(null); // { tail, value } — sửa số dư tay (chuyển giữa các quỹ của sếp ngân hàng không báo)
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -54,6 +56,16 @@ export default function BankAccounts({ cats = [], setToast }) {
     const tail = edit.tail;
     setEdit(null);
     try { await saveAccount(tail, { name }); } catch (e) { setToast?.({ text: "Chưa lưu được tên: " + e.message }); load(); }
+  };
+
+  const saveBalance = async () => {
+    const { tail, value } = balEdit;
+    const n = num(value);
+    setBalEdit(null);
+    if (!(n >= 0) || value === "") return;
+    const at = new Date().toISOString();
+    setData((d) => ({ ...d, accounts: d.accounts.some((a) => a.tail === tail) ? d.accounts.map((a) => (a.tail === tail ? { ...a, opening_balance: n, opening_at: at } : a)) : [...d.accounts, { tail, name: `Tài khoản ••${tail}`, kind: "main", sort: 50, opening_balance: n, opening_at: at }] }));
+    try { await saveAccount(tail, { opening_balance: n, opening_at: at }); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
   };
 
   if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ ngân hàng…</div></Card>;
@@ -116,6 +128,15 @@ export default function BankAccounts({ cats = [], setToast }) {
                       </div>
                     )}
                   </button>
+                  {balEdit?.tail === a.tail ? (
+                    <form className="mt-2 flex items-center gap-1 border-t border-slate-50 pt-2" onSubmit={(e) => { e.preventDefault(); saveBalance(); }}>
+                      <label className="min-w-0 flex-1"><span className="sr-only">Số dư hiện tại</span><MoneyInput value={balEdit.value} onChange={(v) => setBalEdit({ ...balEdit, value: v })} autoFocus placeholder="Số dư trên app ngân hàng" className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm font-bold" /></label>
+                      <button type="submit" aria-label="Lưu số dư" title="Lưu số dư" className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50"><Check size={15} /></button>
+                      <button type="button" onClick={() => setBalEdit(null)} aria-label="Huỷ" title="Huỷ" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={15} /></button>
+                    </form>
+                  ) : (
+                    <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
+                  )}
                 </div>
               );
             })}
@@ -127,7 +148,7 @@ export default function BankAccounts({ cats = [], setToast }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-sm font-extrabold text-slate-900">Dòng tiền {sel ? `· ${nameOf[sel]}` : "· tất cả tài khoản"}</div>
-            <div className="text-[11px] text-slate-400">Không tính tiền chuyển qua lại giữa các tài khoản của sếp</div>
+            <div className="text-[11px] text-slate-400">Chỉ có giao dịch với người khác — Techcombank không báo khi sếp chuyển giữa các tài khoản / quỹ của mình</div>
           </div>
           <div className="flex items-center gap-1">
             {sel && <button onClick={() => setSel(null)} className="mr-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Xem tất cả</button>}
