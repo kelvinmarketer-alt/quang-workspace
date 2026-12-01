@@ -572,6 +572,12 @@ html.theme-dark .card.pop-solid { background: #0a1120; backdrop-filter: none; -w
 html.theme-dark[data-skin="graphite"] .card.pop-solid { background: #121418; }
 html.theme-dark[data-skin="aurora"] .card.pop-solid { background: #151230; backdrop-filter: none; -webkit-backdrop-filter: none; }
 html.theme-dark[data-skin="terminal"] .card.pop-solid { background: #0b101c; }
+/* 01/12: ô gợi ý tìm mã (trang Thị trường) — nền đặc, KHÔNG dùng .card (motion.js gắn hiệu ứng hiện dần cho mọi .card → ô gợi ý mờ lúc mới hiện) */
+.mkt-pop { background: #fff; border: 1px solid #eceef4; }
+html.theme-dark .mkt-pop { background: #0a1120; border-color: rgba(45,212,191,.18); }
+html.theme-dark[data-skin="graphite"] .mkt-pop { background: #121418; border-color: rgba(255,255,255,.1); }
+html.theme-dark[data-skin="aurora"] .mkt-pop { background: #151230; border-color: rgba(255,255,255,.12); }
+html.theme-dark[data-skin="terminal"] .mkt-pop { background: #0b101c; border-color: #1a2337; }
 html.theme-dark[data-skin="terminal"] :is(.tab-active, .nav-active) { background: rgba(255,178,36,.1) !important; color: #ffb224 !important; box-shadow: inset 0 -2px 0 #ffb224 !important; text-shadow: none; }
 html.theme-dark[data-skin="terminal"] .bento .bg-slate-900:not(.tab-active) { background: #ffb224 !important; color: #1a1000 !important; }
 html.theme-dark[data-skin="terminal"] .bento .bg-slate-900:not(.tab-active) :is(.text-white, svg), html.theme-dark[data-skin="terminal"] .bento .bg-slate-900.text-white:not(.tab-active) { color: #1a1000 !important; }

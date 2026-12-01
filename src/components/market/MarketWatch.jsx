@@ -58,7 +58,7 @@ function SymSearch({ coins, fxList, watched, onChoose, canFx }) {
         {busy ? <Loader2 size={14} className="shrink-0 animate-spin text-slate-400" /> : q && <button type="button" aria-label="Xoá ô tìm" onClick={() => { setQ(""); setErr(""); }} className="shrink-0 text-slate-400 hover:text-slate-600"><X size={14} /></button>}
       </label>
       {open && q && (
-        <div id="mkt-suggest" role="listbox" className="card pop-solid absolute inset-x-0 top-full z-40 mt-1 overflow-hidden !rounded-xl !p-0 shadow-xl">
+        <div id="mkt-suggest" role="listbox" className="mkt-pop absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl shadow-xl">
           {items.length ? items.map((it, i) => {
             const on = watched.has(`${it.v}:${it.sym}`);
             return (
