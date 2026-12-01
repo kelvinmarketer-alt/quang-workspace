@@ -139,7 +139,7 @@ export default function Ads() {
       </Card>
 
       <TokenBanner warns={tokenWarns} officeErr={officeTokErr} isOwner={isOwner} />
-      <AdsAnswer diag={diag} tot={tot} group={group} live={live} />
+      <div className={`transition-opacity ${stale ? "opacity-50" : ""}`}><AdsAnswer diag={diag} tot={tot} group={group} live={live} /></div>
       <AlertsPanel tick={data?.updatedAt} />
 
       <div className="flex flex-wrap items-center gap-2 px-3 sm:px-0">

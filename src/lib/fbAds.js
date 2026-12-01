@@ -33,7 +33,8 @@ export const statusOf = (s) => STATUS[s] || [s || "—", "slate"];
 // Mục tiêu từng chiến dịch của 1 TK: { byId: {id: goal}, byName: {name: goal} } (theo optimization_goal của nhóm QC)
 const GOAL_CACHE = new Map();
 export async function loadCampaignGoals(accountId) {
-  const c = GOAL_CACHE.get(accountId);
+  // 01/12: mở lại trang (mất cache trong RAM) → dùng bản trong máy nếu chưa quá 30 phút, khỏi gọi Facebook lại (trước: 8 lượt ~2 giây mỗi lần mở)
+  const c = GOAL_CACHE.get(accountId) || (() => { try { const x = JSON.parse(localStorage.getItem("qws-swr:goals:" + accountId) || "null"); if (x?.v) GOAL_CACHE.set(accountId, x); return x?.v ? x : null; } catch { return null; } })();
   if (c && Date.now() - c.at < 1800000) return c.v;
   const j = await actGet(accountId, "campaigns", { fields: "id,name,objective,adsets.limit(50){optimization_goal}", limit: "300" });
   const byId = {}, byName = {};

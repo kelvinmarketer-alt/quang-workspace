@@ -107,13 +107,17 @@ export function BalanceBox({ a, onChanged }) {
   );
 }
 
+// 01/12: nhớ danh sách cảnh báo trong máy → mở trang hiện ngay, không bật ra sau ~1 giây đẩy cả trang xuống (giật bố cục). Đăng xuất là xoá (qws-swr:).
+const ALERT_LS = (u) => `qws-swr:ads-alerts:${u}`;
+const alertsSaved = (u) => { try { const c = JSON.parse(localStorage.getItem(ALERT_LS(u)) || "null"); return Array.isArray(c?.v) ? c.v.filter((x) => Date.now() - Date.parse(x.sent_at) < 2 * 86400000) : null; } catch { return null; } };
 export function AlertsPanel({ tick }) {
-  const [list, setList] = useState(null);
+  const { myEmail = "" } = useData();
+  const [list, setList] = useState(() => alertsSaved(myEmail));
   const [all, setAll] = useState(false);
   const [openG, setOpenG] = useState(null);
   const [err, setErr] = useState("");
   const [retry, setRetry] = useState(0);
-  useEffect(() => { setErr(""); invoke({ mode: "alerts_list" }).then((d) => setList(d?.alerts || [])).catch((e) => setErr(e.message || String(e))); }, [tick, retry]);
+  useEffect(() => { setErr(""); invoke({ mode: "alerts_list" }).then((d) => { const v = d?.alerts || []; setList(v); try { localStorage.setItem(ALERT_LS(myEmail), JSON.stringify({ at: Date.now(), v })); } catch { /* đầy bộ nhớ → bỏ qua */ } }).catch((e) => setErr(e.message || String(e))); }, [tick, retry, myEmail]);
   // 10/11: gom theo tài khoản / thương hiệu (trước liệt kê rời 30+ dòng). Loại nặng (hết / sắp hết tiền, bị từ chối, lỗi) lên đầu.
   const groups = useMemo(() => {
     const m = new Map();

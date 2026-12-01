@@ -903,12 +903,15 @@ Deno.serve(async (req) => {
       const days = Math.round((Date.parse(until) - Date.parse(since)) / 86400000) + 1;
       prev = { since: addDays(since, -days), until: addDays(since, -1) };
     }
-    const [meta, google] = await Promise.all([
+    // 01/12: số dư (sổ nạp + chi từ mốc) chạy SONG SONG với số liệu kỳ — trước chạy nối đuôi sau cùng, cộng thêm ~1-2 giây mỗi lần tải
+    const balP = ledgers(ACCOUNTS.map((a: any) => a.id))
+      .then((mLed) => Promise.all(ACCOUNTS.map((a: any) => (mLed[a.id] ? metaBalance(a, mLed[a.id]).catch(() => null) : null))))
+      .catch(() => ACCOUNTS.map(() => null));
+    const [meta, google, mBal] = await Promise.all([
       Promise.all(ACCOUNTS.map((a: any) => fetchAccount(a, isToday ? "today" : since, isToday ? "today" : until, prev))),
       gadsReport(since, until, prev).catch((e) => [{ id: "g-error", platform: "google", name: "Google Ads", group: "conv", error: String((e as Error).message || e) }]),
+      balP,
     ]);
-    const mLed = await ledgers(ACCOUNTS.map((a: any) => a.id));
-    const mBal = await Promise.all(ACCOUNTS.map((a: any) => (mLed[a.id] ? metaBalance(a, mLed[a.id]).catch(() => null) : null)));
     const all = [...meta.map((a: any, i: number) => ({ ...a, platform: "meta", bal: mBal[i] })), ...google];
     // Thành viên bị giới hạn dự án: chỉ TK của khách được giao (Meta theo brand/tên/nguồn đã gắn · Google theo tên/nguồn)
     const accounts = scope ? all.filter((a: any) => inScopeAcc(scope, a)) : all;
