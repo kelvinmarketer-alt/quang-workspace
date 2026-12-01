@@ -28,15 +28,21 @@ export function guessCustomer(name, customers) {
 }
 export const siteKey = (domain) => String(domain || "").replace(/^www\./, "").split(".")[0];
 
-// ---------- tải số liệu (nhớ 20 phút trong tab) ----------
-const TTL = 20 * 60000, CK = "qws-report-v2"; // v2 (11/11): thêm ngày có số đầu/cuối của từng web/page để kiểm đủ số
+// ---------- tải số liệu ----------
+// 01/12: nhớ trong máy (localStorage, theo tài khoản chủ) thay vì chỉ trong tab — mở tab mới / mở lại app hiện ngay số lần trước
+// (≤36 giờ) rồi tự tải số mới phía sau; số còn mới (<20 phút) thì không tải lại. Trước đây mỗi lần mở app chờ ~6 giây.
+const TTL = 20 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
 let MEM = null;
-const readCache = (key) => {
-  if (MEM && MEM.key === key && Date.now() - MEM.at < TTL) return MEM;
-  try { const c = JSON.parse(sessionStorage.getItem(CK) || "null"); if (c && c.key === key && Date.now() - c.at < TTL) return (MEM = c); } catch { /* bỏ qua */ }
+const lsKey = (uid) => `${CK}:${uid}`;
+const isFresh = (c, key) => !!c && c.key === key && Date.now() - c.at < TTL;
+const readAny = (uid) => {
+  if (!uid) return null;
+  if (MEM && MEM.uid === uid && Date.now() - MEM.at < STALE) return MEM;
+  try { const c = JSON.parse(localStorage.getItem(lsKey(uid)) || "null"); if (c && c.uid === uid && Date.now() - c.at < STALE) return (MEM = c); } catch { /* bỏ qua */ }
   return null;
 };
-const writeCache = (v) => { MEM = v; try { sessionStorage.setItem(CK, JSON.stringify(v)); } catch { /* đầy bộ nhớ → chỉ giữ trong RAM */ } };
+const writeCache = (v) => { MEM = v; try { localStorage.setItem(lsKey(v.uid), JSON.stringify(v)); } catch { /* đầy bộ nhớ → chỉ giữ trong RAM */ } };
+try { sessionStorage.removeItem("qws-report-v2"); } catch { /* bỏ bản cũ */ }
 
 async function pool(list, n, fn) {
   const out = new Array(list.length); let i = 0;
@@ -80,29 +86,38 @@ async function loadAll(P, settings, adsResults) {
   return { ads: a, web: w, pages: p, errors };
 }
 
-export function dropReportCache() { MEM = null; try { sessionStorage.removeItem(CK); } catch { /* bỏ qua */ } }
+export function dropReportCache() {
+  MEM = null;
+  try { Object.keys(localStorage).filter((k) => k.startsWith(CK + ":")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ }
+}
 
 
 // Bản số liệu đang nhớ (không tải mới) — cho chuông thông báo
-export function peekReportData() {
-  if (MEM) return MEM;
-  try { return JSON.parse(sessionStorage.getItem(CK) || "null"); } catch { return null; }
-}
+export function peekReportData(uid) { return readAny(uid); }
 
 // Hook: số liệu thô các kênh (chỉ chủ). reload(true) = bỏ bộ nhớ, tải lại.
 export function useReportData(days = 30) {
-  const { isOwner, settings = {}, adsResults } = useData();
+  const { isOwner, ownerId, settings = {}, adsResults } = useData();
   const P = useMemo(() => reportPeriod(days), [days]);
   const key = `${P.since}_${P.until}`;
-  const [st, setSt] = useState(() => ({ data: readCache(key), loading: false }));
+  const uid = isOwner ? ownerId : null;
+  const [st, setSt] = useState(() => ({ data: readAny(uid), loading: false }));
   const load = useCallback((force) => {
-    if (!isOwner) return;
-    if (!force) { const c = readCache(key); if (c) { setSt({ data: c, loading: false }); return; } }
-    setSt((s) => ({ ...s, loading: true }));
-    // 01/11: kênh nào lỗi (mất mạng, đứt giữa chừng) thì KHÔNG nhớ 20 phút — lần mở sau lấy lại, không giữ kết quả rỗng
-    loadAll(P, settings, adsResults).then((d) => { const v = { key, at: Date.now(), ...d }; if (!d.errors?.length) writeCache(v); else MEM = v; setSt({ data: v, loading: false }); })
-      .catch((e) => setSt((s) => ({ ...s, loading: false, data: s.data || { errors: [e.message] } })));
-  }, [isOwner, key]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!uid) return;
+    const c = readAny(uid);
+    if (!force && isFresh(c, key)) { setSt({ data: c, loading: false }); return; }
+    // số cũ (kỳ trước / quá 20 phút) vẫn hiện trong lúc tải số mới
+    setSt((s) => ({ data: s.data || c, loading: true }));
+    // 01/11: kênh nào lỗi (mất mạng, đứt giữa chừng) thì KHÔNG nhớ — lần mở sau lấy lại, không giữ kết quả rỗng
+    loadAll(P, settings, adsResults).then((d) => {
+      const v = { key, uid, at: Date.now(), ...d };
+      const old = readAny(uid);
+      if (!d.errors?.length) writeCache(v);
+      else if (old) { setSt({ data: { ...old, errors: d.errors }, loading: false }); return; } // lỗi tạm → giữ số cũ, báo lỗi
+      else MEM = v;
+      setSt({ data: v, loading: false });
+    }).catch((e) => setSt((s) => ({ ...s, loading: false, data: s.data || { errors: [e.message] } })));
+  }, [uid, key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(false); }, [load]);
   return { ...st, period: P, reload: () => load(true) };
 }

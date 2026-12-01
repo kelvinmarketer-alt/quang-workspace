@@ -39,12 +39,18 @@ export const DEFAULT_OFFICE_PREFS = {
 };
 
 // Ai được vào Văn phòng AI: chủ, hoặc tài khoản phụ đã được chủ thêm (bảng office_members)
+// 01/12: nhiều chỗ cùng hỏi lúc mở app (trước gọi máy chủ 3 lần) → dùng chung 1 lần hỏi trong 60 giây
+let MEMB = null;
+const myMembership = () => {
+  if (!MEMB || Date.now() - MEMB.at > 60000) { MEMB = { at: Date.now(), p: supabase.rpc("office_my_membership").then(({ data }) => !!data?.length, () => false) }; }
+  return MEMB.p;
+};
 export function useOfficeAccess(isOwner) {
   const [ok, setOk] = useState(!!isOwner);
   useEffect(() => {
     if (isOwner) { setOk(true); return; }
     let alive = true;
-    supabase.rpc("office_my_membership").then(({ data }) => { if (alive) setOk(!!data?.length); });
+    myMembership().then((v) => { if (alive) setOk(v); });
     return () => { alive = false; };
   }, [isOwner]);
   return ok;

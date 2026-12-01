@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Coins, Wallet, CandlestickChart, Loader2, Bot, Radio, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
 import { useData } from "../lib/store.jsx";
+import { useOwnerUi } from "../lib/ownerUi.js";
 import { fmtNum } from "../lib/format.js";
 import { cfgOf } from "../lib/paperBot.js";
 import { supabase } from "../lib/supabase.js";
@@ -73,7 +74,11 @@ function RiskRules({ live = false }) {
 }
 
 export default function Coin() {
-  const { isOwner, perms = [] } = useData();
+  const { isOwner: ownerReal, perms = [] } = useData();
+  // 01/12 (CLS 0,44): chủ app chưa xác định → trước đây rơi tạm sang tab khác (+ khung Quy tắc rủi ro) rồi nhảy về tab nhớ.
+  // Nay giữ thanh tab theo lần trước + khung chờ, chưa vẽ nội dung cho tới khi biết chủ.
+  const { ownerUi, pending } = useOwnerUi();
+  const isOwner = pending ? ownerUi : ownerReal;
   // Tab theo quyền (21/10): chủ thấy hết; thành viên thấy tab được cấp (Tổng quan Coin luôn chỉ chủ)
   const allowTab = { overview: isOwner, invest: !isOwner && perms.includes("coinInvest"), /* 10/11: chủ — Đầu tư gộp vào Tổng quan; tài khoản phụ có quyền Đầu tư vẫn thấy tab riêng */ market: isOwner || perms.includes("coinMarket"), trade: isOwner || perms.includes("coinDemo") || perms.includes("coinLive"), forex: isOwner };
   const allowSub = { bot: isOwner || perms.includes("coinDemo"), live: isOwner || perms.includes("coinLive") };
@@ -136,6 +141,7 @@ export default function Coin() {
         ))}
       </div>
       </div>
+      {pending ? fb : (<>
       {isOwner && (seen.overview || cur === "overview") && <div className={cur === "overview" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "overview"} slot={<CoinOverview active={cur === "overview"} go={pick} noAssets />} /></Suspense></div>}
       {allowTab.invest && (seen.invest || cur === "invest") && <div className={cur === "invest" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "invest"} /></Suspense></div>}
       {allowTab.market && (seen.market || cur === "market") && (
@@ -155,6 +161,7 @@ export default function Coin() {
       )}
       {isOwner && (seen.forex || cur === "forex") && <div className={cur === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMT5 active={cur === "forex"} /></Suspense></div>}
       {cur !== "invest" && cur !== "forex" && !(cur === "market" && mSub === "forex") && <RiskRules live={cur === "trade" && subCur === "live"} />}
+      </>)}
     </div>
   );
 }

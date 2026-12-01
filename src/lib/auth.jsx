@@ -6,7 +6,7 @@ const AuthCtx = createContext(null);
 // Xoá mọi bản nhớ dữ liệu trên máy (khoá cache của store.jsx + bản sửa chờ lưu + cache báo cáo trong phiên)
 function clearLocalData() {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith("qws-cache:") || k === "quang-workspace-v4" || k === "quang-workspace-pending") localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith("qws-cache:") || k.startsWith("qws-report-") || k.startsWith("qws-swr:") || k === "quang-workspace-v4" || k === "quang-workspace-pending") localStorage.removeItem(k);
     sessionStorage.clear();
   } catch { /* chế độ riêng tư */ }
 }

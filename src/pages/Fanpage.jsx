@@ -13,13 +13,20 @@ import { AnswerCard, Leaderboard, SideDrawer, ViewToggle, loadView, saveView } f
 
 const pctChange = (c, p) => (c == null || p == null || !p ? null : ((c - p) / Math.abs(p)) * 100);
 const CACHE = new Map();
-const cached = async (key, fn) => {
+// nhớ cả lệnh ĐANG tải (không chỉ kết quả) → danh sách page đổi giữa chừng (số cũ → số mới) không gọi máy chủ 2 lần
+const cached = (key, fn) => {
   const c = CACHE.get(key);
-  if (c && Date.now() - c.at < 600000) return c.v;
-  const v = await fn();
-  CACHE.set(key, { at: Date.now(), v });
-  return v;
+  if (c && Date.now() - c.at < 600000) return c.p;
+  const p = fn();
+  CACHE.set(key, { at: Date.now(), p });
+  p.catch(() => CACHE.delete(key));
+  return p;
 };
+// 01/12: nhớ số trong máy (theo tài khoản, ≤36 giờ) — mở lại trang / tab mới hiện ngay số lần trước rồi tải mới phía sau
+// (trước đây mỗi lần mở chờ ~19 lần gọi máy chủ, mỗi lần 2–3 giây). Đăng xuất là xoá (auth.jsx: qws-swr:).
+const FP_TTL = 36 * 3600000;
+const fpGet = (k) => { try { const c = JSON.parse(localStorage.getItem("qws-swr:fp:" + k) || "null"); return c && Date.now() - c.at < FP_TTL ? c.v : null; } catch { return null; } };
+const fpSet = (k, v) => { try { localStorage.setItem("qws-swr:fp:" + k, JSON.stringify({ at: Date.now(), v })); } catch { /* đầy bộ nhớ → bỏ qua */ } };
 const avatar = (id) => `https://graph.facebook.com/${id}/picture?type=square&width=64&height=64`;
 const when = (s) => { const d = new Date(s); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
@@ -322,7 +329,8 @@ export default function Fanpage() {
     if (!canView || !ownerId) return;
     CACHE.clear();
     let alive = true; setErr("");
-    listPages(tick > 0).then((r) => { if (!alive) return; setPages(r.pages); setMeta(r); }).catch((e) => alive && setErr(e.message));
+    if (tick === 0 && !member) { const old = fpGet(`${ownerId}:pages`); if (old) { setPages((p) => p || old.pages); setMeta((m) => (m.pages ? m : old)); } }
+    listPages(tick > 0).then((r) => { if (!alive) return; setPages(r.pages); setMeta(r); if (!member) fpSet(`${ownerId}:pages`, r); }).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
   }, [canView, member, ownerId, tick]);
   const shown = (pages || []).filter((p) => !hidden.includes(p.page_id));
@@ -331,15 +339,18 @@ export default function Fanpage() {
 
   useEffect(() => {
     if (!pages) return;
-    let alive = true; setSums({});
-    shown.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => alive && setSums((o) => ({ ...o, [p.page_id]: v }))));
-    setClicks({});
+    let alive = true;
+    const keep = tick === 0 && !member; // bấm Làm mới → bỏ số cũ; tài khoản phụ không nhớ trong máy
+    const sk = (p, t) => `${ownerId}:${t}:${p.page_id}:${R.key}`;
+    setSums(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "sum"))]).filter(([, v]) => v)) : {});
+    shown.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => { if (!alive) return; setSums((o) => ({ ...o, [p.page_id]: v })); if (!member) fpSet(sk(p, "sum"), v); }).catch(() => {}));
+    setClicks(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "clk"))]).filter(([, v]) => v != null)) : {});
     const queue = [...shown];
     const worker = async () => {
       while (alive && queue.length) {
         const p = queue.shift();
         const v = await cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
-        if (alive) setClicks((o) => ({ ...o, [p.page_id]: v ? sumClicks(v.posts) : null }));
+        if (alive) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) fpSet(sk(p, "clk"), c); }
       }
     };
     worker(); worker();

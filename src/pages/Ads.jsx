@@ -6,7 +6,7 @@ import { aiAdsAnalysis } from "../lib/ai.js";
 import { classifyAdsError, loadHealth, saveHealth, tokenWarnings, updateHealth } from "../lib/adsTokenHealth.js";
 import { diagnose } from "../lib/adsDiagnose.js";
 import { goalBaselines } from "../lib/adsGoals.js";
-import { loadCampaignGoals } from "../lib/fbAds.js";
+import { loadCampaignGoals, peekCampaignGoals } from "../lib/fbAds.js";
 import { todayISO } from "../lib/format.js";
 import { useData } from "../lib/store.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,6 +75,8 @@ export default function Ads() {
     if (goalReq.current.has(id)) return;
     goalReq.current.add(id);
     setGoalErr((o) => { if (!o[id]) return o; const n = { ...o }; delete n[id]; return n; });
+    const old = peekCampaignGoals(id); // hiện mục tiêu lần trước ngay, số mới về thì thay
+    if (old) setGoals((o) => (o[id] ? o : { ...o, [id]: old }));
     loadCampaignGoals(id).then((v) => setGoals((o) => ({ ...o, [id]: v })))
       .catch((e) => setGoalErr((o) => ({ ...o, [id]: e.message || String(e) })))
       .finally(() => goalReq.current.delete(id));

@@ -40,7 +40,12 @@ export async function loadCampaignGoals(accountId) {
   for (const x of j.data || []) { const g = goalOf(x.objective, (x.adsets?.data || []).map((a) => a.optimization_goal)); byId[x.id] = g; if (x.name) byName[x.name] = g; }
   const v = { byId, byName };
   GOAL_CACHE.set(accountId, { at: Date.now(), v });
+  try { localStorage.setItem("qws-swr:goals:" + accountId, JSON.stringify({ at: Date.now(), v })); } catch { /* bỏ qua */ }
   return v;
+}
+// 01/12: mục tiêu lần trước trong máy (≤3 ngày) — trang Quảng cáo hiện ngay rồi vẫn tải mới phía sau. Đăng xuất là xoá (auth.jsx).
+export function peekCampaignGoals(accountId) {
+  try { const c = JSON.parse(localStorage.getItem("qws-swr:goals:" + accountId) || "null"); return c && Date.now() - c.at < 3 * 86400000 ? c.v : null; } catch { return null; }
 }
 
 // Quảng cáo của 1 TK trong kỳ: (a) đang chạy + (b) có chi tiêu trong kỳ (kể cả đã dừng). Kèm creative + số liệu kỳ.

@@ -10,6 +10,7 @@ import { supabase } from "../lib/supabase.js";
 import { ArrowUpRight, ChevronDown, HandCoins, ListChecks, CalendarDays, Repeat, Activity, Coins, Loader2, SlidersHorizontal } from "lucide-react";
 import { Badge, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
+import { useOwnerUi } from "../lib/ownerUi.js";
 import { tasksOn } from "../lib/features.js";
 import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtToDate, allInstallments } from "../lib/selectors.js";
 import { MONTHS_VI, fmtDateVI, todayISO } from "../lib/format.js";
@@ -59,11 +60,7 @@ function Kpi({ label, value, delta, deltaGood = true, sub, spark, color }) {
 
 export default function Dashboard() {
   const { tasks, family, projects, customerList, isOwner, ownerId, perms = [], settings = {}, members = [], myEmail = "", setSettings, setToast } = useData();
-  // 28/11 (CLS): lúc mới mở, chủ app chưa xác định (ownerId đang tải) → đoán theo lần trước trên máy này, CHỈ để giữ chỗ giao diện
-  // (khung Sức khoẻ, dòng chờ báo cáo) cho trang khỏi nhảy. Quyền/dữ liệu vẫn theo isOwner thật.
-  const ownKey = `qws_dash_owner_${myEmail}`;
-  const ownerUi = ownerId ? isOwner : (() => { try { const v = localStorage.getItem(ownKey); return v == null ? isOwner : v === "1"; } catch { return isOwner; } })();
-  useEffect(() => { if (ownerId && myEmail) { try { localStorage.setItem(ownKey, isOwner ? "1" : "0"); } catch { /* máy chặn bộ nhớ */ } } }, [ownerId, isOwner, myEmail, ownKey]);
+  const { ownerUi } = useOwnerUi(); // giữ chỗ giao diện lúc chủ app chưa xác định (xem lib/ownerUi.js)
   const myName = members.find((m) => (m.email || "").toLowerCase() === (myEmail || "").toLowerCase())?.name;
   const nav = useNavigate();
   const T = useToday();

@@ -170,7 +170,7 @@ const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế to�
 function Brand({ mini }) {
   return (
     <div className={`flex items-center gap-3 ${mini ? "justify-center" : "px-2"}`}>
-      <img src="/logo-mark.png" alt="2BKIN" className="h-10 w-10 rounded-xl bg-white object-contain ring-1 ring-slate-100" />
+      <img src="/logo-mark-96.webp" width="40" height="40" alt="2BKIN" className="h-10 w-10 rounded-xl bg-white object-contain ring-1 ring-slate-100" />
       <div className={`leading-tight ${mini ? "hidden" : ""}`}>
         <div className="text-[15px] font-extrabold tracking-tight">Quang Workspace</div>
         <div className="text-[11px] font-medium text-slate-400">by 2BKIN</div>
@@ -368,7 +368,7 @@ function SyncBadge() {
 const OFFICE_TONE = { xong: "bg-emerald-500", can_duyet: "bg-violet-500", loi: "bg-rose-500", tin_nhan: "bg-sky-500", he_thong: "bg-slate-400" };
 
 function Notifications() {
-  const { tasks, family, isOwner, customerList = [], projects = [], settings = {} } = useData();
+  const { tasks, family, isOwner, ownerId, customerList = [], projects = [], settings = {} } = useData();
   const officeOk = useOfficeAccess(isOwner);
   const office = useOfficeNotifications(officeOk, !!isOwner);
   const [open, setOpen] = useState(false);
@@ -411,10 +411,10 @@ function Notifications() {
     return () => clearTimeout(t);
   }, [isOwner, open, rep]);
   const miss = useMemo(() => {
-    const data = isOwner && rep ? rep.peekReportData() : null;
+    const data = isOwner && rep ? rep.peekReportData(ownerId) : null;
     if (!data?.at) return [];
     return rep.missingMeasure(rep.buildBrandRows({ customers: customerList, projects, tasks, data, links: settings.reportLinks || {} }), data, settings.measureSkip || {});
-  }, [rep, isOwner, open, customerList, projects, tasks, settings.reportLinks, settings.measureSkip]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rep, isOwner, ownerId, open, customerList, projects, tasks, settings.reportLinks, settings.measureSkip]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div ref={ref} className="relative">
