@@ -2,6 +2,7 @@ import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BarChart3, BellRing, 
 import { Badge, Card, SectionTitle, formatShort, formatVND } from "../components/ui.jsx";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import FundRecon from "./FundRecon.jsx";
+import BankAccounts from "../components/funds/BankAccounts.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { debtToDate, expensesInRange, fundBalance, grossProfitToDate, monthlyFundInflow, monthlyGrossProfit, monthlyOpex, projectYears } from "../lib/selectors.js";
 import { fmtDateVI, todayISO } from "../lib/format.js";
@@ -11,7 +12,7 @@ import { AllocateModal, ExpenseImageModal, FundModal, ScheduleModal, SpendCatMan
 import { Fold, FundDetail } from "../components/funds/FundDetail.jsx";
 import { TONE_BG, TONE_GRAD, catTone, everyLabel, nextOcc, num, pendingOccs, plainVi } from "../components/funds/fundUtil.js";
 function FundsMain() {
-  const { canEdit } = useData();
+  const { canEdit, isOwner, setToast } = useData();
   const canW = canEdit ? canEdit("ketoan") : true;
   const { funds, fundTx, fundSchedules, spendCats, projects, expenses, settings, addFund, updateFund, deleteFund, addFundTxMany, deleteFundTx, updateFundTx, allocateFromCompany, transferFundMany, addFundSchedule, updateFundSchedule, deleteFundSchedule, runFundSchedule, skipFundSchedule, addSpendCat, updateSpendCat, deleteSpendCat } = useData();
   const now = new Date();
@@ -152,6 +153,9 @@ function FundsMain() {
           </div>
         </div>
       )}
+
+      {/* 01/12: Quỹ ngân hàng — số dư thật từng tài khoản / quỹ nhóm Techcombank (chỉ chủ tài khoản) */}
+      {isOwner && <BankAccounts cats={spendCats} setToast={setToast} />}
 
       {/* 11/11: thanh năm chuyển xuống nhóm "Theo năm" bên dưới — đầu trang chỉ còn số chính (quỹ công ty + quỹ cá nhân) */}
       {/* QUỸ CÔNG TY — nguồn = Lợi nhuận gộp, người dùng điều phối ra các quỹ */}
