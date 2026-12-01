@@ -100,8 +100,8 @@ export default function BankAccounts({ cats = [], setToast }) {
                     {edit?.tail !== a.tail && <button onClick={() => setEdit({ tail: a.tail, name: a.name })} aria-label={`Đổi tên ${a.name}`} title="Đổi tên" className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600"><Pencil size={13} /></button>}
                   </div>
                   <button onClick={() => setSel(on ? null : a.tail)} className="mt-2 block w-full text-left">
-                    <div className="text-xl font-extrabold tabular-nums text-slate-900">{a.balance == null ? "Chờ tin báo đầu tiên" : formatVND(a.balance)}</div>
-                    <div className="text-[11px] text-slate-400">{a.kind === "member" ? `Số dư ghi tay lúc ${timeVN(a.balanceAt)} · ngân hàng không gửi biến động cho thành viên` : a.balanceAt ? `Cập nhật ${timeVN(a.balanceAt)}` : "Số dư hiện khi có giao dịch đầu tiên"}</div>
+                    {a.balance == null ? <div className="py-1 text-sm font-bold text-slate-400">Chưa có số dư</div> : <div className="text-xl font-extrabold tabular-nums text-slate-900">{formatVND(a.balance)}</div>}
+                    <div className="text-[11px] text-slate-400">{a.kind === "member" ? `Số dư ghi tay lúc ${timeVN(a.balanceAt)} · ngân hàng không gửi biến động cho thành viên` : a.balanceAt ? `Cập nhật ${timeVN(a.balanceAt)}` : "Tự hiện khi có giao dịch đầu tiên"}</div>
                     {a.last && (
                       <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs">
                         <span className={`shrink-0 font-bold tabular-nums ${a.last.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{a.last.amount != null ? signed(a.last.amount) : "?"}</span>
