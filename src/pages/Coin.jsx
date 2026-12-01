@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { Coins, Wallet, CandlestickChart, Loader2, Bot, Radio, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Wallet, Loader2, Bot, Radio, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { fmtNum } from "../lib/format.js";
@@ -9,7 +9,6 @@ import { supabase } from "../lib/supabase.js";
 import TradeCompare from "../components/TradeCompare.jsx";
 const CoinInvest = lazy(() => import("./CoinInvest.jsx"));
 // Tab "Thị trường" (biểu đồ + AI) tải lười — không làm nặng tab Đầu tư
-const CoinMarket = lazy(() => import("./CoinMarket.jsx"));
 // Tab "Demo tự động" (bot giao dịch giả lập theo phương pháp) — tải lười
 const CoinBot = lazy(() => import("./CoinBot.jsx"));
 // Tab "Bot thật": theo dõi bot giao dịch chạy trên VPS (chỉ chủ)
@@ -31,8 +30,10 @@ function SubSwitch({ value, onChange, items }) {
 
 // 09/11: gộp "Demo tự động" + "Bot thật" → tab "Trade COIN" (công tắc Demo | Bot thật bên trong); "EA MT5" → "Trade Forex".
 // Khoá cũ (bot / live / mt5) vẫn dùng được trong link thông báo + nhớ tab → tự đổi sang tab mới.
-const COIN_TABS = ["overview", "invest", "market", "trade", "forex"];
-const LEGACY = { bot: { tab: "trade", sub: "bot" }, live: { tab: "trade", sub: "live" }, mt5: { tab: "forex" }, fxmarket: { tab: "market", msub: "forex" } }; // fxmarket = link thông báo cảnh báo giá Forex
+// 01/12/2026 sếp chốt: "Thị trường" tách thành mục menu riêng /thi-truong (kiểu TradingView) → Coin còn 3 tab:
+// Tổng quan · Bot Coin (Demo | Thật) · Bot Forex. Link cũ ?tab=market|fxmarket (thông báo cảnh báo giá) → chuyển sang /thi-truong.
+const COIN_TABS = ["overview", "invest", "trade", "forex"];
+const LEGACY = { bot: { tab: "trade", sub: "bot" }, live: { tab: "trade", sub: "live" }, mt5: { tab: "forex" }, market: { go: "/thi-truong" }, fxmarket: { go: "/thi-truong?v=forex" } };
 const route = (t) => (COIN_TABS.includes(t) ? { tab: t } : LEGACY[t] || null);
 // Tab "Tổng quan" (chỉ chủ): tài sản + bot thật + demo + cảnh báo giá trong 1 màn hình
 const CoinOverview = lazy(() => import("./CoinOverview.jsx"));
@@ -80,29 +81,29 @@ export default function Coin() {
   const { ownerUi, pending } = useOwnerUi();
   const isOwner = pending ? ownerUi : ownerReal;
   // Tab theo quyền (21/10): chủ thấy hết; thành viên thấy tab được cấp (Tổng quan Coin luôn chỉ chủ)
-  const allowTab = { overview: isOwner, invest: !isOwner && perms.includes("coinInvest"), /* 10/11: chủ — Đầu tư gộp vào Tổng quan; tài khoản phụ có quyền Đầu tư vẫn thấy tab riêng */ market: isOwner || perms.includes("coinMarket"), trade: isOwner || perms.includes("coinDemo") || perms.includes("coinLive"), forex: isOwner };
+  const allowTab = { overview: isOwner, invest: !isOwner && perms.includes("coinInvest"), /* 10/11: chủ — Đầu tư gộp vào Tổng quan; tài khoản phụ có quyền Đầu tư vẫn thấy tab riêng */ trade: isOwner || perms.includes("coinDemo") || perms.includes("coinLive"), forex: isOwner };
   const allowSub = { bot: isOwner || perms.includes("coinDemo"), live: isOwner || perms.includes("coinLive") };
   // ?tab=live|bot|mt5|trade|forex|market|invest (vd link từ thông báo đẩy) → mở đúng tab; không có thì nhớ tab lần trước
   const [sp, setSp] = useSearchParams();
   const qTab = sp.get("tab");
   const first = useMemo(() => { // lúc mở trang: link ?tab → nhớ tab lần trước → Tổng quan
     let r = route(qTab);
-    if (!r) { try { r = route(localStorage.getItem("qws_coin_tab")); } catch { /* bỏ qua */ } }
-    return r || { tab: "overview" };
+    if (!r || r.go) { try { const m = route(localStorage.getItem("qws_coin_tab")); if (!r) r = m?.go ? null : m; } catch { /* bỏ qua */ } }
+    return r?.go ? { tab: "overview", go: r.go } : r || { tab: "overview" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState(first.tab);
   const [sub, setSub] = useState(() => { if (first.sub) return first.sub; try { return localStorage.getItem("qws_trade_sub") === "live" ? "live" : "bot"; } catch { return "bot"; } });
-  const [mSub, setMSub] = useState(() => { if (first.msub) return first.msub; try { return localStorage.getItem("qws_market_sub") === "forex" ? "forex" : "coin"; } catch { return "coin"; } });
   // Tab đã mở thì GIỮ mounted (ẩn bằng class hidden) → Demo tự động/Thị trường không phải tính lại khi quay lại
-  const [seen, setSeen] = useState(() => ({ [first.tab]: true, ...(first.tab === "trade" ? { [first.sub || "bot"]: true } : {}), ...(first.msub ? { ["m_" + first.msub]: true } : {}) }));
+  const [seen, setSeen] = useState(() => ({ [first.tab]: true, ...(first.tab === "trade" ? { [first.sub || "bot"]: true } : {}) }));
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* bỏ qua */ } };
   const pickSub = (v) => { setSub(v); setSeen((x) => (x[v] ? x : { ...x, [v]: true })); lsSet("qws_trade_sub", v); };
-  const pickMSub = (v) => { setMSub(v); setSeen((x) => (x["m_" + v] ? x : { ...x, ["m_" + v]: true })); lsSet("qws_market_sub", v); };
+  const nav = useNavigate();
+  useEffect(() => { if (first.go) nav(first.go, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (t) => {
     const r = route(t); if (!r) return;
+    if (r.go) { nav(r.go); return; }
     setTab(r.tab); setSeen((x) => (x[r.tab] ? x : { ...x, [r.tab]: true })); lsSet("qws_coin_tab", r.tab);
     if (r.sub) pickSub(r.sub);
-    if (r.msub) pickMSub(r.msub);
   };
   // Đang ở trang Coin mà bấm link ?tab=… → chuyển tab, rồi xoá tham số để lần bấm sau (cùng link) vẫn ăn
   useEffect(() => {
@@ -112,7 +113,7 @@ export default function Coin() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qTab]);
   // Tab không được phép (người khác / lúc chưa xác định chủ) → rơi về tab đầu tiên được xem
-  const cur = allowTab[tab] ? tab : tab === "invest" && isOwner ? "overview" : COIN_TABS.find((k) => allowTab[k]) || "market";
+  const cur = allowTab[tab] ? tab : tab === "invest" && isOwner ? "overview" : COIN_TABS.find((k) => allowTab[k]) || null;
   const subCur = allowSub[sub] ? sub : allowSub.bot ? "bot" : "live"; // công tắc Demo | Bot thật theo quyền
   // 10/11: cầu nối MT5 chưa chạy (không có dữ liệu trong 3 ngày) → ẩn tab Trade Forex + Thị trường Forex khỏi thanh tab.
   // Vẫn mở được bằng link ?tab=forex (vd để xem hướng dẫn cài); cầu nối chạy lại thì tab tự hiện.
@@ -128,13 +129,13 @@ export default function Coin() {
     return () => { dead = true; };
   }, [isOwner]);
   const showTab = { ...allowTab, forex: allowTab.forex && (fxLive === true || cur === "forex") };
-  const showFxMarket = isOwner && (fxLive === true || mSub === "forex");
   const fb = <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400"><Loader2 size={16} className="animate-spin" /> Đang tải…</div>;
+  if (!pending && !cur) return <Navigate to="/thi-truong" replace />; // tài khoản phụ chỉ có quyền Thị trường
   return (
     <div className="bento space-y-3 p-3 sm:space-y-4 sm:p-5">
       <div className="flex items-stretch gap-1 sm:gap-2">
       <div className={`flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-none bg-white/70 p-1 shadow-sm [scrollbar-width:none] sm:grid sm:overflow-visible sm:rounded-2xl ${["", "sm:grid-cols-1", "sm:grid-cols-2", "sm:grid-cols-3", "sm:grid-cols-4", "sm:grid-cols-5"][COIN_TABS.filter((k) => showTab[k]).length] || "sm:grid-cols-5"}`}>
-        {[["overview", "Tổng quan", LayoutDashboard, "Tổng quan"], ["invest", "Đầu tư", Wallet, "Đầu tư"], ["market", "Thị trường", CandlestickChart, "Thị trường"], ["trade", "Trade COIN", Bot, "Coin"], ["forex", "Trade Forex", Cpu, "Forex"]].filter(([k]) => showTab[k]).map(([k, label, Icon, short]) => (
+        {[["overview", "Tổng quan", LayoutDashboard, "Tổng quan"], ["invest", "Đầu tư", Wallet, "Đầu tư"], ["trade", "Bot Coin", Bot, "Bot Coin"], ["forex", "Bot Forex", Cpu, "Bot Forex"]].filter(([k]) => showTab[k]).map(([k, label, Icon, short]) => (
           <button key={k} onClick={() => pick(k)} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-extrabold transition sm:flex-row sm:gap-1.5 sm:py-2 sm:text-sm ${cur === k ? "tab-active bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow" : "text-slate-500 hover:text-slate-800"}`}>
             <Icon size={16} className="shrink-0" /> <span className="whitespace-nowrap sm:hidden">{short}</span><span className="hidden whitespace-nowrap sm:inline">{label}</span>
           </button>
@@ -146,13 +147,6 @@ export default function Coin() {
       {pending ? fb : (<>
       {isOwner && (seen.overview || cur === "overview") && <div className={cur === "overview" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "overview"} slot={<CoinOverview active={cur === "overview"} go={pick} noAssets />} /></Suspense></div>}
       {allowTab.invest && (seen.invest || cur === "invest") && <div className={cur === "invest" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "invest"} /></Suspense></div>}
-      {allowTab.market && (seen.market || cur === "market") && (
-        <div className={cur === "market" ? "space-y-3" : "hidden"}>
-          <SubSwitch value={mSub} onChange={pickMSub} items={[["coin", "Thị trường Coin · Binance", Coins], ...(showFxMarket ? [["forex", "Thị trường Forex · MT5", Cpu]] : [])]} />
-          {(seen.m_coin || mSub === "coin") && <div className={mSub === "coin" ? "" : "hidden"}><Suspense fallback={fb}><CoinMarket active={cur === "market" && mSub === "coin"} /></Suspense></div>}
-          {isOwner && (seen.m_forex || mSub === "forex") && <div className={mSub === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMarket venue="forex" active={cur === "market" && mSub === "forex"} /></Suspense></div>}
-        </div>
-      )}
       {allowTab.trade && (seen.trade || cur === "trade") && (
         <div className={cur === "trade" ? "space-y-3" : "hidden"}>
           <TradeCompare active={cur === "trade"} go={pick} canDemo={allowSub.bot} canLive={allowSub.live} />
@@ -164,7 +158,7 @@ export default function Coin() {
       {isOwner && (seen.forex || cur === "forex") && <div className={cur === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMT5 active={cur === "forex"} /></Suspense></div>}
       </>)}
       </div>
-      {!pending && cur !== "invest" && cur !== "forex" && !(cur === "market" && mSub === "forex") && <RiskRules live={cur === "trade" && subCur === "live"} />}
+      {!pending && cur && cur !== "invest" && cur !== "forex" && <RiskRules live={cur === "trade" && subCur === "live"} />}
     </div>
   );
 }

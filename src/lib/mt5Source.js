@@ -63,7 +63,7 @@ export async function mt5Klines(sym, tf, limit = 300, opts = {}) {
   const { data, error } = await supabase.from(T).select("data").eq("id", rowId(sym, tf)).maybeSingle();
   if (error) throw new Error(/qws_mt5_bot|relation|does not exist|schema cache/i.test(error.message) ? "Chưa tạo bảng qws_mt5_bot (chạy supabase/SETUP-MT5-BOT.sql)" : error.message);
   if (!data?.data?.bars?.length) {
-    if (!q) throw new Error("Cầu nối MT5 chưa chạy trên máy bàn — chưa có giá Forex (xem hướng dẫn cài ở tab Trade Forex).");
+    if (!q) throw new Error("Cầu nối MT5 chưa chạy trên máy bàn — chưa có giá Forex (xem hướng dẫn cài: Đầu tư Coin → tab Bot Forex).");
     throw new Error(q.ok?.includes(sym) ? `Cầu nối đang tải nến ${sym} ${tf} — thử lại sau ít giây` : `Chưa có nến ${sym} ${tf} (mã mới, chờ cầu nối ≤ 1 phút)`);
   }
   let bars = data.data.bars.map(barOf);

@@ -7,6 +7,7 @@ import CoinSignal from "../components/CoinSignal.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { TOOL_KEYS, makeScale } from "../lib/chartDraw.js";
 import { Term } from "../components/Term.jsx";
 import { aiMarketAnalysis } from "../lib/ai.js";
@@ -40,7 +41,9 @@ function demoTrades(session) {
   return p;
 }
 
-export default function CoinMarket({ active = true, venue = "coin" }) {
+// 01/12: dùng trong trang Thị trường (/thi-truong, kiểu TradingView): embedded = ẩn thanh tìm/chips (danh sách theo dõi nằm khung phải),
+// pick = mã chọn từ khung phải, onSym = báo mã đang xem, extra/onExtra = danh sách theo dõi dùng chung, aiSlot = chỗ đặt khung AI (khung phải)
+export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null }) {
   const fx = venue === "forex"; // 09/11: cùng trang, nguồn nến = MT5 (Forex/CFD) thay Binance — mọi khoá lưu trên máy tách riêng (qws_fx_*)
   const K = fx ? { sym: "qws_fx_sym", tf: "qws_fx_tf", ai: "qws_fx_ai", watch: "qws_fx_watch" } : { sym: "qws_mkt_sym", tf: "qws_mkt_tf", ai: "qws_mkt_ai", watch: "qws_mkt_watch" };
   const feed = useMt5Feed(fx && active);
@@ -50,7 +53,8 @@ export default function CoinMarket({ active = true, venue = "coin" }) {
   const [sym, setSym] = useState(() => ls.get(K.sym, fx ? "XAUUSD" : "BTC"));
   const [tf, setTf] = useState(() => { const v = ls.get(K.tf, "4h"); return TF[v] ? v : "4h"; });
   const [mkt, setMkt] = useState(() => (fx ? "mt5" : ls.get("qws_mkt_market", "futures") === "spot" ? "spot" : "futures")); // nguồn ưu tiên; mã không có → tự sang sàn kia
-  const [extraWatch, setExtraWatch] = useState(() => ls.get(K.watch, []));
+  const [extraLocal, setExtraLocal] = useState(() => ls.get(K.watch, []));
+  const extraWatch = extraProp ?? extraLocal, setExtraWatch = onExtra ?? setExtraLocal;
   const [q, setQ] = useState("");
   const [data, setData] = useState({ key: "", ltf: [], htf: [], market: "" });
   const [tick, setTick] = useState(null);
@@ -66,6 +70,8 @@ export default function CoinMarket({ active = true, venue = "coin" }) {
   const keyRef = useRef(key); keyRef.current = key; // chống kết quả coin cũ về muộn đè coin mới
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
+  useEffect(() => { if (pick?.sym) setSym(pick.sym); }, [pick]);
+  useEffect(() => { onSym?.(sym); }, [sym]); // eslint-disable-line react-hooks/exhaustive-deps
   const watch = useMemo(() => (fx ? [...new Set([...FX_DEFAULT, ...extraWatch])] : [...new Set([...DEFAULT_WATCH, ...coins.map((c) => (c.symbol || "").toUpperCase()), ...extraWatch].filter((s) => s && s !== "USDT"))]), [coins, extraWatch, fx]);
 
   // Tải nến + giá 24h: ưu tiên sàn đang chọn; mã không có trên sàn đó (400) → tự dùng sàn còn lại
@@ -335,10 +341,65 @@ export default function CoinMarket({ active = true, venue = "coin" }) {
   const main = ai?.setups?.[0], others = ai?.setups?.slice(1) || [];
   const DETAIL = ai ? [["Khung lớn", ai.htf_context], ["Wyckoff", ai.wyckoff_phase], ["Bộ lọc xu hướng", ai.trend_filter], ["SMC", ai.smc], ["Thanh khoản", ai.liquidity], ["Price action", ai.price_action], ["Khối lượng", ai.volume], ["VSA", ai.vsa], ["Động lượng", ai.momentum]].filter(([, v]) => v) : [];
 
+  // Khung AI kết luận + phiếu lệnh: cột phải (nhiều ô → xuống dưới lưới); trang Thị trường mới đặt vào khung phải (aiSlot)
+  const aiCard = (
+        <Card className={`!p-3 ${multi && !aiSlot ? "xl:col-span-3" : ""}`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-slate-800"><Sparkles size={15} className="text-indigo-500" /> AI · {sym} {TF[tf].label}</div>
+            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
+              {aiBusy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : <><Sparkles size={13} /> {ai ? "Phân tích lại" : "Phân tích"}</>}
+            </button>
+          </div>
+          {!hasKey && <div className="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] font-semibold text-amber-700"><SettingsIcon size={13} /> Chưa có API key OpenAI — vào Cài đặt.</div>}
+          {aiErr && <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[12px] font-semibold text-rose-600">{aiErr}</div>}
+          {!ai ? (
+            <div className="mt-3 rounded-xl bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">Bấm <b>Phân tích</b> để AI đọc khối lượng, động lượng, SMC, price action theo bộ kiến thức của bạn và đưa ra điểm vào / cắt lỗ / chốt lời.</div>
+          ) : (
+            <div className="mt-2.5 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <span className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-extrabold text-white ${ai.bias === "tăng" ? "bg-emerald-500" : ai.bias === "giảm" ? "bg-rose-500" : "bg-slate-500"}`}>
+                  {ai.bias === "tăng" ? <TrendingUp size={13} /> : ai.bias === "giảm" ? <TrendingDown size={13} /> : <Minus size={13} />} {ai.bias === "tăng" ? "Thiên tăng" : ai.bias === "giảm" ? "Thiên giảm" : "Đi ngang"}
+                </span>
+                <div className="flex flex-1 items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${ai.confidence >= 65 ? "bg-emerald-500" : ai.confidence >= 45 ? "bg-amber-500" : "bg-rose-400"}`} style={{ width: `${ai.confidence}%` }} /></div>
+                  tin cậy {ai.confidence}%
+                </div>
+              </div>
+              {ai.headline && <div className="text-[13px] font-bold leading-snug text-slate-800">{ai.headline}</div>}
+              {main ? <TradeTicket s={main} /> : (
+                <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[12px] text-slate-600"><Target size={14} className="mt-0.5 shrink-0 text-slate-400" /><span><b>Chưa có điểm vào đẹp.</b> {ai.wait_for}</span></div>
+              )}
+              {others.length > 0 && (
+                <details className="group">
+                  <summary className="cursor-pointer list-none text-[11px] font-bold text-slate-500 hover:text-indigo-600">▸ {others.length} kịch bản phụ</summary>
+                  <div className="mt-1.5 space-y-2">{others.map((x, i) => <TradeTicket key={i} s={x} compact />)}</div>
+                </details>
+              )}
+              {main && ai.wait_for && <div className="text-[11.5px] leading-snug text-slate-500"><b className="text-slate-600">Chờ thêm:</b> {ai.wait_for}</div>}
+              {(ai.key_levels.support.length > 0 || ai.key_levels.resistance.length > 0) && (
+                <div className="space-y-1 text-[11.5px]">
+                  {ai.key_levels.resistance.length > 0 && <div className="flex flex-wrap items-center gap-1"><span className="w-16 font-bold text-rose-600">Kháng cự</span>{ai.key_levels.resistance.map((v) => <span key={v} className="rounded bg-rose-50 px-1.5 py-0.5 font-mono font-bold text-rose-700">{px(v)}</span>)}</div>}
+                  {ai.key_levels.support.length > 0 && <div className="flex flex-wrap items-center gap-1"><span className="w-16 font-bold text-emerald-600">Hỗ trợ</span>{ai.key_levels.support.map((v) => <span key={v} className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono font-bold text-emerald-700">{px(v)}</span>)}</div>}
+                </div>
+              )}
+              {ai.bot_view && <div className="flex items-start gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11.5px] leading-snug text-indigo-800"><Bot size={13} className="mt-0.5 shrink-0" /><span><b>Đối chiếu bot:</b> {ai.bot_view}</span></div>}
+              {ai.risk_note && <div className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] leading-snug text-amber-800"><ShieldAlert size={13} className="mt-0.5 shrink-0" /> {ai.risk_note}</div>}
+              <div className="text-[10.5px] text-slate-400">Phân tích {ago(ai.at)} · giá lúc đó {px(ai.priceAt)}{ai.market ? ` · ${MARKETS[ai.market]?.label}` : ""}</div>
+            </div>
+          )}
+        </Card>
+  );
+
+  // Điểm kỹ thuật + bot đánh giá: trang Thị trường mới đặt DƯỚI biểu đồ (biểu đồ lên đầu như TradingView)
+  const signals = (<>
+    <CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} />
+    {!fx && <BotView v={bv.v} busy={bv.busy} rec={botRec} price={price} />}
+  </>);
+
   return (
     <div className="space-y-3">
-      {/* Thanh chọn coin: tìm + danh sách theo dõi (1 dòng, cuộn ngang) */}
-      <Card className="!p-2.5">
+      {/* Thanh chọn coin: tìm + danh sách theo dõi (1 dòng, cuộn ngang) — trang Thị trường mới: nằm ở khung phải */}
+      {!embedded && <Card className="!p-2.5">
         <div className="flex items-center gap-2">
           <div className="flex w-36 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1.5 sm:w-52">
             <Search size={14} className="shrink-0 text-slate-400" />
@@ -356,17 +417,16 @@ export default function CoinMarket({ active = true, venue = "coin" }) {
         </div>
         {qErr && <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-rose-600"><AlertTriangle size={13} className="shrink-0" /> {qErr}</div>}
         {qNote && <div className="mt-1.5 text-[12px] font-semibold text-amber-600">{qNote}</div>}
-      </Card>
+      </Card>}
 
       {fx && <Mt5FeedBar feed={feed} />}
 
-      <CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} />
-      {!fx && <BotView v={bv.v} busy={bv.busy} rec={botRec} price={price} />}
+      {!embedded && signals}
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className={embedded ? "grid gap-3" : "grid gap-3 xl:grid-cols-3"}>
         {/* Biểu đồ */}
         <FullPortal on={full}>
-        <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : `!p-3 min-w-0 ${multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
+        <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : `!p-3 min-w-0 ${embedded ? "" : multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -475,53 +535,10 @@ export default function CoinMarket({ active = true, venue = "coin" }) {
         </Card>
         </FullPortal>
 
-        {/* Cột phải: AI kết luận + phiếu lệnh (nhiều ô → xuống dưới lưới, hết chiều ngang) */}
-        <Card className={`!p-3 ${multi ? "xl:col-span-3" : ""}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-slate-800"><Sparkles size={15} className="text-indigo-500" /> AI · {sym} {TF[tf].label}</div>
-            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
-              {aiBusy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : <><Sparkles size={13} /> {ai ? "Phân tích lại" : "Phân tích"}</>}
-            </button>
-          </div>
-          {!hasKey && <div className="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] font-semibold text-amber-700"><SettingsIcon size={13} /> Chưa có API key OpenAI — vào Cài đặt.</div>}
-          {aiErr && <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[12px] font-semibold text-rose-600">{aiErr}</div>}
-          {!ai ? (
-            <div className="mt-3 rounded-xl bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">Bấm <b>Phân tích</b> để AI đọc khối lượng, động lượng, SMC, price action theo bộ kiến thức của bạn và đưa ra điểm vào / cắt lỗ / chốt lời.</div>
-          ) : (
-            <div className="mt-2.5 space-y-2.5">
-              <div className="flex items-center gap-2">
-                <span className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-extrabold text-white ${ai.bias === "tăng" ? "bg-emerald-500" : ai.bias === "giảm" ? "bg-rose-500" : "bg-slate-500"}`}>
-                  {ai.bias === "tăng" ? <TrendingUp size={13} /> : ai.bias === "giảm" ? <TrendingDown size={13} /> : <Minus size={13} />} {ai.bias === "tăng" ? "Thiên tăng" : ai.bias === "giảm" ? "Thiên giảm" : "Đi ngang"}
-                </span>
-                <div className="flex flex-1 items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${ai.confidence >= 65 ? "bg-emerald-500" : ai.confidence >= 45 ? "bg-amber-500" : "bg-rose-400"}`} style={{ width: `${ai.confidence}%` }} /></div>
-                  tin cậy {ai.confidence}%
-                </div>
-              </div>
-              {ai.headline && <div className="text-[13px] font-bold leading-snug text-slate-800">{ai.headline}</div>}
-              {main ? <TradeTicket s={main} /> : (
-                <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[12px] text-slate-600"><Target size={14} className="mt-0.5 shrink-0 text-slate-400" /><span><b>Chưa có điểm vào đẹp.</b> {ai.wait_for}</span></div>
-              )}
-              {others.length > 0 && (
-                <details className="group">
-                  <summary className="cursor-pointer list-none text-[11px] font-bold text-slate-500 hover:text-indigo-600">▸ {others.length} kịch bản phụ</summary>
-                  <div className="mt-1.5 space-y-2">{others.map((x, i) => <TradeTicket key={i} s={x} compact />)}</div>
-                </details>
-              )}
-              {main && ai.wait_for && <div className="text-[11.5px] leading-snug text-slate-500"><b className="text-slate-600">Chờ thêm:</b> {ai.wait_for}</div>}
-              {(ai.key_levels.support.length > 0 || ai.key_levels.resistance.length > 0) && (
-                <div className="space-y-1 text-[11.5px]">
-                  {ai.key_levels.resistance.length > 0 && <div className="flex flex-wrap items-center gap-1"><span className="w-16 font-bold text-rose-600">Kháng cự</span>{ai.key_levels.resistance.map((v) => <span key={v} className="rounded bg-rose-50 px-1.5 py-0.5 font-mono font-bold text-rose-700">{px(v)}</span>)}</div>}
-                  {ai.key_levels.support.length > 0 && <div className="flex flex-wrap items-center gap-1"><span className="w-16 font-bold text-emerald-600">Hỗ trợ</span>{ai.key_levels.support.map((v) => <span key={v} className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono font-bold text-emerald-700">{px(v)}</span>)}</div>}
-                </div>
-              )}
-              {ai.bot_view && <div className="flex items-start gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11.5px] leading-snug text-indigo-800"><Bot size={13} className="mt-0.5 shrink-0" /><span><b>Đối chiếu bot:</b> {ai.bot_view}</span></div>}
-              {ai.risk_note && <div className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] leading-snug text-amber-800"><ShieldAlert size={13} className="mt-0.5 shrink-0" /> {ai.risk_note}</div>}
-              <div className="text-[10.5px] text-slate-400">Phân tích {ago(ai.at)} · giá lúc đó {px(ai.priceAt)}{ai.market ? ` · ${MARKETS[ai.market]?.label}` : ""}</div>
-            </div>
-          )}
-        </Card>
+        {aiSlot ? createPortal(aiCard, aiSlot) : aiCard}
       </div>
+
+      {embedded && signals}
 
       <div className="grid gap-3 xl:grid-cols-3">
         {/* Chỉ báo gọn theo nhóm */}

@@ -1,7 +1,7 @@
 // Kiểm thử MỞ TỪNG TRANG + thao tác dễ sập (01/11): trang nào lỗi khi hiển thị là chặn bản cập nhật.
 // Dữ liệu mẫu ở fixture.js; Supabase giả lập ở setup.js (không gọi mạng).
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, act, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Suspense } from "react";
 import { makeData } from "./fixture.js";
@@ -133,19 +133,21 @@ describe("thành viên · Thị trường Coin", () => {
 });
 
 // ---- 09/11: Trade COIN (gộp Demo + Bot thật) · Trade Forex · Thị trường Forex ----
-describe("Coin · Trade COIN / Trade Forex (09/11)", () => {
+// 01/12: đổi tên Bot Coin / Bot Forex; Thị trường tách thành trang riêng /thi-truong
+describe("Coin · Bot Coin / Bot Forex (09/11 → 01/12)", () => {
   const stubNet = () => vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
-  it("thanh tab: Trade COIN, không còn Demo tự động / Bot thật / EA MT5 ở hàng trên; Trade Forex ẩn khi cầu nối MT5 chưa chạy (10/11)", async () => {
+  it("thanh tab: Bot Coin, không còn Thị trường / Demo tự động / Bot thật / EA MT5 ở hàng trên; Bot Forex ẩn khi cầu nối MT5 chưa chạy (10/11)", async () => {
     stubNet(); localStorage.removeItem("qws_coin_tab");
     const C = (await import("../src/pages/Coin.jsx")).default;
     const { container } = await mount(<C />, "/coin");
     const tabs = [...container.querySelectorAll("button")].map((b) => b.textContent.trim());
-    expect(tabs.some((t) => /Trade COIN/.test(t))).toBe(true);
-    expect(tabs.some((t) => /Trade Forex/.test(t))).toBe(false); // test không có dữ liệu cầu nối MT5 → tab ẩn
+    expect(tabs.some((t) => /Bot Coin/.test(t))).toBe(true);
+    expect(tabs.some((t) => /^Thị trường$/.test(t))).toBe(false); // 01/12: thành trang riêng
+    expect(tabs.some((t) => /Bot Forex/.test(t))).toBe(false); // test không có dữ liệu cầu nối MT5 → tab ẩn
     expect(tabs.some((t) => /^EA MT5$/.test(t))).toBe(false);
     vi.unstubAllGlobals();
   });
-  it("link cũ ?tab=live mở Trade COIN + công tắc Bot thật; ?tab=mt5 mở Trade Forex", async () => {
+  it("link cũ ?tab=live mở Bot Coin + công tắc Bot thật; ?tab=mt5 mở Bot Forex", async () => {
     stubNet(); localStorage.removeItem("qws_coin_tab"); localStorage.removeItem("qws_trade_sub");
     const C = (await import("../src/pages/Coin.jsx")).default;
     const { errors, unmount } = await mount(<C />, "/coin?tab=live");
@@ -158,14 +160,37 @@ describe("Coin · Trade COIN / Trade Forex (09/11)", () => {
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
     vi.unstubAllGlobals();
   });
-  it("Thị trường: công tắc Coin | Forex — Forex không sập khi cầu nối MT5 chưa chạy", async () => {
-    stubNet(); localStorage.setItem("qws_coin_tab", "market"); localStorage.setItem("qws_market_sub", "forex");
+  it("tab nhớ cũ = Thị trường → mở Tổng quan (không nhảy trang); link ?tab=fxmarket → chuyển sang /thi-truong", async () => {
+    stubNet(); localStorage.setItem("qws_coin_tab", "market");
     const C = (await import("../src/pages/Coin.jsx")).default;
-    const { errors, container } = await mount(<C />, "/coin");
-    expect(container.textContent).toMatch(/Thị trường Forex · MT5/);
-    expect(container.textContent).toMatch(/Cầu nối giá MT5 chưa chạy|Mã MT5/);
+    const { errors, container, unmount } = await mount(<C />, "/coin");
+    expect(container.textContent).not.toMatch(/Thị trường Forex · MT5/);
+    unmount();
+    await mount(<C />, "/coin?tab=fxmarket");
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
-    localStorage.removeItem("qws_market_sub"); localStorage.removeItem("qws_coin_tab");
+    localStorage.removeItem("qws_coin_tab");
+    vi.unstubAllGlobals();
+  });
+});
+
+// ---- 01/12: trang Thị trường kiểu TradingView ----
+describe("Thị trường (/thi-truong)", () => {
+  class FakeWS { constructor() { FakeWS.n = (FakeWS.n || 0) + 1; } close() {} }
+  it("danh sách theo dõi Coin + Forex, ô tìm gợi ý; Forex không sập khi cầu nối MT5 chưa chạy", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (u) => ({ ok: true, status: 200, json: async () => (/ticker\/24hr$/.test(String(u)) ? [{ symbol: "SOLUSDT", lastPrice: "150", openPrice: "140", highPrice: "155", lowPrice: "139", quoteVolume: "1000000" }, { symbol: "SOLVUSDT", lastPrice: "0.01", openPrice: "0.01", highPrice: "0.01", lowPrice: "0.01", quoteVolume: "10" }] : []) })));
+    vi.stubGlobal("WebSocket", FakeWS);
+    localStorage.setItem("qws_tv_v", "forex");
+    const M = (await import("../src/pages/Market.jsx")).default;
+    const { errors, container } = await mount(<M />, "/thi-truong");
+    expect(container.textContent).toMatch(/Coin · Binance/);
+    expect(container.textContent).toMatch(/Forex · MT5/);
+    expect(container.textContent).toMatch(/Cầu nối giá MT5 chưa chạy|Mã MT5|máy bàn/);
+    const box = screen.getByRole("combobox", { name: "Tìm mã" });
+    await act(async () => { fireEvent.change(box, { target: { value: "sol" } }); });
+    await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
+    expect(screen.getAllByRole("option")[0].textContent).toMatch(/SOLUSDT/);
+    expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
+    localStorage.removeItem("qws_tv_v");
     vi.unstubAllGlobals();
   });
 });
@@ -204,7 +229,7 @@ describe("Thị trường Forex · có dữ liệu MT5 (09/11)", () => {
 });
 
 describe("Cảnh báo giá Forex (09/11)", () => {
-  it("tab Forex chỉ hiện cảnh báo market=mt5, tab Coin chỉ hiện cảnh báo Binance; link ?tab=fxmarket mở Thị trường → Forex", async () => {
+  it("Forex chỉ hiện cảnh báo market=mt5, Coin chỉ hiện cảnh báo Binance; link ?v=forex (01/12: trang /thi-truong) mở Forex", async () => {
     vi.resetModules();
     const T0 = 1_700_000_000;
     const bars = Array.from({ length: 320 }, (_, i) => { const o = 2600 + Math.sin(i / 7) * 30, c = 2600 + Math.sin((i + 1) / 7) * 30; return { time: T0 + i * 3600, open: o, high: Math.max(o, c) + 4, low: Math.min(o, c) - 4, close: c, volume: 200 + i, buy: 100, sell: 100, nf: true }; });
@@ -217,12 +242,12 @@ describe("Cảnh báo giá Forex (09/11)", () => {
       const chain = () => { const p = Promise.resolve({ data: null, error: null }); const c = new Proxy(() => {}, { get: (_, k) => (k === "then" ? p.then.bind(p) : k === "eq" ? (_c, id) => ({ maybeSingle: async () => mk(id), then: (f) => Promise.resolve(mk(id)).then(f) }) : () => c), apply: () => c }); return c; };
       return { WORKSPACE_TABLE: "qws_workspaces", supabase: { from: () => chain(), rpc: () => chain(), functions: { invoke: async () => ({ data: {}, error: null }) }, auth: { getUser: async () => ({ data: { user: { id: "u1" } } }), getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} } };
     });
-    localStorage.removeItem("qws_coin_tab"); localStorage.removeItem("qws_market_sub");
-    const C = (await import("../src/pages/Coin.jsx")).default;
-    const { errors } = await mount(<C />, "/coin?tab=fxmarket");
+    vi.stubGlobal("WebSocket", class { close() {} });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
+    localStorage.removeItem("qws_tv_v"); localStorage.setItem("qws_fx_sym", JSON.stringify("XAUUSD"));
+    const M = (await import("../src/pages/Market.jsx")).default;
+    const { errors } = await mount(<M />, "/thi-truong?v=forex");
     await act(async () => { await new Promise((ok) => setTimeout(ok, 120)); });
-    expect(localStorage.getItem("qws_coin_tab")).toBe("market");
-    expect(localStorage.getItem("qws_market_sub")).toBe("forex");
     // 28/11: chờ tới khi có nội dung (tối đa 5 giây) thay vì chờ cố định — chạy song song cả bộ kiểm thử thì máy chậm hơn
     await act(async () => { await vi.waitFor(() => expect(document.body.textContent).toMatch(/XAUUSD ≥ 2\.700/), { timeout: 5000, interval: 50 }); });
     const txt = document.body.textContent;
@@ -232,6 +257,7 @@ describe("Cảnh báo giá Forex (09/11)", () => {
     expect(txt).not.toMatch(/BTC ≥ 99\.999/);
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
     vi.doUnmock("../src/lib/mt5Source.js"); vi.doUnmock("../src/lib/coinShared.js"); vi.doUnmock("../src/lib/supabase.js");
+    vi.unstubAllGlobals(); localStorage.removeItem("qws_tv_v");
   });
 });
 

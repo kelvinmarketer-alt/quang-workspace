@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BarChart3, MoreHorizontal, Users, CalendarDays, ListChecks,
-  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, FolderKanban, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, GraduationCap, HeartPulse, Dumbbell,
+  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, FolderKanban, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, GraduationCap, HeartPulse, Dumbbell, CandlestickChart,
 } from "lucide-react";
 import { lazy, Suspense, useState, useMemo, useEffect, useRef, useCallback } from "react";
 // 01/11: ô tìm kiếm ⌘K + đồng hồ Pomodoro tải thành phần riêng, song song sau khi app hiện (gói code đầu nhẹ hơn)
@@ -63,6 +63,7 @@ const NAV = [
   // Quỹ / Dòng tiền: ẩn khỏi menu theo yêu cầu (giữ route /quy + dữ liệu để bật lại khi cần)
   { to: "/cong-viec", label: "Công việc & Lịch", icon: ListChecks, feat: "tasks", group: "biz" },
   { to: "/coin", label: "Đầu tư Coin", icon: Coins, feat: "coin", group: "fin" },
+  { to: "/thi-truong", label: "Thị trường", icon: CandlestickChart, feat: "coinMarket", group: "fin" }, // 01/12: biểu đồ Coin + Forex kiểu TradingView, tách khỏi Coin
   { to: "/quang-cao", label: "Quảng cáo", icon: Megaphone, feat: "ads", group: "biz" },
   { to: "/tai-nguyen", label: "Tài nguyên", icon: FolderOpen, feat: "resources", group: "biz" },
   { to: "/website", label: "Hiệu quả Website", icon: Globe, feat: "web", group: "biz" },
@@ -81,7 +82,7 @@ const NAV = [
 // Nhóm menu (thứ tự hiển thị). Thứ tự mục TRONG nhóm theo `order` (key = to|href); mục không có group → "Khác".
 const NAV_GROUPS = [
   { id: "biz", label: "Kinh doanh", order: ["/", "/cong-viec", "/bao-cao", "/khach-hang"] },
-  { id: "fin", label: "Tài chính", order: ["/ke-toan", "/coin"] },
+  { id: "fin", label: "Tài chính", order: ["/ke-toan", "/coin", "/thi-truong"] },
   { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] }, // 20/11: gộp nhóm Lưu trữ + Sức khoẻ thành một nhóm
   { id: "ai", label: "Văn phòng AI", order: [OFFICE_URL, `${OFFICE_URL}du-an`, `${OFFICE_URL}kien-thuc`, `${OFFICE_URL}suc-khoe`] },
   { id: "sys", label: "Hệ thống", order: ["/cai-dat"] },

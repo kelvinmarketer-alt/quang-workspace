@@ -12,6 +12,7 @@ const PAGE = {
   Ketoan: () => import("./pages/Ketoan.jsx"),
   Tasks: () => import("./pages/Tasks.jsx"),
   Coin: () => import("./pages/Coin.jsx"),
+  Market: () => import("./pages/Market.jsx"),
   Ads: () => import("./pages/Ads.jsx"),
   Vault: () => import("./pages/Vault.jsx"),
   Resources: () => import("./pages/Resources.jsx"),
@@ -27,6 +28,7 @@ const Customers = lazy(PAGE.Customers);
 const Ketoan = lazy(PAGE.Ketoan);
 const Tasks = lazy(PAGE.Tasks);
 const Coin = lazy(PAGE.Coin);
+const Market = lazy(PAGE.Market);
 const Ads = lazy(PAGE.Ads);
 const Vault = lazy(PAGE.Vault);
 const Resources = lazy(PAGE.Resources);
@@ -37,7 +39,7 @@ const Reports = lazy(PAGE.Reports);
 const Library = lazy(PAGE.Library);
 const Health = lazy(PAGE.Health);
 // 28/11 (đo LCP 4G): tải SẴN mã trang đang mở ngay lúc app khởi động — song song với bước kiểm đăng nhập, không phải chờ xong mới tải
-const PATH_PAGE = { "": "Dashboard", "bao-cao": "Reports", "khach-hang": "Customers", "du-an": "Customers", "don-hang": "Customers", "ke-toan": "Ketoan", "chi-phi": "Ketoan", "quy": "Ketoan", "quy-thong-ke": "Ketoan", "tai-san": "Ketoan", "cong-viec": "Tasks", "lich": "Tasks", "coin": "Coin", "quang-cao": "Ads", "tai-nguyen": "Resources", "website": "Web", "fanpage": "Fanpage", "tai-khoan": "Vault", "kho-tai-lieu": "Library", "suc-khoe": "Health", "cai-dat": "Settings" };
+const PATH_PAGE = { "": "Dashboard", "bao-cao": "Reports", "khach-hang": "Customers", "du-an": "Customers", "don-hang": "Customers", "ke-toan": "Ketoan", "chi-phi": "Ketoan", "quy": "Ketoan", "quy-thong-ke": "Ketoan", "tai-san": "Ketoan", "cong-viec": "Tasks", "lich": "Tasks", "coin": "Coin", "thi-truong": "Market", "quang-cao": "Ads", "tai-nguyen": "Resources", "website": "Web", "fanpage": "Fanpage", "tai-khoan": "Vault", "kho-tai-lieu": "Library", "suc-khoe": "Health", "cai-dat": "Settings" };
 export function prefetchRoute(pathname = window.location.pathname) { const k = PATH_PAGE[pathname.split("/")[1] || ""]; if (k) PAGE[k]().catch(() => {}); }
 
 const PageLoading = () => (
@@ -81,6 +83,7 @@ export default function App() {
         <Route path="/cong-viec" element={g("/cong-viec", <Tasks />)} />
         <Route path="/lich" element={g("/lich", <Tasks initialTab="calendar" />)} />
         <Route path="/coin" element={g("/coin", <Coin />)} />
+        <Route path="/thi-truong" element={g("/thi-truong", <Market />)} />{/* 01/12: Thị trường kiểu TradingView */}
         <Route path="/quang-cao" element={g("/quang-cao", <Ads />)} />
         <Route path="/tai-nguyen" element={g("/tai-nguyen", <Resources />)} />
         <Route path="/website" element={g("/website", <Web />)} />

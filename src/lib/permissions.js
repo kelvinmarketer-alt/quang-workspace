@@ -52,6 +52,7 @@ export const ROUTE_FEATURE = {
   "/cong-viec": "tasks",
   "/lich": "tasks",
   "/coin": "coin",
+  "/thi-truong": "coinMarket", // 01/12: trang Thị trường riêng — quyền "Thị trường & AI"
   "/quang-cao": "ads",
   "/tai-nguyen": "resources",
   "/website": "web",
