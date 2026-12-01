@@ -54,6 +54,33 @@ function note(title, body, tag, url) {
   notify(title, body, tag, url).catch(() => {});
 }
 
+// 01/12: khoá API / tài khoản sàn không dùng được (vd IP nhà mạng máy bot đổi → Binance -2015) → bot im lặng không vào lệnh cả tuần.
+// Nay báo điện thoại: lỗi kéo dài ≥ 3 phút mới báo (bỏ qua mạng chập chờn), còn lỗi thì nhắc lại mỗi 6 giờ; dùng lại được → báo "đã kết nối lại".
+const KEY_ALERT_AFTER = 180000, KEY_ALERT_EVERY = 6 * 3600000;
+const isKeyErr = (m) => /Invalid API-key|\((-2015|-2014|-2008|-1022)\)/i.test(String(m || ""));
+const vnTime = (t) => new Date(t).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
+let keyBad = null; // { since, sentAt, msg } — đang chờ vì khoá/tài khoản lỗi
+function watchKey() {
+  if (DRY) return;
+  if (waiting) {
+    if (!keyBad) keyBad = { since: now(), sentAt: 0 };
+    keyBad.msg = waiting;
+    const due = keyBad.sentAt ? now() - keyBad.sentAt >= KEY_ALERT_EVERY : now() - keyBad.since >= KEY_ALERT_AFTER;
+    if (!due) return;
+    keyBad.sentAt = now();
+    const ip = isKeyErr(waiting) && String(waiting).match(/request ip:\s*([0-9a-f.:]+)/i)?.[1];
+    const title = /khoá api/i.test(waiting) ? "⚠ Bot coin không vào lệnh được: khoá API lỗi" : "⚠ Bot coin đang chờ, chưa vào lệnh được";
+    const body = ip
+      ? `Binance từ chối khoá API của bot. IP máy bot hiện là ${ip} → vào Binance › Quản lý API › khoá của bot › thêm IP này. Lỗi từ ${vnTime(keyBad.since)}, bot tự thử lại.`
+      : `${String(waiting).slice(0, 150)} · từ ${vnTime(keyBad.since)}`;
+    log(`🔔 Báo điện thoại: ${title} — ${body}`);
+    note(title, body, `qws-bot-key-${keyBad.since}-${keyBad.sentAt}`);
+  } else if (ex && keyBad) {
+    if (keyBad.sentAt) note("✅ Bot coin đã kết nối lại sàn", `Khoá API dùng được, bot quét và vào lệnh bình thường (lỗi kéo dài ${dur(now() - keyBad.since)}).`, `qws-bot-keyok-${keyBad.since}`);
+    keyBad = null;
+  }
+}
+
 let ghToken = null, healthy = false, lastForce = 0, posPnl = {}, wallet = null;
 let ex = DRY ? makeClient({ mode: MODE }) : null, curKey = "", waiting = null, keySrc = null, appCfg = {}, lastCmd = null;
 // Đọc lệnh + cài đặt từ app → áp dụng; đổi chế độ testnet↔thật thì THOÁT để vòng chạy khởi động lại sạch
@@ -664,6 +691,7 @@ function weeklyReport() {
 // ---------- Vòng lặp ----------
 async function cycle(state) {
   const cmd = await resolveRun(false);
+  watchKey();
   if (!DRY && !ex) await refreshCfg().catch(() => {}); // 14/11: đang chờ vẫn đọc luật Demo → app không báo "khác Demo" sai
   const stop = fs.existsSync(STOP_F) || cmd?.stop;
   const base = { mode: MODE, dry: DRY, at: now(), pubKey: MK.pub, pubFp: PUB_FP, keys: { testnet: !!cmd?.keys?.testnet, live: !!cmd?.keys?.live }, keySrc, settings: { riskPct: RISK, maxOpen: MAX_OPEN, dailyStopPct: DAILY_STOP, maxLev: MAX_LEV, capitalCap: CAP }, version: updateInfo(), github: !!ghToken, cfgSummary: cfgSummary(), rulesHash: RULES_HASH, closeAllHandled: S.closeAllHandled || 0, notify: appCfg.notify !== false, histCount: HIST.length };
@@ -744,6 +772,7 @@ async function main() {
         errRun++;
         log("Lỗi vòng lặp:", e.message);
         if (isBanMsg(e.message)) noteBan(120000, "Binance tạm chặn IP mạng này"); // lỗi chặn từ phần tải nến (paperBot) → cũng nghỉ
+        if (!DRY && ex && isKeyErr(e.message)) { ex = null; curKey = ""; log("🔑 Sàn từ chối khoá API giữa chừng → vòng sau kiểm lại khoá (báo điện thoại nếu còn lỗi ≥ 3 phút)"); }
         if (errRun === 3) note("⚠ Bot gặp lỗi liên tục", `${String(e.message).slice(0, 140)} · bot vẫn chạy và tự thử lại`, "qws-bot-errloop");
         await pushAlive({ waiting: banLeft() > 0 ? null : `Vòng quét lỗi (${errRun} lần liền): ${String(e.message).slice(0, 160)} — bot vẫn chạy, tự thử lại`, lastError: { at: now(), msg: String(e.message).slice(0, 300), run: errRun } }).catch(() => {});
       }

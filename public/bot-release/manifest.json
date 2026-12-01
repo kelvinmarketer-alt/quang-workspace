@@ -1,7 +1,7 @@
 {
-  "sha": "c91822c40cafde87017040cda5cf9c721e9a9df9",
-  "date": "2026-11-26T08:03:27+07:00",
-  "msg": "Bot bền hơn khi lỗi: vòng quét lỗi vẫn báo app 'còn chạy' + lý do (giữ số lần báo trước); Binance 418/429 → nghỉ hẳn theo Retry-After (≥2 phút), không thử lại, không gọi sàn trong lúc nghỉ; lỗi 3 vòng liền → báo điện thoại",
+  "sha": "7e8fe769ca032f249efd72141bd24cc8f7aa2b36",
+  "date": "2026-12-01T09:07:10+07:00",
+  "msg": "Báo điện thoại khi khoá API lỗi: lỗi kéo dài ≥3 phút (vd IP máy bot đổi → Binance -2015) báo kèm IP cần thêm, còn lỗi nhắc lại mỗi 6 giờ, dùng lại được báo 'đã kết nối lại'; sàn từ chối khoá giữa chừng → vòng sau kiểm lại khoá",
   "files": [
     {
       "path": "README.md",
@@ -29,7 +29,7 @@
     },
     {
       "path": "lib/main.js",
-      "sha": "4ec98edc28b556c850901e228bf130fd12bf9133"
+      "sha": "f751fe178ebd3bebd5529b0bd43823ec523f3c58"
     },
     {
       "path": "lib/paperBot.js",
