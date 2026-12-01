@@ -141,6 +141,8 @@ export default function Coin() {
         ))}
       </div>
       </div>
+      {/* 01/12 (CLS): khung nội dung cao tối thiểu 1 màn hình → nội dung tải dần không đẩy khung Quy tắc rủi ro đang nhìn thấy */}
+      <div className="min-h-[calc(100dvh-9rem)] space-y-3 sm:space-y-4">
       {pending ? fb : (<>
       {isOwner && (seen.overview || cur === "overview") && <div className={cur === "overview" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "overview"} slot={<CoinOverview active={cur === "overview"} go={pick} noAssets />} /></Suspense></div>}
       {allowTab.invest && (seen.invest || cur === "invest") && <div className={cur === "invest" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "invest"} /></Suspense></div>}
@@ -160,8 +162,9 @@ export default function Coin() {
         </div>
       )}
       {isOwner && (seen.forex || cur === "forex") && <div className={cur === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMT5 active={cur === "forex"} /></Suspense></div>}
-      {cur !== "invest" && cur !== "forex" && !(cur === "market" && mSub === "forex") && <RiskRules live={cur === "trade" && subCur === "live"} />}
       </>)}
+      </div>
+      {!pending && cur !== "invest" && cur !== "forex" && !(cur === "market" && mSub === "forex") && <RiskRules live={cur === "trade" && subCur === "live"} />}
     </div>
   );
 }
