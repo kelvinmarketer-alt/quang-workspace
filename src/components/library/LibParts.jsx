@@ -71,7 +71,7 @@ export function TreeNode({ node, depth, selected, onSelect, expanded, toggle, co
         className={`flex items-center rounded-xl pr-2 text-[13px] transition ${selected === node.id ? "bg-indigo-50 font-bold text-indigo-700" : "text-slate-600 hover:bg-slate-50"} ${over ? "ring-2 ring-indigo-300" : ""}`}
         style={{ paddingLeft: 4 + depth * 14 }}
       >
-        <button type="button" onClick={() => toggle(node.id)} aria-label={open ? "Thu gọn" : "Mở rộng"} className={`grid h-7 w-6 shrink-0 place-items-center text-slate-400 ${has ? "" : "invisible"}`}>
+        <button type="button" onClick={() => toggle(node.id)} aria-expanded={open} aria-label={open ? "Thu gọn" : "Mở rộng"} className={`grid h-7 w-6 shrink-0 place-items-center text-slate-400 ${has ? "" : "invisible"}`}>
           {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
         <button type="button" onClick={() => onSelect(node.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">

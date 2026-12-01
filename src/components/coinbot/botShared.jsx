@@ -217,7 +217,7 @@ export function SignalFunnel({ res, P }) {
   const pct = (v) => `${fmtNum((v / total) * 100, 1, 1)}%`;
   return (
     <Card className="!p-3">
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-left">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-left">
         <Activity size={15} className="shrink-0 text-cyan-500" />
         <span className="text-[13px] font-extrabold text-slate-800">Phễu tín hiệu</span>
         <span className="text-[12px] text-slate-500"><b className="text-slate-700">{total.toLocaleString("vi-VN")}</b> tín hiệu thô → <b className="text-emerald-600">{taken}</b> lệnh ({pct(taken)}) · TB {fmtNum(total / days, 0, 0)} tín hiệu → {fmtNum(taken / days, 1, 1)} lệnh / ngày</span>
@@ -276,7 +276,7 @@ export function RulesLog({ log, list }) {
         </div>
       )}
       {!!rows0.length && !rows.length && <div className="py-1 text-[12px] text-slate-400">Không có dòng nào khớp bộ lọc.</div>}
-      {rows.length > 8 && <button onClick={() => setAll((v) => !v)} className="mt-1 text-[12px] font-bold text-indigo-600">{all ? "Thu gọn" : `Xem cả ${rows.length} dòng`}</button>}
+      {rows.length > 8 && <button onClick={() => setAll((v) => !v)} aria-expanded={all} className="mt-1 text-[12px] font-bold text-indigo-600">{all ? "Thu gọn" : `Xem cả ${rows.length} dòng`}</button>}
       <div className="mt-1 text-[11px] text-slate-400">"Sau đó" = lệnh vào từ lúc đổi theo luật đang chạy — cần vài tuần mới đủ để đánh giá một thay đổi.</div>
     </Card>
   );

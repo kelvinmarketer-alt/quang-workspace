@@ -121,7 +121,7 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
   const roleL = ROLES.find((r) => r[0] === initRole)?.[1];
   return (
     <div className="rounded-xl border border-slate-100">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-start gap-2 p-3 text-left">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-start gap-2 p-3 text-left">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-bold text-slate-800">{q.name || p.name || p.email}</div>
           <div className="truncate text-[11px] text-slate-400">{p.email}</div>

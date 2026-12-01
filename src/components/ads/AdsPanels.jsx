@@ -141,14 +141,14 @@ export function AlertsPanel({ tick }) {
       <div className="mb-2 flex items-center gap-2"><Bell size={16} className="text-rose-500" /><span className="whitespace-nowrap text-sm font-extrabold">Cảnh báo 48 giờ qua</span><span className="hidden text-[11px] text-slate-400 sm:inline">(đã đẩy thông báo về app)</span><span className="ml-auto whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600">{groups.length} <span className="sm:hidden">TK</span><span className="hidden sm:inline">tài khoản · {list.length} lần</span>{nHot ? ` · ${nHot} cần xử lý` : ""}</span></div>
       <div className="space-y-1">{(all ? groups : groups.slice(0, 4)).map((g) => { const open = openG === g.name, x = g.items[0]; return (
         <div key={g.name} className={`rounded-xl px-2.5 py-1.5 ${g.hot ? "bg-rose-50/70" : "bg-slate-50"}`}>
-          <button type="button" onClick={() => setOpenG(open ? null : g.name)} disabled={g.items.length < 2} className="flex w-full items-start gap-2 text-left text-xs">
+          <button type="button" onClick={() => setOpenG(open ? null : g.name)} aria-expanded={open} disabled={g.items.length < 2} className="flex w-full items-start gap-2 text-left text-xs">
             <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}</b> <span className="text-slate-600">{x.body}</span></span>
             <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">{tm(x)}{g.items.length > 1 ? ` · +${g.items.length - 1}` : ""}</span>
           </button>
           {open && <div className="mt-1 space-y-0.5 border-t border-slate-200/70 pt-1">{g.items.slice(1).map((y) => <div key={y.key} className="flex gap-2 text-[11.5px]"><span className="shrink-0 text-slate-400">{tm(y)}</span><span className="text-slate-600">{y.body}</span></div>)}</div>}
         </div>
       ); })}</div>
-      {groups.length > 4 && <button onClick={() => setAll((v) => !v)} className="mt-1.5 text-[12px] font-bold text-indigo-600">{all ? "Thu gọn" : `Xem thêm ${groups.length - 4} tài khoản`}</button>}
+      {groups.length > 4 && <button onClick={() => setAll((v) => !v)} aria-expanded={all} className="mt-1.5 text-[12px] font-bold text-indigo-600">{all ? "Thu gọn" : `Xem thêm ${groups.length - 4} tài khoản`}</button>}
       {err && <div className="mt-2"><Warn onRetry={() => setRetry((n) => n + 1)}>Không cập nhật được cảnh báo (đang hiện danh sách cũ): {err}</Warn></div>}
     </Card>
   );

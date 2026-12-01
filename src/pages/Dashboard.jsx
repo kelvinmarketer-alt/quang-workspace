@@ -157,7 +157,7 @@ export default function Dashboard() {
         <div className="relative">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Việc của hôm nay</span>
-            <button onClick={() => setMore((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Xem chi tiết hôm nay"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
+            <button onClick={() => setMore((v) => !v)} aria-expanded={more} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Xem chi tiết hôm nay"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
           </div>
           <h2 className={`mt-1 text-xl font-extrabold tracking-tight text-slate-900 sm:text-[22px] ${repWait ? "max-sm:min-h-14" : ""}`}>{headline}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
@@ -199,7 +199,7 @@ export default function Dashboard() {
           </div>); })}
           {!upcoming.length && <div className="text-[13px] text-slate-400">Không có sự kiện 30 ngày tới.</div>}</div>
         {/* 01/11: điện thoại thu gọn — chỉ 2 sự kiện gần nhất, cảnh báo / thu tiền bấm mới mở (Tổng quan trước dài ~4 màn) */}
-        <button type="button" onClick={() => setPhoneMore((v) => !v)} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
+        <button type="button" onClick={() => setPhoneMore((v) => !v)} aria-expanded={phoneMore} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
           {phoneMore ? "Thu gọn" : `Xem thêm${upcoming.length > 2 ? ` ${upcoming.length - 2} sự kiện,` : ""} cảnh báo & thu tiền`} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
         </button>
         <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={isOwner} miss={isOwner ? missingMeasure(rows, rep.data, settings.measureSkip || {}) : []} /></div>

@@ -79,7 +79,7 @@ export function FundDetail({ fund, fundTx, cats, autoCredit = 0, autoDebit = 0, 
                 const open = openDays.has(g.date);
                 return (
                   <div key={g.date}>
-                    <button onClick={() => toggleDay(g.date)} className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-slate-50 ${open ? "bg-slate-50/60" : ""}`}>
+                    <button onClick={() => toggleDay(g.date)} aria-expanded={open} className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-slate-50 ${open ? "bg-slate-50/60" : ""}`}>
                       <ChevronDown size={15} className={`shrink-0 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
                       <span className="text-sm font-extrabold text-slate-700">{fmtDateVI(g.date)}</span>
                       <Badge tone="slate">{g.items.length}</Badge>

@@ -66,7 +66,7 @@ export function TradeTicket({ s, compact }) {
         {s.take_profit.slice(0, 2).map((t, i) => <Cell key={i} label={`Chốt lời ${i + 1}`} v={t} sub={`${sPct(pct(t, s.entry))}${s.rr[i] ? ` · R:R 1:${fmtNum(s.rr[i], 1)}` : ""}`} tone="text-emerald-600" />)}
       </div>
       {s.trigger && <div className="mt-2 text-[12px] leading-snug text-slate-700"><span className="font-extrabold text-indigo-600">Kích hoạt khi: </span>{s.trigger}</div>}
-      <button onClick={() => setMore((v) => !v)} className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-indigo-600">
+      <button onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-1.5 flex items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-indigo-600">
         <ChevronDown size={13} className={`transition ${more ? "rotate-180" : ""}`} /> {more ? "Ẩn chi tiết" : "Checklist · lý do · quản lý lệnh"}
       </button>
       {more && (
@@ -87,7 +87,7 @@ export function KnowledgePanel() {
   const [sec, setSec] = useState(null);
   return (
     <div className="mt-3 rounded-xl border border-slate-100">
-      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 px-3 py-2 text-left">
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2 px-3 py-2 text-left">
         <BookOpen size={15} className="text-indigo-500" />
         <span className="flex-1 text-[13px] font-extrabold text-slate-700">Bộ kiến thức AI đang dùng · {KNOWLEDGE.reduce((n, k) => n + k.rules.length, 0)} quy tắc</span>
         <ChevronDown size={16} className={`text-slate-400 transition ${open ? "rotate-180" : ""}`} />
@@ -97,7 +97,7 @@ export function KnowledgePanel() {
           <div className="text-[11px] text-slate-400">Nguồn: {KNOWLEDGE_SOURCES.join(" · ")}</div>
           {KNOWLEDGE.map((k) => (
             <div key={k.key} className="rounded-lg bg-slate-50">
-              <button onClick={() => setSec(sec === k.key ? null : k.key)} className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[12px] font-bold text-slate-700">
+              <button onClick={() => setSec(sec === k.key ? null : k.key)} aria-expanded={sec === k.key} className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[12px] font-bold text-slate-700">
                 {k.title} <span className="text-slate-400">{k.rules.length} {sec === k.key ? "▲" : "▼"}</span>
               </button>
               {sec === k.key && <ul className="space-y-1 px-3 pb-2 text-[12px] text-slate-600">{k.rules.map((r, i) => <li key={i} className="list-disc ml-3">{r}</li>)}</ul>}

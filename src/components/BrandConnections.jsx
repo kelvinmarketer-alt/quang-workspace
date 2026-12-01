@@ -236,7 +236,7 @@ function AdsRow({ a, busy, onPatch, onUnlink }) {
         <Badge tone={google ? "emerald" : "sky"}>{google ? "Google" : "Meta"}</Badge>
         {!a.active && <Badge tone="slate">Tắt</Badge>}
         {busy && <Loader2 size={13} className="animate-spin text-slate-400" />}
-        <button type="button" onClick={() => setOpen((v) => !v)} title="Tuỳ chỉnh" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white"><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Tuỳ chỉnh" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white"><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
         <button type="button" onClick={onUnlink} title="Bỏ gắn khỏi thương hiệu này" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button>
       </div>
       {open && (

@@ -75,7 +75,7 @@ export function LiveAds({ a, since, until, goalBase }) {
                     <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-bold text-indigo-700">🎯 {x.goalLabel}</span>
                     {x.objective && <span className="text-[10.5px] font-semibold text-slate-400">{x.objective}{x.optimize ? " · tối ưu " + x.optimize : ""}</span>}
                   </div>
-                  <button onClick={() => setOpen(open === x.id ? null : x.id)} className={`mt-0.5 w-full text-left text-[12.5px] leading-snug text-slate-700 ${open === x.id ? "block whitespace-pre-line" : "line-clamp-2"}`} title={open === x.id ? "" : "Bấm để xem đủ nội dung"}>{x.body || x.title || x.name}</button>
+                  <button onClick={() => setOpen(open === x.id ? null : x.id)} aria-expanded={open === x.id} className={`mt-0.5 w-full text-left text-[12.5px] leading-snug text-slate-700 ${open === x.id ? "block whitespace-pre-line" : "line-clamp-2"}`} title={open === x.id ? "" : "Bấm để xem đủ nội dung"}>{x.body || x.title || x.name}</button>
                   <div className="mt-0.5 truncate text-[10.5px] text-slate-400" title={`${x.campaign} › ${x.adset} › ${x.name}`}>{x.campaign} › {x.adset}</div>
                 </div>
               </div>
@@ -127,7 +127,7 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
     : ads.sort((x, y) => y.spend - x.spend).slice(0, 8);
   return (
     <Card>
-      <button onClick={() => setOpen(!open)} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left">
         {open ? <ChevronDown size={18} className="text-slate-400" /> : <ChevronRight size={18} className="text-slate-400" />}
         <span className="text-base font-extrabold">{a.name}</span>
         <Badge tone={isG ? "emerald" : "sky"}>{isG ? "Google" : "Meta"}</Badge>

@@ -63,7 +63,7 @@ function CustomerModal({ initial, onClose, onSave }) {
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Tên khách / thương hiệu *</span><input value={f.name} onChange={set("name")} autoFocus className={inputCls} placeholder="VD: Vua Đóng Gói" /></label>
 
         {/* 01/11 sếp duyệt: chỉ cần tên; liên hệ + ghi chú thu gọn. Bỏ "loại khách" — lương / % phí nằm ở từng dự án */}
-        <button type="button" onClick={() => setMore((v) => !v)} className="mb-3 flex w-full items-center gap-1.5 text-sm font-bold text-indigo-600"><ChevronDown size={16} className={`transition ${more ? "" : "-rotate-90"}`} /> Thêm thông tin liên hệ{!more && filled ? <span className="font-medium text-slate-400">· đã có {filled}</span> : ""}</button>
+        <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mb-3 flex w-full items-center gap-1.5 text-sm font-bold text-indigo-600"><ChevronDown size={16} className={`transition ${more ? "" : "-rotate-90"}`} /> Thêm thông tin liên hệ{!more && filled ? <span className="font-medium text-slate-400">· đã có {filled}</span> : ""}</button>
         {more && <div className="mb-3 space-y-3 rounded-xl bg-slate-50 p-3">
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">SĐT / Zalo</span><input value={f.phone || ""} onChange={set("phone")} inputMode="tel" className={inputCls} placeholder="0901234567" /></label>
           {f.zalo && f.zalo !== f.phone && <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">Zalo (số khác)</span><input value={f.zalo} onChange={set("zalo")} inputMode="tel" className={inputCls} /></label>}
@@ -289,7 +289,7 @@ export default function Customers() {
                       {isPicked ? <CheckSquare size={20} className="text-indigo-600" /> : <Square size={20} />}
                     </button>
                   )}
-                  <button onClick={() => toggleExp(c.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3">
+                  <button onClick={() => toggleExp(c.id)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3">
                     <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
                     {c.logo ? (
                       <img src={c.logo} alt="" className={`h-10 w-10 shrink-0 rounded-2xl object-cover ${!c.active ? "grayscale" : ""}`} />

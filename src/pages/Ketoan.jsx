@@ -539,7 +539,7 @@ function DebtPanel() {
               </div>
             ))}
           </div>
-          {recentPays.length > 10 && <button onClick={() => setMoreHist((v) => !v)} className="w-full border-t border-slate-100 py-2.5 text-xs font-bold text-indigo-600 hover:bg-slate-50">{moreHist ? "Thu gọn" : `Xem tất cả ${recentPays.length} lần thu`}</button>}
+          {recentPays.length > 10 && <button onClick={() => setMoreHist((v) => !v)} aria-expanded={moreHist} className="w-full border-t border-slate-100 py-2.5 text-xs font-bold text-indigo-600 hover:bg-slate-50">{moreHist ? "Thu gọn" : `Xem tất cả ${recentPays.length} lần thu`}</button>}
         </Card>
       )}
       {live && <CollectModal item={live} onClose={() => setCollect(null)} onSave={doCollect} onDelete={delPay} />}

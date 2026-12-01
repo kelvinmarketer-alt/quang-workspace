@@ -419,7 +419,7 @@ function Notifications() {
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-label="Thông báo" className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:text-indigo-600">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Thông báo" className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:text-indigo-600">
         <Bell size={18} />
         {/* Số đỏ = việc của sếp (quá hạn + hôm nay + job chưa gắn đo); tin Văn phòng AI chỉ là chấm tím */}
         {(() => { const n = items.filter((x) => x.type === "overdue" || x.type === "task").length + miss.length; return n > 0

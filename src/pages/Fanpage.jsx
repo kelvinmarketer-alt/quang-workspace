@@ -424,7 +424,7 @@ export default function Fanpage() {
         )}
         {hid.length > 0 && (
           <div className="px-3 text-[11px] text-slate-400">
-            <button onClick={() => setShowHidden((v) => !v)} className="font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {hid.length} page đã ẩn</button>
+            <button onClick={() => setShowHidden((v) => !v)} aria-expanded={showHidden} className="font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {hid.length} page đã ẩn</button>
             {showHidden && <div className="mt-1 flex flex-wrap gap-1">{hid.map((p) => <button key={p.page_id} onClick={() => setHidden(hidden.filter((h) => h !== p.page_id))} className="flex items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-slate-500 ring-1 ring-slate-200 hover:text-indigo-600"><Eye size={11} /> {p.name}</button>)}</div>}
           </div>
         )}

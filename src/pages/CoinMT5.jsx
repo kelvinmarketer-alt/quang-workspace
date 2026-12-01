@@ -278,7 +278,7 @@ export default function CoinMT5({ active }) {
       </Card>
 
       <Card className="!p-3 sm:!p-4">
-        <button onClick={() => setShowLog((v) => !v)} className="flex w-full items-center"><Title icon={ScrollText} right={<ChevronDown size={14} className={showLog ? "rotate-180" : ""} />}>Nhật ký EA (40 dòng cuối)</Title></button>
+        <button onClick={() => setShowLog((v) => !v)} aria-expanded={showLog} className="flex w-full items-center"><Title icon={ScrollText} right={<ChevronDown size={14} className={showLog ? "rotate-180" : ""} />}>Nhật ký EA (40 dòng cuối)</Title></button>
         {showLog && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-2.5 text-[11px] leading-snug text-slate-100">{(st.log || []).slice().reverse().join("\n") || "—"}</pre>}
         <div className="mt-1 text-[11px] text-slate-400">Cầu nối {st.bridge?.version || "—"} · chạy từ {dt(st.bridge?.startedAt)} · đòn bẩy 1:{a.leverage || "—"} · ký quỹ {a.marginLevel ? `${fmtNum(a.marginLevel, 0)}%` : "—"}</div>
       </Card>

@@ -604,3 +604,6 @@ html.theme-dark[data-skin="terminal"] .animate-pulse::after { background: linear
 @supports (-webkit-touch-callout: none) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
 }
+
+/* 01/12: bấm đúp vào dòng gập/mở không bôi đen chữ */
+summary, button[aria-expanded] { -webkit-user-select: none; user-select: none; }

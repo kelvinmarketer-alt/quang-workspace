@@ -311,7 +311,7 @@ function FundsMain() {
       {monthRows.length > 0 && (
         <div className="-mx-4 mt-3 overflow-hidden border-t border-slate-100 sm:-mx-5">
           {/* 01/11: bảng 12 tháng thu gọn mặc định (trang dài ~4 màn) — bấm để xem */}
-          <button type="button" onClick={() => setShowMonths((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-left sm:px-5">
+          <button type="button" onClick={() => setShowMonths((v) => !v)} aria-expanded={showMonths} className="flex w-full items-center justify-between px-4 py-3 text-left sm:px-5">
             <h3 className="text-sm font-extrabold text-slate-900">Phân bổ theo tháng · {year}</h3>
             <span className="flex items-center gap-2"><Badge tone="slate">{monthRows.length} tháng</Badge><ChevronDown size={16} className={`text-slate-400 transition ${showMonths ? "rotate-180" : ""}`} /></span>
           </button>

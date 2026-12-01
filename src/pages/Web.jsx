@@ -506,7 +506,7 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
                 <table className="w-full text-[12px] sm:min-w-[640px]">
                   <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase tracking-wide text-slate-400">{SRC_COLS.map(([h, , num, sm], i) => <SortTh key={h} label={h} on={srcSort?.i === i} dir={srcSort?.dir} onClick={() => toggleSrc(i, !!num)} className={`py-2 pr-3 ${num ? "text-right" : ""} ${sm ? "hidden sm:table-cell" : ""}`} />)}</tr></thead>
                   <tbody>{srcRows.map((g) => (<Fragment key={g.key}>
-                    <tr onClick={() => setOpenSrc(openSrc === g.key ? null : g.key)} className="cursor-pointer border-b border-slate-50 hover:bg-slate-50">
+                    <tr data-toggle onClick={() => setOpenSrc(openSrc === g.key ? null : g.key)} className="cursor-pointer border-b border-slate-50 hover:bg-slate-50">
                       <td className="py-1.5 pr-3"><span className="flex items-center gap-1.5 font-bold text-slate-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}<span className="text-[10px] font-semibold text-slate-400">{openSrc === g.key ? "▾" : "▸"} {g.items.length}</span></span></td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{int(g.cur.sessions)} <Delta cur={g.cur.sessions} prev={g.prev.sessions} /></td>
                       <td className="hidden py-1.5 pr-3 text-right tabular-nums sm:table-cell">{pct1(g.share)}</td>
@@ -707,7 +707,7 @@ export default function Web() {
         )}
         {meta.hiddenSites?.length > 0 && (
           <div className="px-3 text-[11px] text-slate-400">
-            <button onClick={() => setShowHidden((v) => !v)} className="font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {meta.hiddenSites.length} web đã ẩn</button>
+            <button onClick={() => setShowHidden((v) => !v)} aria-expanded={showHidden} className="font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {meta.hiddenSites.length} web đã ẩn</button>
             {showHidden && <div className="mt-1 flex flex-wrap gap-1">{meta.hiddenSites.map((s) => <button key={s.domain} onClick={() => setHidden(hidden.filter((h) => h !== s.domain))} className="flex items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-slate-500 ring-1 ring-slate-200 hover:text-indigo-600"><Eye size={11} /> {s.domain}</button>)}</div>}
           </div>
         )}

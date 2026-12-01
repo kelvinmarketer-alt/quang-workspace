@@ -225,7 +225,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
           {r.fees > 0 && <span className="text-slate-500">Phí <b className="tabular-nums text-slate-700">{fmtUsd(r.fees)}</b></span>}
           {r.tradeCount > 0 && <span className="hidden text-slate-400 sm:inline">{fmtNum(r.tradeCount)} lệnh</span>}
           {hasHist && (
-            <button onClick={() => setOpen((o) => !o)} className="-my-1 ml-auto flex items-center gap-1 rounded-lg px-2 py-1.5 font-bold text-indigo-600 hover:bg-indigo-50" title="Lịch sử giao dịch">
+            <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="-my-1 ml-auto flex items-center gap-1 rounded-lg px-2 py-1.5 font-bold text-indigo-600 hover:bg-indigo-50" title="Lịch sử giao dịch">
               <History size={13} className="shrink-0" /> <span className="sm:hidden">Lịch sử{r.tradeCount > 0 ? ` (${fmtNum(r.tradeCount)})` : ""}</span><span className="hidden sm:inline">Lịch sử giao dịch</span> <ChevronDown size={13} className={`shrink-0 transition ${open ? "rotate-180" : ""}`} />
             </button>
           )}

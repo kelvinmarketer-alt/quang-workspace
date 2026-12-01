@@ -77,7 +77,7 @@ export function ResRow({ r, subLabel, canW, onEdit, onDelete, select, checked, o
           <div className="truncate text-[11px] text-slate-400">{subLabel ? subLabel + " · " : ""}{hasUrl ? hostOf(r.url) || r.url : r.username || "Không có link"}</div>
         </button>
         <div className="flex shrink-0 items-center gap-0.5">
-          {hasCred && <button onClick={() => setOpen((v) => !v)} className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-bold sm:py-1 ${open ? "bg-amber-500 text-white" : "bg-amber-100 text-amber-700 hover:bg-amber-200"}`} title="Xem & copy tài khoản / mật khẩu"><KeyRound size={13} /><span className="hidden sm:inline"> TK/MK</span></button>}
+          {hasCred && <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className={`flex shrink-0 items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-bold sm:py-1 ${open ? "bg-amber-500 text-white" : "bg-amber-100 text-amber-700 hover:bg-amber-200"}`} title="Xem & copy tài khoản / mật khẩu"><KeyRound size={13} /><span className="hidden sm:inline"> TK/MK</span></button>}
           {hasUrl && <button onClick={() => openUrl(r.url)} className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-indigo-600 sm:block" title="Mở"><ExternalLink size={14} /></button>}
           {hasUrl && <button onClick={doCopy} className={`rounded-lg p-2 sm:p-1.5 ${done ? "text-emerald-600" : "text-slate-400 hover:bg-white hover:text-indigo-600"}`} title="Copy link">{done ? <Check size={14} /> : <Copy size={14} />}</button>}
           {canW && onEdit && <button onClick={() => onEdit(r)} className="rounded-lg p-2 text-slate-400 sm:p-1.5 hover:bg-white hover:text-indigo-600" title="Sửa"><Pencil size={14} /></button>}

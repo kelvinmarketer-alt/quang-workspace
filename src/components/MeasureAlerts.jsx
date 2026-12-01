@@ -46,9 +46,9 @@ export function MeasurePanel({ items, projects = [] }) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Gauge size={16} className="text-amber-500" />
         <span className="text-sm font-extrabold text-slate-800">{items.length ? `${items.length} job chưa gắn đo lường` : "Mọi job đang chạy đã gắn đo lường"}</span>
-        {skipped.length > 0 && <button type="button" onClick={() => setShowSkip((v) => !v)} className="ml-auto text-[12px] font-bold text-slate-400 hover:text-indigo-600">{showSkip ? "Ẩn" : `Đã bỏ qua ${skipped.length} job`}</button>}
+        {skipped.length > 0 && <button type="button" onClick={() => setShowSkip((v) => !v)} aria-expanded={showSkip} className="ml-auto text-[12px] font-bold text-slate-400 hover:text-indigo-600">{showSkip ? "Ẩn" : `Đã bỏ qua ${skipped.length} job`}</button>}
       </div>
-      {items.length > 0 && <button type="button" onClick={() => setOpen((v) => !v)} className="mb-1 w-full rounded-xl bg-amber-50/70 py-2 text-[12.5px] font-bold text-amber-700 sm:hidden">{open ? "Thu gọn" : `Xem ${items.length} job để gắn kênh hoặc bỏ qua`}</button>}
+      {items.length > 0 && <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mb-1 w-full rounded-xl bg-amber-50/70 py-2 text-[12.5px] font-bold text-amber-700 sm:hidden">{open ? "Thu gọn" : `Xem ${items.length} job để gắn kênh hoặc bỏ qua`}</button>}
       {items.length > 0 && <div className={open ? "" : "hidden sm:block"}><MeasureList items={items} /></div>}
       {showSkip && (
         <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
