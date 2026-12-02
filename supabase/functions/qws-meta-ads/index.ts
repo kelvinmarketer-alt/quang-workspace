@@ -28,15 +28,7 @@ const GRAPH = "https://graph.facebook.com/v21.0/";
 
 // group: "brand" = chạy thương hiệu (đo độ phủ) · "conv" = chuyển đổi (đo tin nhắn/lead)
 // services: true = gom chiến dịch theo dịch vụ TMV (xăm mày/môi nam-nữ, đào tạo)
-// KNOWN = gợi ý mặc định khi "Lấy danh sách TKQC" từ token (tên/nhóm đã chốt với user).
-const KNOWN: Record<string, { name: string; brand: string; grp: string; services?: boolean }> = {
-  "2275948969610920": { name: "Nhậu Phi Trường", brand: "Phi Trường", grp: "brand" },
-  "1117093690651938": { name: "Mì Cay Busansan", brand: "Mì Cay", grp: "brand" },
-  "1998481310677042": { name: "NSTT · Sản phẩm", brand: "Nông sản Tuấn Tú", grp: "conv" },
-  "1945007079637982": { name: "NSTT · Tuyển dụng", brand: "Nông sản Tuấn Tú", grp: "conv" },
-  "3035383220140594": { name: "Hebrow (Aera)", brand: "TMV", grp: "conv", services: true },
-  "2056663328284029": { name: "Lina Trương", brand: "TMV", grp: "conv", services: true },
-};
+// 03/12: bỏ bảng tên TKQC viết cứng (repo PUBLIC) — TK đã thêm lấy tên/nhóm từ bảng qws_ads_accounts, TK mới lấy tên Meta
 const TABLE = "qws_ads_accounts";
 async function loadAccounts(all = false) {
   let q = admin().from(TABLE).select("*").order("sort").order("created_at");
@@ -458,13 +450,7 @@ async function daily() {
 // ================= GOOGLE ADS =================
 // Google Ads Script (supabase/gads-script.js) đặt ở MCC 2BKIN + tài khoản lẻ VUADONGGOI, chạy MỖI GIỜ,
 // đẩy số liệu chiến dịch/từ khoá theo ngày về đây (mode gads_ingest, header x-ingest-key) → bảng qws_gads_*.
-const G_KNOWN: Record<string, { name: string; grp: string; active?: boolean }> = {
-  "2705036143": { name: "Vạn Thiên Ý", grp: "conv" },
-  "2314718894": { name: "Nhậu Phi Trường · Google", grp: "conv" },
-  "3874613096": { name: "XKLD A Thanh", grp: "conv" },
-  "9181366094": { name: "Vua Đóng Gói · Google", grp: "conv" },
-  "4056318580": { name: "FPT-HPG", grp: "conv", active: false },
-};
+// 03/12: bỏ bảng tên Google Ads viết cứng (repo PUBLIC) — TK mới lấy tên từ Google, sếp sửa tên trong app
 const cidOf = (v: unknown) => String(v || "").replace(/\D/g, "");
 async function kvGet(k: string) {
   const { data } = await admin().from("qws_ads_kv").select("v").eq("k", k).maybeSingle();
@@ -508,8 +494,7 @@ async function gadsIngest(body: any) {
     const { error } = await supa.from("qws_gads_accounts").update(info).eq("customer_id", cid);
     if (error) throw new Error(error.message);
   } else {
-    const k = G_KNOWN[cid];
-    const { error } = await supa.from("qws_gads_accounts").insert({ customer_id: cid, name: k?.name || info.name_meta, grp: k?.grp || "conv", active: k?.active ?? true, ...info });
+    const { error } = await supa.from("qws_gads_accounts").insert({ customer_id: cid, name: info.name_meta, grp: "conv", active: true, ...info });
     if (error) throw new Error(error.message);
   }
   const camps = (body.campaigns || []).map((c: any) => ({
@@ -675,12 +660,12 @@ Deno.serve(async (req) => {
       const token = String(body.token || "").trim();
       if (!token) return json({ error: "Thiếu token" }, 400);
       const list = await gall("me/adaccounts", { fields: "account_id,name,currency,account_status", limit: "100" }, token, 3);
-      const have = new Set((await loadAccounts(true)).map((a: any) => a.id));
+      const mine = new Map((await loadAccounts(true)).map((a: any) => [a.id, a]));
       return json({
         accounts: list.map((a: any) => {
-          const k = KNOWN[a.account_id];
+          const k: any = mine.get(a.account_id);
           return { id: a.account_id, metaName: a.name, currency: a.currency, status: a.account_status,
-            name: k?.name || a.name, brand: k?.brand || "", group: k?.grp || "conv", services: !!k?.services, added: have.has(a.account_id) };
+            name: k?.name || a.name, brand: k?.brand || "", group: k?.group || "conv", services: !!k?.services, added: !!k };
         }),
       });
     }
