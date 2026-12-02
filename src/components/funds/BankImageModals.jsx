@@ -8,9 +8,9 @@ import { MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { SpendCatPicker } from "./FundModals.jsx";
 import { num } from "./fundUtil.js";
 import { aiReadBankBalances, aiReadBankTx, imageToDataUrl } from "../../lib/ai.js";
-import { guardClose, markDirty } from "../ConfirmDialog.jsx";
+import { ask, guardClose, markDirty } from "../ConfirmDialog.jsx";
 import { usePasteImages } from "../../lib/paste.js";
-import { addBankTx, contentKey, matchBalanceRows, saveAccount, toBankTxRow, vnDay } from "../../lib/bank.js";
+import { addBankTx, contentKey, findDup, matchBalanceRows, saveBalanceSnapshot, toBankTxRow, txTimeISO, vnDay } from "../../lib/bank.js";
 
 const rid = () => Math.random().toString(36).slice(2, 9);
 const accLabel = (a) => (String(a.name || "").includes(a.tail) ? a.name : `${a.name} ••${a.tail}`);
@@ -75,6 +75,7 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
   const [imgs, setImgs] = useState([]); // { id, thumb, status, error }
   const [rows, setRows] = useState([]); // { id, img, name, tail, balance, kind, target, on }
   const [saving, setSaving] = useState(false);
+  const [when, setWhen] = useState(() => ({ date: vnDay(new Date().toISOString()), time: new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" }) })); // 02/12: số dư CHỤP lúc nào (trước lấy giờ bấm lưu)
   const aiOn = settings?.aiReady ?? !!(settings?.openaiKey || "").trim();
   const byTail = Object.fromEntries((accounts || []).map((a) => [a.tail, a]));
 
@@ -106,16 +107,16 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
   const ready = rows.filter((r) => r.on && r.target && r.balance != null && r.balance !== "");
 
   const save = async () => {
+    const at = txTimeISO(when.date, when.time);
+    if (new Date(at) > new Date(Date.now() + 5 * 60_000)) return setToast?.({ text: "Giờ chụp ảnh đang ở tương lai — sửa lại ngày/giờ" });
     setSaving(true);
-    const at = new Date().toISOString();
     let ok = 0;
     const errs = [];
     for (const r of ready) {
       const isNew = r.target.startsWith("new:");
       const tail = isNew ? r.target.slice(4) : r.target;
-      const patch = { opening_balance: num(r.balance), opening_at: at };
-      if (isNew) Object.assign(patch, { name: r.name || `Tài khoản ••${tail}`, kind: r.kind || "main", sort: 50 });
-      try { await saveAccount(tail, patch); ok++; } catch (e) { errs.push(`••${tail}: ${e.message}`); }
+      const extra = isNew ? { name: r.name || `Tài khoản ••${tail}`, kind: r.kind || "main", sort: 50 } : {};
+      try { await saveBalanceSnapshot(tail, num(r.balance), at, "ảnh", extra); ok++; } catch (e) { errs.push(`••${tail}: ${e.message}`); }
     }
     setSaving(false);
     onSaved?.();
@@ -144,6 +145,12 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
     >
       {!aiOn && <NoAi />}
       <PickImages onFiles={addFiles} hint="Mỗi ảnh có thể chứa nhiều quỹ" />
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-50 px-2.5 py-2 text-xs">
+        <span className="font-semibold text-slate-600">Số dư trong ảnh lúc</span>
+        <input id="bb-when-d" aria-label="Ngày chụp" type="date" value={when.date} onChange={(e) => setWhen({ ...when, date: e.target.value })} className="rounded-lg border border-slate-200 px-1.5 py-1" />
+        <input id="bb-when-t" aria-label="Giờ chụp" type="time" value={when.time} onChange={(e) => setWhen({ ...when, time: e.target.value })} className="rounded-lg border border-slate-200 px-1.5 py-1" />
+        <span className="text-[11px] text-slate-400">giao dịch sau giờ này tự cộng/trừ tiếp</span>
+      </div>
       {imgs.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {imgs.map((x) => (
@@ -230,7 +237,10 @@ export function BankTxImageModal({ accounts, txs, tail, cats, settings, onManage
   const inSum = valid.filter((r) => r.type === "in").reduce((s, r) => s + num(r.amount), 0);
   const thumbOf = Object.fromEntries(imgs.map((x) => [x.id, x.thumb]));
 
+  const dupOf = (r) => findDup({ ...r, amount: num(r.amount) }, txs);
   const save = async () => {
+    const dups = valid.filter(dupOf);
+    if (dups.length && !(await ask(`${dups.length} giao dịch có vẻ ĐÃ CÓ (cùng tài khoản, cùng ngày, cùng số tiền):\n${dups.slice(0, 5).map((r) => `• ${r.date} ${r.type === "in" ? "+" : "−"}${formatShort(num(r.amount))} ${r.note || ""}`).join("\n")}\nVẫn ghi thêm?`, { ok: "Vẫn ghi", danger: true }))) return;
     setSaving(true);
     try {
       const list = valid.map((r) => toBankTxRow({ ...r, amount: num(r.amount) }));
@@ -297,6 +307,7 @@ export function BankTxImageModal({ accounts, txs, tail, cats, settings, onManage
                   </select>
                 )}
               </div>
+              {dupOf(r) && <div className="text-[11px] font-bold text-amber-600">⚠ Có thể trùng: đã có giao dịch {formatShort(Math.abs(dupOf(r).amount))} cùng ngày ở tài khoản này{dupOf(r).content ? ` (“${dupOf(r).content.slice(0, 40)}”)` : ""}</div>}
               <input id={`btx-n-${r.id}`} aria-label="Nội dung" value={r.note} onChange={(e) => upd(r.id, { note: e.target.value })} placeholder={r.type === "in" ? "Ai chuyển, nội dung…" : "Chi cho việc gì, trả ai…"} className="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs" />
             </div>
             <button aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setRows((p) => p.filter((x) => x.id !== r.id))} className="shrink-0 self-start rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button>

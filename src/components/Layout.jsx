@@ -426,14 +426,14 @@ function Notifications() {
     if (!hasPassive || pLib) return undefined;
     const t = setTimeout(() => {
       Promise.all([import("../lib/passive.js"), import("../lib/bank.js")]).then(async ([P, B]) => {
-        let txs = [];
-        try { txs = (await B.loadBank(60)).txs; } catch { /* không đọc được ngân hàng: chỉ tính khoản ghi tay */ }
-        setPLib({ P, txs });
+        let txs = [], internal = new Set();
+        try { const b = await B.loadBank(60); txs = b.txs; internal = B.internalIds(txs, b.accounts.map((a) => a.tail)); } catch { /* không đọc được ngân hàng: chỉ tính khoản ghi tay */ }
+        setPLib({ P, txs, internal });
       }).catch(() => {});
     }, open ? 0 : 5000);
     return () => clearTimeout(t);
   }, [hasPassive, pLib, open]);
-  const pAlerts = useMemo(() => (hasPassive && pLib ? pLib.P.passiveAlerts(passive, pLib.txs) : []), [hasPassive, pLib, passive]);
+  const pAlerts = useMemo(() => (hasPassive && pLib ? pLib.P.passiveAlerts(passive, pLib.txs, undefined, pLib.internal) : []), [hasPassive, pLib, passive]);
   const openPassive = () => { try { localStorage.setItem("qws_kt_tab", "passive"); } catch { /* bỏ qua */ } window.dispatchEvent(new CustomEvent("qws-kt-tab", { detail: "passive" })); setOpen(false); go("/ke-toan"); };
 
   return (

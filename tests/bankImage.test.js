@@ -56,3 +56,28 @@ describe("Thêm giao dịch từ ảnh", () => {
     expect(v2.balance).toBe(799999);
   });
 });
+
+describe("02/12 chốt số dư + chống trùng", () => {
+  it("dòng snap: làm mốc số dư, không tính là giao dịch", async () => {
+    const { accountsView, toSnapRow, monthSummary } = await import("../src/lib/bank.js");
+    const snap = { id: 9, ...toSnapRow("1234", 5000000, "2026-11-10T03:00:00.000Z") };
+    const tx = [snap, { id: 10, msg_id: "tay:x", account_tail: "1234", amount: -200000, balance: null, sent_at: "2026-11-11T03:00:00.000Z" }, { id: 8, msg_id: "77", account_tail: "1234", amount: 100000, balance: 4000000, sent_at: "2026-11-09T03:00:00.000Z" }];
+    const [a] = accountsView([{ tail: "1234", name: "TK", kind: "main" }], tx, "2026-11");
+    expect(a.balance).toBe(4800000);
+    expect(a.count).toBe(2);
+    expect(a.snaps.length).toBe(1);
+    expect(monthSummary(tx, "2026-11").out).toBe(200000);
+  });
+  it("findDup: cùng TK + ngày + số tiền", async () => {
+    const { findDup } = await import("../src/lib/bank.js");
+    const txs = [{ id: 1, account_tail: "1234", amount: -50000, sent_at: "2026-11-11T03:00:00.000Z" }];
+    expect(findDup({ tail: "1234", type: "out", amount: 50000, date: "2026-11-11" }, txs)?.id).toBe(1);
+    expect(findDup({ tail: "1234", type: "in", amount: 50000, date: "2026-11-11" }, txs)).toBe(null);
+    expect(findDup({ tail: "1234", type: "out", amount: 50000, date: "2026-11-12" }, txs)).toBe(null);
+  });
+  it("daysToCover đủ tới đầu tháng đang xem", async () => {
+    const { daysToCover } = await import("../src/lib/bank.js");
+    expect(daysToCover("2026-12", 120, new Date("2026-12-02T05:00:00Z"))).toBe(120);
+    expect(daysToCover("2026-01", 120, new Date("2026-12-02T05:00:00Z"))).toBeGreaterThan(330);
+  });
+});

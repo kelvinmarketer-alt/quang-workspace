@@ -33,11 +33,21 @@ const fmtR = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${
 const Title = ({ icon: I, children, right }) => <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{I && <I size={13} className="text-indigo-500" />}{children}{right && <span className="ml-auto normal-case tracking-normal">{right}</span>}</div>;
 const Num = ({ label, v, sub, t = "text-slate-900" }) => <div className="min-w-0 bg-white px-3 py-2.5"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className={`break-words text-lg font-extrabold leading-snug tabular-nums ${t}`}>{v}</div>{sub && <div className="break-words text-[11px] leading-snug text-slate-400">{sub}</div>}</div>;
 
+// 02/12: ghi CÓ KIỂM TRA updated_at (như mergeCmd) — trước đọc-gộp-ghi thẳng, 2 máy bấm cùng lúc là mất lệnh của 1 bên.
 async function writeCmd(patch) {
-  const cur = await supabase.from(T).select("data").eq("id", "command").maybeSingle();
-  if (cur.error) return { error: cur.error };
-  const row = { id: "command", data: { ...(cur.data?.data || {}), ...patch, at: Date.now() }, updated_at: new Date().toISOString() };
-  return supabase.from(T).upsert(row);
+  for (let i = 0; i < 4; i++) {
+    const cur = await supabase.from(T).select("data,updated_at").eq("id", "command").maybeSingle();
+    if (cur.error) return { error: cur.error };
+    const row = { data: { ...(cur.data?.data || {}), ...patch, at: Date.now() }, updated_at: new Date().toISOString() };
+    if (!cur.data) {
+      const r = await supabase.from(T).insert({ id: "command", ...row });
+      if (!r.error || !/duplicate|conflict/i.test(r.error.message || "")) return r;
+      continue;
+    }
+    const r = await supabase.from(T).update(row).eq("id", "command").eq("updated_at", cur.data.updated_at).select("id");
+    if (r.error || r.data?.length) return r;
+  }
+  return { error: new Error("Máy khác đang ghi lệnh cho bot cùng lúc — bấm lại sau vài giây") };
 }
 
 const grp = (g) => { const rs = g.map((x) => x.R).filter((r) => r != null && isFinite(r)); return { n: g.length, win: g.length ? (g.filter((x) => x.pnl > 0).length / g.length) * 100 : null, pnl: g.reduce((s, x) => s + (x.pnl || 0), 0), avgR: rs.length ? rs.reduce((s, r) => s + r, 0) / rs.length : null }; };

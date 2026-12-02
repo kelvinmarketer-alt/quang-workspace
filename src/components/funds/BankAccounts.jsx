@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
-import { KIND_LABEL, accountsView, deleteBankTx, internalIds, isManualTx, loadBank, monthSummary, saveAccount, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBank, monthSummary, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
@@ -30,13 +30,15 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const [balImg, setBalImg] = useState(false); // 02/12: cập nhật số dư các quỹ từ ảnh
   const [txImg, setTxImg] = useState(null); // 02/12: { tail } — thêm giao dịch từ ảnh / nhập tay
 
+  // 02/12: đọc đủ tới tháng đang xem (trước cố định 120 ngày → lùi tháng cũ trống); tự tải lại 5 phút/lần (trước 1 phút)
+  const need = daysToCover(month);
   const load = useCallback(async () => {
     setBusy(true);
-    try { setData(await loadBank()); setErr(""); } catch (e) { setErr(e.message || "Không đọc được dữ liệu ngân hàng"); } finally { setBusy(false); }
-  }, []);
+    try { setData(await loadBank(need)); setErr(""); } catch (e) { setErr(e.message || "Không đọc được dữ liệu ngân hàng"); } finally { setBusy(false); }
+  }, [need]);
   useEffect(() => {
     load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 60_000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5 * 60_000);
     const vis = () => { if (!document.hidden) load(); };
     document.addEventListener("visibilitychange", vis);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
@@ -47,13 +49,17 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const internal = useMemo(() => internalIds(txs, ownTails), [txs, ownTails]);
   const accounts = useMemo(() => accountsView(data?.accounts, txs, month, internal).sort((x, y) => (y.tail === spendTail) - (x.tail === spendTail)), [data, txs, month, internal, spendTail]);
   const sum = useMemo(() => monthSummary(sel ? txs.filter((t) => t.account_tail === sel) : txs, month, internal), [txs, month, internal, sel]);
-  const list = useMemo(() => txs.filter((t) => vnMonth(t.sent_at) === month && (!sel || t.account_tail === sel)), [txs, month, sel]);
+  const list = useMemo(() => txs.filter((t) => !isSnap(t) && vnMonth(t.sent_at) === month && (!sel || t.account_tail === sel)), [txs, month, sel]);
+  const snapList = useMemo(() => (sel ? txs.filter((t) => isSnap(t) && t.account_tail === sel).slice(0, 12) : []), [txs, sel]);
+  const cIdx = useMemo(() => catIndex(txs), [txs]);
   const nameOf = useMemo(() => Object.fromEntries(accounts.map((a) => [a.tail, a.name])), [accounts]);
   const live = accounts.filter((a) => a.kind !== "member");
   const total = live.reduce((s, a) => s + (a.balance || 0), 0);
   const memberTotal = accounts.filter((a) => a.kind === "member").reduce((s, a) => s + (a.balance || 0), 0);
   const lsn = data?.listener;
   const lsnOk = lsn && lsn.ok && Date.now() - new Date(lsn.updated_at) < 15 * 60_000;
+  // 02/12: 14 ngày không có tin ngân hàng nào từ Zalo → đang cập nhật bằng ảnh / tay, đừng báo "Đang tự cập nhật" (gây hiểu nhầm)
+  const zaloRecent = txs.some((t) => isZaloTx(t) && Date.now() - new Date(t.sent_at) < 14 * 86400_000);
 
   const pickCat = async (t, cat) => {
     setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, cat } : x)) }));
@@ -75,11 +81,11 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
     if (!(n >= 0) || value === "") return;
     const at = new Date().toISOString();
     setData((d) => ({ ...d, accounts: d.accounts.some((a) => a.tail === tail) ? d.accounts.map((a) => (a.tail === tail ? { ...a, opening_balance: n, opening_at: at } : a)) : [...d.accounts, { tail, name: `Tài khoản ••${tail}`, kind: "main", sort: 50, opening_balance: n, opening_at: at }] }));
-    try { await saveAccount(tail, { opening_balance: n, opening_at: at }); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
+    try { await saveBalanceSnapshot(tail, n, at, "sửa tay"); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); load(); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
   };
 
   const delTx = async (t) => {
-    if (!(await ask(`Xoá giao dịch ${t.amount != null ? signed(t.amount) : ""} "${t.content || ""}"? Số dư quỹ tính lại theo.`))) return;
+    if (!(await ask(isSnap(t) ? `Xoá mốc số dư ${formatVND(t.balance)} lúc ${timeVN(t.sent_at)}? Số dư quỹ tính lại theo mốc trước đó.` : `Xoá giao dịch ${t.amount != null ? signed(t.amount) : ""} "${t.content || ""}"? Số dư quỹ tính lại theo.`, { danger: true, ok: "Xoá" }))) return;
     setData((d) => ({ ...d, txs: d.txs.filter((x) => x.id !== t.id) }));
     try { await deleteBankTx(t.id); } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); load(); }
   };
@@ -121,11 +127,31 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
           </div>
         )}
 
+        {snapList.length > 0 && (
+          <details className="mt-3 rounded-xl border border-slate-100 px-3 py-2">
+            <summary className="cursor-pointer text-[11px] font-bold text-slate-500">Lịch sử số dư {nameOf[sel]} · {snapList.length} lần chốt gần nhất</summary>
+            <div className="mt-1.5 divide-y divide-slate-50">
+              {snapList.map((t, i) => {
+                const prev = snapList[i + 1];
+                const d = prev ? t.balance - prev.balance : null;
+                return (
+                  <div key={t.id} className="flex items-center gap-2 py-1.5 text-xs">
+                    <span className="w-24 shrink-0 text-slate-400">{timeVN(t.sent_at)}</span>
+                    <b className="tabular-nums text-slate-800">{formatVND(t.balance)}</b>
+                    {d != null && d !== 0 && <span className={`tabular-nums ${d > 0 ? "text-emerald-600" : "text-rose-600"}`}>{d > 0 ? "+" : "−"}{formatShort(Math.abs(d))}</span>}
+                    <span className="min-w-0 flex-1 truncate text-[11px] text-slate-400">{t.content}</span>
+                    <button onClick={() => delTx(t)} aria-label="Xoá mốc số dư" title="Xoá mốc số dư nhập nhầm" className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={12} /></button>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        )}
         <div className="mt-4 divide-y divide-slate-50">
           {list.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}. Bấm <b>Thêm giao dịch</b> rồi tải ảnh biên lai, lưu xong sẽ hiện ở đây.</div>}
           {list.map((t) => {
             const isInt = internal.has(t.id);
-            const sug = suggestCat(t, txs);
+            const sug = suggestCat(t, txs, cIdx);
             return (
               <div key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.amount > 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{isInt ? <Repeat size={13} /> : t.amount > 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
@@ -160,9 +186,13 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
           <div className="mt-0.5 text-xs text-slate-500">Tổng tài khoản & quỹ nhóm sếp quản lý: <b className="text-slate-900">{formatVND(total)}</b>{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)}</>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${lsnOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} title="Bộ nghe Zalo trên máy bàn Windows đọc tin Techcombank gửi qua Zalo">
-            {lsnOk ? <Wifi size={12} /> : <WifiOff size={12} />}{lsnOk ? "Đang tự cập nhật" : `Máy bàn mất tín hiệu từ ${timeVN(lsn?.updated_at)}`}
-          </span>
+          {zaloRecent ? (
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${lsnOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} title="Bộ nghe Zalo trên máy bàn Windows đọc tin Techcombank gửi qua Zalo">
+              {lsnOk ? <Wifi size={12} /> : <WifiOff size={12} />}{lsnOk ? "Đang tự cập nhật" : `Máy bàn mất tín hiệu từ ${timeVN(lsn?.updated_at)}`}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600" title="14 ngày qua chưa nhận tin biến động số dư nào từ Zalo — số dư theo ảnh / nhập tay của sếp"><Camera size={12} /> Cập nhật bằng ảnh / nhập tay</span>
+          )}
           <button onClick={() => setBalImg(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Camera size={13} /> Cập nhật số dư từ ảnh</button>
           <button onClick={load} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>

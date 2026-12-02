@@ -205,13 +205,16 @@ export function monthlySeriesInRange(projects, from, to) {
 
 // ===== CHI PHÍ VẬN HÀNH CÔNG TY =====
 function expenseCharges(ex, from, to) {
-  if (ex.active === false) return [];
   if (!ex.date) return [];
+  // 02/12: tạm dừng / "đã dừng" chỉ NGỪNG TÍNH TỪ ngày dừng (endDate) — trước trả [] làm mất luôn chi phí các tháng đã chi.
+  // Không có ngày dừng (dữ liệu cũ) → không tính như trước.
+  const stopped = ex.active === false || ex.recurring === "stopped";
+  if (stopped && !ex.endDate) return [];
   const start = new Date(ex.date + "T00:00:00");
   const end = ex.endDate ? new Date(ex.endDate + "T23:59:59") : null; // "gia hạn đến": ngừng tính sau ngày này (đổi gói / huỷ)
   const out = [];
   const ok = (d) => d >= from && d <= to && d >= start && (!end || d <= end);
-  const rec = ex.recurring || "monthly";
+  const rec = ["once", "yearly", "monthly"].includes(ex.recurring) ? ex.recurring : ex.recurring === "stopped" ? ex.recurringWas || "monthly" : "monthly";
   if (rec === "once") {
     if (ok(start)) out.push(start);
   } else if (rec === "yearly") {

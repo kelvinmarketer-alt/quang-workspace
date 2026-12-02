@@ -83,15 +83,18 @@ export default function CoinBot({ active: visible = true }) {
     const added = editCoins.filter((x) => !cfg.coins.includes(x)), removed = cfg.coins.filter((x) => !editCoins.includes(x));
     const tfAdd = editTfs.filter((x) => !cfg.tfs.includes(x)), tfDel = cfg.tfs.filter((x) => !editTfs.includes(x));
     const tfs = EDIT_TFS.filter((x) => editTfs.includes(x));
+    const nextCfg = { ...(session.cfg || {}), coins: editCoins, tfs, offStreams: (session.cfg?.offStreams || []).filter((k) => tfs.includes(k.split("|")[1])) };
+    if (!(await confirmLiveFollow(session.cfg, nextCfg))) return; // 02/12: trước sửa cặp/khung không hỏi dù bot TIỀN THẬT đang theo Demo
     const ans = await ask(`Lưu: cặp ${editCoins.join(", ")} · khung ${tfName(tfs)}?${added.length ? `\nThêm cặp: ${added.join(", ")}` : ""}${removed.length ? `\nXoá cặp: ${removed.join(", ")}` : ""}${tfAdd.length ? `\nThêm khung: ${tfName(tfAdd)}` : ""}${tfDel.length ? `\nBỏ khung: ${tfName(tfDel)}` : ""}\nDemo chạy lại từ đầu phiên với cấu hình mới; bot thật áp dụng trong ~5 phút.`, { ok: "Lưu & chạy lại", input: "Lý do đổi (không bắt buộc)…" }); if (!ans) return;
     const what = [added.length || removed.length ? `Sửa cặp: ${editCoins.join(", ")}${added.length ? ` (thêm ${added.join(", ")})` : ""}${removed.length ? ` (bỏ ${removed.join(", ")})` : ""}` : "", tfAdd.length || tfDel.length ? `Khung: ${tfName(tfs)}${tfAdd.length ? ` (thêm ${tfName(tfAdd)})` : ""}${tfDel.length ? ` (bỏ ${tfName(tfDel)})` : ""}` : ""].filter(Boolean).join(" · ");
-    saveWithLog({ ...session, cfg: { ...(session.cfg || {}), coins: editCoins, tfs, offStreams: (session.cfg?.offStreams || []).filter((k) => tfs.includes(k.split("|")[1])) }, createdAt: Date.now() }, what, ans.text);
+    saveWithLog({ ...session, cfg: nextCfg, createdAt: Date.now() }, what, ans.text);
     setEditCoins(null);
   };
   // Tắt 1 cặp từ bảng "nên giữ hay tắt" (cùng cơ chế Thêm/sửa cặp: Demo chạy lại, bot thật áp dụng ~5 phút)
   const removeCoin = async (c) => {
     const next = cfg.coins.filter((x) => x !== c), offNext = (cfg.offStreams || []).filter((k) => !k.startsWith(c + "|"));
     if (!next.length) return;
+    if (!(await confirmLiveFollow(session.cfg, { ...(session.cfg || {}), coins: next, offStreams: offNext }))) return;
     const ans = await ask(`Tắt cặp ${c} khỏi bot?\nCòn lại: ${next.join(", ")}.\nDemo chạy lại từ đầu phiên với danh sách mới; bot thật áp dụng trong ~5 phút (lệnh ${c} đang mở trên sàn — nếu có — vẫn giữ SL/TP tới khi đóng). Bật lại được ở "Thêm/sửa cặp".`, { ok: `Tắt ${c}`, danger: true, input: "Lý do (không bắt buộc)…" }); if (!ans) return;
     saveWithLog({ ...session, cfg: { ...(session.cfg || {}), coins: next, offStreams: offNext }, createdAt: Date.now() }, `Tắt cặp ${c}`, ans.text);
   };
@@ -101,6 +104,7 @@ export default function CoinBot({ active: visible = true }) {
     const next = on ? cur.filter((x) => x !== key) : [...cur, key];
     if (!on && cfg.coins.every((x) => cfg.tfs.every((t) => next.includes(`${x}|${t}`)))) return setErr("Không tắt được: đây là khung cuối cùng còn chạy — bot cần ít nhất 1 khung."); // 02/12: trước bấm không có phản hồi
     const lbl = `${c} ${TFS[tf].label}`;
+    if (!(await confirmLiveFollow(session.cfg, { ...(session.cfg || {}), offStreams: next }))) return;
     const ans = await ask(on ? `Bật lại ${lbl}?\nDemo chạy lại từ đầu phiên; bot thật áp dụng trong ~5 phút.` : `Tắt riêng ${lbl}?\nBot không quét / không vào lệnh ở khung này nữa (các khung khác của ${c} vẫn chạy). Demo chạy lại từ đầu phiên; bot thật áp dụng trong ~5 phút. Bật lại được ngay tại bảng này.`, { ok: on ? `Bật ${lbl}` : `Tắt ${lbl}`, danger: !on, input: "Lý do (không bắt buộc)…" }); if (!ans) return;
     saveWithLog({ ...session, cfg: { ...(session.cfg || {}), offStreams: next }, createdAt: Date.now() }, `${on ? "Bật lại" : "Tắt khung"} ${lbl}`, ans.text);
   };

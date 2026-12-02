@@ -625,6 +625,11 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }
   const [saved0, setSaved0] = useFoldState(NS, "settings", false), [force, setForce] = useState(!!defaultOpen);
   const open = saved0 || force, setOpen = (fn) => { const n = fn(open); if (!n) setForce(false); setSaved0(n); };
   const [f, setF] = useState(c0), [k, setK] = useState({ key: "", secret: "" }), [confirm, setConfirm] = useState(""), [msg, setMsg] = useState(null), [saving, setSaving] = useState(false);
+  // 02/12: form chỉ khởi tạo 1 lần → cấu hình mới hơn (máy khác / bot ghi) bị form cũ đè. Giờ: chưa sửa gì thì tự nạp lại; lưu chỉ gửi trường THẬT SỰ đổi.
+  const base = useRef(c0);
+  const c0Key = JSON.stringify(c0);
+  const dirty = Object.keys(f).some((key) => String(f[key] ?? "") !== String(base.current[key] ?? ""));
+  useEffect(() => { if (!dirty) { const n = JSON.parse(c0Key); base.current = n; setF(n); } }, [c0Key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (defaultOpen) setForce(true); }, [defaultOpen]);
   const live = f.mode === "live", saved = cmd?.keys?.[f.mode], stale = saved && saved.pubFp && st.pubFp && saved.pubFp !== st.pubFp;
   const inp = "w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm";
@@ -641,7 +646,7 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }
     const src = follow ? demo : f;
     const v = { mode: f.mode, followDemo: f.followDemo !== false, riskPct: Number(src.riskPct), capitalCap: Number(f.capitalCap) || 0, maxOpen: Math.round(Number(src.maxOpen)), dailyStopPct: Number(src.dailyStopPct), maxLev: Math.round(Number(src.maxLev)), followOpen: f.followOpen === true, notify: f.notify !== false, notifyPending: f.notifyPending !== false, notifyWeak: f.notifyWeak !== false };
     if (!(v.riskPct > 0 && v.riskPct <= 5)) return setMsg({ bad: true, t: "Rủi ro mỗi lệnh phải trong khoảng 0,1–5%" });
-    if (!(v.maxOpen >= 1 && v.maxOpen <= 10)) return setMsg({ bad: true, t: "Tối đa lệnh mở: 1–10" }); // 09/11: phương án D chạy tối đa 10 lệnh (trước giới hạn 1–5 khiến không lưu được cấu hình theo Demo)
+    if (!(v.maxOpen >= 1 && v.maxOpen <= 15)) return setMsg({ bad: true, t: "Tối đa lệnh mở: 1–15" }); // 02/12: sếp chốt bot thật tối đa 15 lệnh (bot tự kẹp 1–20)
     if (!(v.dailyStopPct >= 0 && v.dailyStopPct <= 20)) return setMsg({ bad: true, t: "Dừng ngày: 0–20% (0 = không dừng ngày)" });
     if (!(v.maxLev >= 1 && v.maxLev <= 125)) return setMsg({ bad: true, t: "Đòn bẩy tối đa: 1–125x" }); // 14/11: cho như Demo (100x) — bot tự hạ đòn bẩy trên sàn từng lệnh để giá thanh lý luôn xa hơn SL
     const hasNewKey = k.key.trim() && k.secret.trim();
@@ -649,6 +654,17 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }
     const envKey = st.keySrc === ".env" && st.mode === f.mode; // bot đang chạy bằng khoá trong .env của máy bot
     if (!hasNewKey && (!saved || stale) && !envKey) return setMsg({ bad: true, t: `Chưa có khoá API ${live ? "THẬT" : "Testnet"} — dán API Key + Secret Key rồi lưu` });
     if (!st.pubKey) return setMsg({ bad: true, t: st.at ? "Bot trên máy bàn là bản cũ — tải bản mới (Download ZIP, chép đè) rồi thử lại" : "Chưa nhận được tín hiệu từ máy chạy bot — bật bot trên máy bàn trước (khoá được mã hoá bằng khoá công khai của máy bot)" });
+    // Chỉ gửi trường đổi so với lúc mở form (không đè cấu hình mới hơn do nơi khác ghi)
+    const b = base.current, bsrc = b.followDemo !== false && demo ? demo : b;
+    const vb = { mode: b.mode, followDemo: b.followDemo !== false, riskPct: Number(bsrc.riskPct), capitalCap: Number(b.capitalCap) || 0, maxOpen: Math.round(Number(bsrc.maxOpen)), dailyStopPct: Number(bsrc.dailyStopPct), maxLev: Math.round(Number(bsrc.maxLev)), followOpen: b.followOpen === true, notify: b.notify !== false, notifyPending: b.notifyPending !== false, notifyWeak: b.notifyWeak !== false };
+    const patch = Object.fromEntries(Object.entries(v).filter(([key, x]) => x !== vb[key] || cmd?.config?.[key] === undefined));
+    if (!Object.keys(patch).length && !hasNewKey) return setMsg({ t: "Không có gì thay đổi." });
+    if (live && cmd?.config?.mode === "live") {
+      const LBL = { riskPct: ["Rủi ro/lệnh", "%"], maxOpen: ["Tối đa lệnh mở", ""], dailyStopPct: ["Dừng ngày", "%"], maxLev: ["Đòn bẩy tối đa", "x"], capitalCap: ["Vốn tính lệnh", "$"] };
+      const L = Object.keys(LBL).filter((key) => key in patch && Number(cmd.config[key]) !== Number(v[key])).map((key) => `• ${LBL[key][0]}: ${cmd.config[key] ?? "—"}${LBL[key][1]} → ${v[key]}${LBL[key][1]}`);
+      if ("followDemo" in patch && (cmd.config.followDemo !== false) !== v.followDemo) L.push(`• ${v.followDemo ? "Bật" : "Tắt"} theo phiên Demo`);
+      if (L.length && !(await ask(`Đổi cài đặt bot TIỀN THẬT?\n${L.join("\n")}\nÁp dụng cho lệnh mới trong ~15 giây.`, { ok: "Đổi cài đặt", danger: true }))) return;
+    }
     if (live && cmd?.config?.mode !== "live") {
       if (confirm.trim().toUpperCase() !== "TIỀN THẬT" && confirm.trim().toUpperCase() !== "TIEN THAT") return setMsg({ bad: true, t: 'Gõ đúng chữ "TIỀN THẬT" vào ô xác nhận để bật chế độ tiền thật' });
       if (!(await ask(`Bật chạy TIỀN THẬT?\nBot sẽ đặt lệnh THẬT trên Binance: rủi ro ${v.riskPct}%/lệnh, vốn tính lệnh tối đa ${v.capitalCap ? v.capitalCap + "$" : "toàn bộ ví Futures"}, tối đa ${v.maxOpen} lệnh, dừng ngày -${v.dailyStopPct}%.\nKết quả quá khứ/testnet không đảm bảo lợi nhuận.`, { ok: "Bật tiền thật", danger: true }))) return;
@@ -657,7 +673,7 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }
     try {
       const newKey = hasNewKey ? { key: await encryptFor(st.pubKey, k.key.trim()), secret: await encryptFor(st.pubKey, k.secret.trim()), last4: k.key.trim().slice(-4), pubFp: st.pubFp, savedAt: Date.now() } : null;
       const { error } = await mergeCmd((cur) => ({
-        config: { ...(cur.config || {}), ...v, liveConfirmedAt: live ? cur.config?.liveConfirmedAt || Date.now() : null },
+        config: { ...(cur.config || {}), ...patch, liveConfirmedAt: live ? cur.config?.liveConfirmedAt || Date.now() : null },
         keys: newKey ? { ...(cur.keys || {}), [f.mode]: newKey } : { ...(cur.keys || {}) },
       }), cmd);
       if (error) throw error;
@@ -670,7 +686,7 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }
       for (const [key, lbl] of [["notify", "thông báo"], ["notifyPending", "báo đặt lệnh chờ"], ["notifyWeak", "báo cặp âm 30 ngày"]]) if (old[key] !== undefined && (old[key] !== false) !== (v[key] !== false)) L.push(`${v[key] !== false ? "bật" : "tắt"} ${lbl}`);
       if (newKey) L.push(`đổi khoá API ${live ? "THẬT" : "Testnet"} (…${newKey.last4})`);
       if (L.length) logBot(L.join(" · "));
-      setK({ key: "", secret: "" }); setConfirm("");
+      setK({ key: "", secret: "" }); setConfirm(""); base.current = { ...b, ...f };
       setMsg({ t: `Đã lưu. Bot áp dụng trong ~15 giây${cmd?.config?.mode && cmd.config.mode !== f.mode ? " (đổi chế độ → bot tự khởi động lại)" : ""}.` });
       onSaved?.();
     } catch (e) { setMsg({ bad: true, t: e.message || String(e) }); }

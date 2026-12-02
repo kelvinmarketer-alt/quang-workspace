@@ -25,9 +25,18 @@ describe("chi phí định kỳ", () => {
     const e = [{ id: "y", amount: 100, date: "2024-02-29", recurring: "yearly", active: true }];
     expect(expensesInRange(e, "2025-01-01", "2025-12-31").items[0].count).toBe(1);
   });
-  it("khoản tạm dừng không tính", () => {
+  it("khoản tạm dừng không có ngày dừng (dữ liệu cũ) không tính", () => {
     const e = [{ id: "x", amount: 100, date: "2025-01-01", recurring: "monthly", active: false }];
     expect(expensesInRange(e, "2025-01-01", "2025-12-31").total).toBe(0);
+  });
+  it("tạm dừng giữ chi phí các tháng TRƯỚC ngày dừng", () => {
+    const e = [{ id: "x", amount: 100, date: "2025-01-05", recurring: "monthly", active: false, endDate: "2025-04-10" }];
+    expect(expensesInRange(e, "2025-01-01", "2025-12-31").items[0].count).toBe(4);
+  });
+  it("'Đã dừng' không còn bị tính như hằng tháng mãi mãi", () => {
+    const e = [{ id: "s", amount: 100, date: "2025-01-05", recurring: "stopped", endDate: "2025-02-20" }];
+    expect(expensesInRange(e, "2025-01-01", "2025-12-31").total).toBe(200);
+    expect(expensesInRange([{ ...e[0], endDate: undefined }], "2025-01-01", "2025-12-31").total).toBe(0);
   });
 });
 

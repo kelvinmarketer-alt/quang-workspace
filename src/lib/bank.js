@@ -35,8 +35,10 @@ export function accountsView(accounts, txs, month, internal = new Set()) {
     map.get(t.account_tail).txs.push(t);
   }
   return [...map.values()].map((a) => {
-    const sorted = a.txs.slice().sort((x, y) => new Date(y.sent_at) - new Date(x.sent_at));
-    const withBal = sorted.find((t) => t.balance != null);
+    const all = a.txs.slice().sort((x, y) => new Date(y.sent_at) - new Date(x.sent_at));
+    const sorted = all.filter((t) => !isSnap(t)); // dòng "chốt số dư" (snap:) chỉ làm mốc số dư, không phải giao dịch
+    const snaps = all.filter(isSnap);
+    const withBal = all.find((t) => t.balance != null);
     const useTx = withBal && (!a.opening_at || new Date(withBal.sent_at) >= new Date(a.opening_at));
     const inMonth = sorted.filter((t) => t.amount && vnMonth(t.sent_at) === month);
     const baseBal = useTx ? withBal.balance : a.opening_balance ?? withBal?.balance ?? null;
@@ -52,6 +54,7 @@ export function accountsView(accounts, txs, month, internal = new Set()) {
       monthOut: inMonth.filter((t) => t.amount < 0).reduce((s, t) => s - t.amount, 0),
       monthInternal: inMonth.filter((t) => internal.has(t.id)).length,
       count: sorted.length,
+      snaps,
     };
   }).sort((x, y) => (x.sort ?? 50) - (y.sort ?? 50) || String(x.tail).localeCompare(String(y.tail)));
 }
@@ -70,12 +73,25 @@ export function monthSummary(txs, month, internal = new Set()) {
 
 // Gợi ý danh mục: giao dịch cũ đã gắn danh mục có nội dung giống (bỏ số, so 3 từ đầu)
 export const contentKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z ]+/g, " ").trim().split(/\s+/).slice(0, 3).join(" ");
-export function suggestCat(t, txs) {
+// 02/12: dựng sẵn bảng tra (nội dung → danh mục mới nhất) 1 lần cho cả danh sách — trước mỗi dòng quét lại toàn bộ (chậm khi nhiều giao dịch)
+export function catIndex(txs) {
+  const idx = new Map();
+  for (const x of txs || []) if (x.cat && x.amount < 0) { const k = contentKey(x.content); if (k && !idx.has(k)) idx.set(k, x.cat); }
+  return idx;
+}
+export function suggestCat(t, txs, idx) {
   if (t.cat || t.amount >= 0) return null;
   const k = contentKey(t.content);
   if (!k) return null;
+  if (idx) return idx.get(k) || null;
   const hit = (txs || []).find((x) => x.id !== t.id && x.cat && x.amount < 0 && contentKey(x.content) === k);
   return hit ? hit.cat : null;
+}
+// Giao dịch đã có cùng tài khoản + cùng ngày + cùng số tiền → có thể sếp đang ghi trùng
+export function findDup(it, txs) {
+  const amt = Math.abs(Math.round(Number(it.amount) || 0)) * (it.type === "in" ? 1 : -1);
+  if (!amt || !it.tail || !it.date) return null;
+  return (txs || []).find((t) => t.account_tail === it.tail && t.amount === amt && vnDay(t.sent_at) === it.date) || null;
 }
 
 // ---- 02/12: cập nhật từ ẢNH ----
@@ -117,18 +133,35 @@ export function toBankTxRow(it, now = new Date()) {
   };
 }
 export const isManualTx = (t) => /^(img|tay):/.test(t?.msg_id || "");
+export const isSnap = (t) => /^snap:/.test(t?.msg_id || "");
+export const isZaloTx = (t) => !!t?.msg_id && !/^(img|tay|snap):/.test(t.msg_id);
+// 02/12: chốt số dư (ảnh / sửa tay) → 1 dòng "snap:" giữ LỊCH SỬ số dư (trước chỉ ghi đè số dư ban đầu, mất mốc cũ)
+export const toSnapRow = (tail, balance, at, how = "ảnh") => ({ msg_id: `snap:${tail}:${at}`, bank: "TCB", account_tail: tail, amount: null, balance: Math.round(balance), content: `Chốt số dư (${how})`, sent_at: at, sender_name: how === "ảnh" ? "Ảnh tải lên" : "Nhập tay", status: "done" });
 
 // ---- đọc / ghi Supabase ----
+// 02/12: đọc theo trang 1000 dòng (trước cắt cứng 1000 dòng → tháng cũ / nhiều giao dịch bị thiếu); trần 6000 dòng
+const TX_COLS = "id,msg_id,account_tail,amount,balance,content,sent_at,cat,note,status";
+async function loadTxSince(since, max = 6000) {
+  const out = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await supabase.from("qws_bank_tx").select(TX_COLS).gte("sent_at", since).order("sent_at", { ascending: false }).order("id", { ascending: false }).range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+// Số ngày cần đọc để thấy đủ tháng đang xem (tối thiểu `min` ngày)
+export const daysToCover = (month, min = 120, now = new Date()) => (month ? Math.max(min, Math.ceil((now - new Date(`${month}-01T00:00:00+07:00`)) / 86400_000) + 2) : min);
 export async function loadBank(days = 120) {
   const since = new Date(Date.now() - days * 86400_000).toISOString();
-  const [acc, tx, hb] = await Promise.all([
+  const [acc, txs, hb] = await Promise.all([
     supabase.from("qws_bank_accounts").select("tail,bank,name,kind,opening_balance,opening_at,sort,hidden"),
-    supabase.from("qws_bank_tx").select("id,msg_id,account_tail,amount,balance,content,sent_at,cat,note,status").gte("sent_at", since).order("sent_at", { ascending: false }).limit(1000),
+    loadTxSince(since),
     supabase.from("office_health").select("ok,updated_at,detail").eq("key", "zalo").maybeSingle(),
   ]);
   if (acc.error) throw new Error(acc.error.message);
-  if (tx.error) throw new Error(tx.error.message);
-  return { accounts: acc.data || [], txs: tx.data || [], listener: hb.data || null };
+  return { accounts: acc.data || [], txs, listener: hb.data || null, days };
 }
 export async function setTxCat(id, cat) {
   const { error } = await supabase.from("qws_bank_tx").update({ cat: cat || null, status: "done", handled_at: new Date().toISOString() }).eq("id", id);
@@ -148,11 +181,17 @@ export async function addBankTx(rows) {
   return (data || []).length;
 }
 export async function deleteBankTx(id) {
-  const { error } = await supabase.from("qws_bank_tx").delete().eq("id", id).or("msg_id.like.img:*,msg_id.like.tay:*");
+  const { error } = await supabase.from("qws_bank_tx").delete().eq("id", id).or("msg_id.like.img:*,msg_id.like.tay:*,msg_id.like.snap:*");
   if (error) throw new Error(error.message);
 }
 // Đổi tên / xoá danh mục chi → giao dịch ngân hàng đang gắn tên cũ đi theo (null = về chưa phân loại)
 export async function renameBankCat(oldName, newName) {
   const { error } = await supabase.from("qws_bank_tx").update({ cat: newName || null }).eq("cat", oldName);
   if (error) throw new Error(error.message);
+}
+
+// Chốt số dư: ghi số dư ban đầu (mốc tính) + 1 dòng lịch sử snap:
+export async function saveBalanceSnapshot(tail, balance, at, how = "ảnh", extra = {}) {
+  await saveAccount(tail, { opening_balance: Math.round(balance), opening_at: at, ...extra });
+  await addBankTx([toSnapRow(tail, balance, at, how)]);
 }

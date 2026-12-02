@@ -41,7 +41,7 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
         <div className="mb-3 grid grid-cols-2 gap-3">
           <div><span className="mb-1 block text-sm font-semibold text-slate-600">Chu kỳ</span>
             <div className="flex gap-1">
-              {Object.entries(REC).map(([v, [l]]) => (
+              {Object.entries(REC).filter(([v]) => v !== "stopped" || f.recurring === "stopped").map(([v, [l]]) => (
                 <button key={v} type="button" onClick={() => set("recurring", v)} className={`flex-1 rounded-xl border px-2 py-2 text-xs font-bold ${f.recurring === v ? "border-indigo-500 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500"}`}>{l}</button>
               ))}
             </div>
@@ -51,7 +51,8 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
         </div>
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="VD: gói năm, dùng cho job VTY…" /></label>
-        <button type="button" onClick={() => set("active", !(f.active ?? true))} className={`mb-3 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold ${(f.active ?? true) ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+        <button type="button" onClick={() => setF((p) => { const on = !(p.active ?? true); const today = todayISO(); // 02/12: tạm dừng = ngừng tính từ hôm nay (giữ chi phí các tháng trước)
+          return on ? { ...p, active: true, endDate: p.endDate && p.endDate === p.pausedAt ? "" : p.endDate, pausedAt: "" } : { ...p, active: false, endDate: p.endDate && p.endDate < today ? p.endDate : today, pausedAt: today }; })} className={`mb-3 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold ${(f.active ?? true) ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
           <Power size={15} /> {(f.active ?? true) ? "Đang chi (bấm để tạm dừng)" : "Đã dừng (bấm để bật lại)"}
         </button>
         {f.recurring !== "once" && (
@@ -148,7 +149,7 @@ export default function Expenses() {
   const thisMonth = useMemo(() => expensesInRange(expenses, mFrom, mTo).total, [expenses, mFrom, mTo]);
   // 01/11: khoản ĐÃ HẾT HẠN (qua "gia hạn đến") không còn tính là đang chi — khớp ô "Chi phí cố định / tháng"
   const todayK = todayISO();
-  const isLive = (e) => e.active !== false && (!e.endDate || e.endDate >= todayK);
+  const isLive = (e) => e.active !== false && e.recurring !== "stopped" && (!e.endDate || e.endDate >= todayK);
   const activeCount = (expenses || []).filter(isLive).length;
 
   const rows = useMemo(() => (expenses || [])

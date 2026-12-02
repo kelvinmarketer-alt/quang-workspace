@@ -42,7 +42,7 @@ export function FollowNote({ mode, compact }) {
 export async function confirmLiveFollow(oldRaw = {}, newRaw = {}) {
   const oldCfg = oldRaw ? cfgOf({ cfg: oldRaw }) : {}, newCfg = cfgOf({ cfg: newRaw || {} }); // so cấu hình THỰC (đã điền mặc định) — tránh hiện "undefined%"
   const r = await supabase.from("qws_live_bot").select("data").eq("id", "command").maybeSingle();
-  if (r.error) return true;
+  if (r.error) return ask(`Không kiểm tra được bot thật (lỗi mạng).\nNếu bot thật đang bật "theo phiên Demo", thay đổi này sẽ áp dụng cho bot sau ~5 phút — kể cả khi đang chạy TIỀN THẬT.`, { danger: true, ok: "Vẫn lưu" }); // 02/12: trước lỗi mạng là cho qua luôn
   const c = r.data?.data?.config || {}; // chưa lưu cấu hình riêng = bot đang theo Demo (mặc định)
   if (c.followDemo === false) return true;
   const L = [];
@@ -50,6 +50,8 @@ export async function confirmLiveFollow(oldRaw = {}, newRaw = {}) {
   num("riskPct", "Rủi ro / lệnh", "%"); num("maxOpen", "Tối đa lệnh mở", ""); num("dailyStopPct", "Dừng ngày khi lỗ", "%"); num("maxLev", "Đòn bẩy tối đa", "x");
   const set = (k, lb) => { const a = (oldCfg[k] || []).join("/"), b = (newCfg[k] || []).join("/"); if (a && a !== b) L.push(`${lb}: ${a} → ${b}`); };
   set("coins", "Cặp"); set("tfs", "Khung");
+  const offA = [...(oldCfg.offStreams || [])].sort().join(", "), offB = [...(newCfg.offStreams || [])].sort().join(", ");
+  if (offA !== offB) L.push(`Khung tắt riêng: ${offA || "không"} → ${offB || "không"}`);
   if ((oldCfg.sw?.entry || "") !== (newCfg.sw?.entry || "")) L.push(`Cách vào lệnh: ${oldCfg.sw?.entry === "lim" ? "lệnh chờ M15" : "thị trường"} → ${newCfg.sw?.entry === "lim" ? "lệnh chờ M15 (phương án D)" : "thị trường"}`);
   if (!L.length) return true;
   const st = c.mode ? null : await supabase.from("qws_live_bot").select("data").eq("id", "status").maybeSingle();

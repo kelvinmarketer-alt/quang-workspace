@@ -44,7 +44,8 @@ const withRm = (d, k) => [...(d._rm || []), k].slice(-200);
 async function pull() {
   const u = S.uid; if (!u) return;
   let q = supabase.from(TABLE).select("k, data, updated_at").eq("user_id", u).neq("k", "rs");
-  q = S.sync ? q.gt("updated_at", S.sync) : q.or(`k.eq.cfg,k.gte."d:${dayKeyOf(Date.now() - KEEP_DAYS * 86400000)}"`);
+  // 02/12: lùi 10 phút — máy khác chạy đồng hồ chậm ghi updated_at nhỏ hơn mốc của máy này → trước bị bỏ sót vĩnh viễn
+  q = S.sync ? q.gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(`k.eq.cfg,k.gte."d:${dayKeyOf(Date.now() - KEEP_DAYS * 86400000)}"`);
   const { data, error } = await q;
   if (u !== S.uid) return;
   if (error) { set({ ready: true, cloud: /does not exist|schema cache|404/i.test(error.message || "") ? "off" : "error" }, false); return; }
@@ -77,12 +78,15 @@ export async function flush() {
   if (!u || !keys.length || S.cloud === "off") return;
   set({ cloud: "saving" }, false);
   const now = new Date().toISOString();
-  const rows = keys.map((k) => ({ user_id: u, k, data: k === "cfg" ? S.cfg || {} : S.days[k.slice(2)] || {}, updated_at: now }));
+  const cur = (k) => (k === "cfg" ? S.cfg : S.days[k.slice(2)]);
+  const sent = Object.fromEntries(keys.map((k) => [k, cur(k)])); // bản ĐÃ gửi
+  const rows = keys.map((k) => ({ user_id: u, k, data: sent[k] || {}, updated_at: now }));
   const { error } = await supabase.from(TABLE).upsert(rows);
   if (u !== S.uid) return;
   if (error) { set({ cloud: /does not exist|schema cache|404/i.test(error.message || "") ? "off" : "error" }, false); return; }
   retries = 0;
-  set({ dirty: S.dirty.filter((k) => !keys.includes(k)), cloud: "ok" });
+  // 02/12: chỉ bỏ cờ "chưa lưu" cho khoá KHÔNG bị sửa thêm trong lúc đang gửi — trước sửa giữa chừng là mất bản sửa đó trên máy chủ
+  set({ dirty: S.dirty.filter((k) => !keys.includes(k) || cur(k) !== sent[k]), cloud: "ok" });
   if (S.dirty.length) queue();
 }
 function queue() { retries = 0; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700); }

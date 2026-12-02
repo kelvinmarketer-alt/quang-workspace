@@ -30,17 +30,25 @@ export function matchSource(tx, sources) {
 }
 
 // Mọi lần tiền về của các nguồn: ngân hàng (gắn tay > "none" > chữ khoá) + ghi tay
-export function receipts(passive, bankTxs) {
+// internal = id giao dịch chuyển qua lại giữa TK của chính sếp → không phải thu nhập (trừ khi sếp gắn tay).
+// Khoản ghi tay bấm "Đã nhận" (quick = tháng) bị bỏ khi tháng đó ngân hàng đã có tiền về của nguồn → không đếm 2 lần.
+export function receipts(passive, bankTxs, internal = new Set()) {
   const p = normPassive(passive);
   const ids = new Set(p.sources.map((s) => s.id));
   const out = [];
   for (const t of bankTxs || []) {
     if (!(t.amount > 0)) continue;
     const m = p.txMap[t.id];
+    if (internal.has(t.id) && !(m && m !== "none")) continue;
     const sid = m === "none" ? null : m && ids.has(m) ? m : matchSource(t, p.sources)?.id;
     if (sid) out.push({ key: `b${t.id}`, txId: t.id, sourceId: sid, date: vnDay(t.sent_at), amount: t.amount, note: t.content || "", from: "bank", manual: !!m });
   }
-  for (const r of p.income) if (ids.has(r.sourceId) && Number(r.amount) > 0) out.push({ key: `m${r.id}`, id: r.id, sourceId: r.sourceId, date: r.date, amount: Number(r.amount), note: r.note || "", from: "manual" });
+  const bankMonth = new Set(out.map((r) => `${r.sourceId}|${r.date.slice(0, 7)}`));
+  for (const r of p.income) {
+    if (!ids.has(r.sourceId) || !(Number(r.amount) > 0)) continue;
+    if (r.quick && bankMonth.has(`${r.sourceId}|${r.quick}`)) continue;
+    out.push({ key: `m${r.id}`, id: r.id, sourceId: r.sourceId, date: r.date, amount: Number(r.amount), note: r.note || "", from: "manual" });
+  }
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -94,8 +102,9 @@ export function sourceYield(src, recs, month) {
   const from = shiftMonth(month, -11);
   const got = recs.filter((r) => r.sourceId === src.id && r.date.slice(0, 7) >= from && r.date.slice(0, 7) <= month);
   const year = got.reduce((a, r) => a + r.amount, 0);
+  // 02/12: chia theo số tháng từ lần về đầu, TỐI THIỂU = 1 kỳ → nguồn quý/năm mới về 1 lần không bị phóng đại ×3/×12
   const firstM = got.length ? got.map((r) => r.date.slice(0, 7)).sort()[0] : month;
-  const spanM = Math.max(1, Math.min(12, mIdx(month) - mIdx(firstM) + 1));
+  const spanM = Math.min(12, Math.max(STEP[src.every] || 1, mIdx(month) - mIdx(firstM) + 1));
   const avgMonth = year / spanM;
   const cap = Number(src.capital) || 0;
   return { year, avgMonth, yieldPct: cap > 0 && year > 0 ? Math.round((avgMonth * 12 / cap) * 1000) / 10 : null, paybackMonths: cap > 0 && avgMonth > 0 ? Math.ceil(cap / avgMonth) : null };
@@ -113,7 +122,7 @@ export function goalProgress(goal, series, month) {
 }
 
 // Nhắc: nguồn quá hẹn chưa về / về thiếu trong tháng hiện tại (dùng cho chuông)
-export function passiveAlerts(passive, bankTxs, today = vnDay(new Date().toISOString())) {
-  const recs = receipts(passive, bankTxs);
+export function passiveAlerts(passive, bankTxs, today = vnDay(new Date().toISOString()), internal = new Set()) {
+  const recs = receipts(passive, bankTxs, internal);
   return monthStatus(passive, recs, today.slice(0, 7), today).filter((r) => r.status === "late" || (r.status === "short" && r.dueDate && today > r.dueDate));
 }

@@ -72,4 +72,19 @@ describe("Thu nhập thụ động", () => {
     expect(g.monthsLeft).toBe(6);
     expect(g.perMonth).toBe(Math.ceil((10000000 - 1533333) / 6));
   });
+  it("nguồn quý mới về 1 lần: TB tháng = tiền kỳ ÷ 3 (không phóng đại)", () => {
+    const y = sourceYield({ ...sources[2], capital: 36000000 }, receipts(passive, tx), "2026-11");
+    expect(y.avgMonth).toBe(300000);
+    expect(y.yieldPct).toBe(10);
+  });
+  it("bỏ tiền chuyển nội bộ giữa TK của mình (trừ khi gắn tay)", () => {
+    expect(receipts(passive, tx, new Set([1])).some((r) => r.txId === 1)).toBe(false);
+    expect(receipts({ ...passive, txMap: { 1: "s1" } }, tx, new Set([1])).some((r) => r.txId === 1)).toBe(true);
+  });
+  it("khoản bấm 'Đã nhận' bị bỏ khi ngân hàng đã có tiền về cùng tháng → không đếm 2 lần", () => {
+    const p = { ...passive, income: [...passive.income, { id: "q1", sourceId: "s1", date: "2026-11-06", amount: 500000, quick: "2026-11" }, { id: "q2", sourceId: "s2", date: "2026-12-11", amount: 3000000, quick: "2026-12" }] };
+    const r = receipts(p, tx);
+    expect(r.some((x) => x.id === "q1")).toBe(false);
+    expect(r.some((x) => x.id === "q2")).toBe(true);
+  });
 });
