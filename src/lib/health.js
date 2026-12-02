@@ -427,3 +427,30 @@ export function drinkAnswer(store, logged, nowMs = Date.now()) {
   const v = rdDrink(store);
   wrDrink(store, logged && v.ask ? { last: { ml: v.ask.ml, at: nowMs } } : v.last ? { last: v.last } : {});
 }
+
+// ===== 03/12: KIỂM TRA Ô NHẬP — báo lỗi rõ thay vì nút bấm "chết" không nói vì sao / lưu số vô lý (cân 700 kg, nước 50 lít) =====
+// Mỗi hàm trả "" khi hợp lệ, không thì câu báo lỗi tiếng Việt. Ô trống = chưa nhập (không báo).
+const nIn = (v) => { const x = parseFloat(String(v ?? "").trim().replace(",", ".")); return isFinite(x) ? x : NaN; };
+const blank = (v) => String(v ?? "").trim() === "";
+const range = (v, lo, hi, msg) => { if (blank(v)) return ""; const x = nIn(v); return isFinite(x) && x >= lo && x <= hi ? "" : msg; };
+export const LIMITS = { weight: [25, 300], waist: [40, 200], steps: [1, 100000], height: [100, 250], waterGoal: [500, 8000] };
+export const checkWeight = (v) => range(v, ...LIMITS.weight, `Số cân từ ${LIMITS.weight[0]} đến ${LIMITS.weight[1]} kg`);
+export const checkWaist = (v) => range(v, ...LIMITS.waist, `Vòng eo từ ${LIMITS.waist[0]} đến ${LIMITS.waist[1]} cm`);
+export const checkSteps = (v) => { if (blank(v)) return ""; const x = nIn(v); return isFinite(x) && Number.isInteger(x) && x >= 1 && x <= LIMITS.steps[1] ? "" : `Số bước là số nguyên từ 1 đến ${LIMITS.steps[1].toLocaleString("vi-VN")}`; };
+// Mục tiêu nước: 0 / trống = tự tính theo cân nặng
+export const checkWaterGoal = (v) => (blank(v) || nIn(v) === 0 ? "" : range(v, ...LIMITS.waterGoal, `Mục tiêu nước từ ${LIMITS.waterGoal[0]} đến ${LIMITS.waterGoal[1].toLocaleString("vi-VN")} ml (để trống = tự tính)`));
+export const isHm = (s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || ""));
+// Khung giờ nhắc nước: "Đến" phải sau "Từ" (cùng ngày), không thì máy chủ không bao giờ nhắc
+export function checkWindow(from, to) {
+  if (!isHm(from) || !isHm(to)) return "Chọn đủ giờ bắt đầu và kết thúc";
+  const [a, b] = [from, to].map((s) => { const [h, m] = s.split(":").map(Number); return h * 60 + m; });
+  return b > a ? "" : "Giờ kết thúc phải sau giờ bắt đầu — khung này sẽ không có lời nhắc nào";
+}
+// Form chỉ số cơ thể: { field: lỗi } cho ô ĐÃ nhập mà sai
+export function checkProfile(f, nowYear = new Date().getFullYear()) {
+  const out = {};
+  if (!blank(f?.birthYear)) { const y = nIn(f.birthYear); if (!(Number.isInteger(y) && nowYear - y >= 10 && nowYear - y <= 100)) out.birthYear = `Năm sinh từ ${nowYear - 100} đến ${nowYear - 10}`; }
+  const h = range(f?.heightCm, ...LIMITS.height, `Chiều cao từ ${LIMITS.height[0]} đến ${LIMITS.height[1]} cm`); if (h) out.heightCm = h;
+  const w = range(f?.weightKg, 30, LIMITS.weight[1], `Cân nặng từ 30 đến ${LIMITS.weight[1]} kg`); if (w) out.weightKg = w;
+  return out;
+}

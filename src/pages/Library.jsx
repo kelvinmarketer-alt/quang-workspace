@@ -3,6 +3,7 @@ import { Card } from "../components/ui.jsx";
 import { MAX_FILE_BYTES, buildTree, countDocs, descendantIds, downloadDoc, filterDocs, flattenTree, fmtSize, fold, folderPath, intersectHits, isMissingTable, LIB_LIMIT, libAddDoc, libDeleteDoc, libDeleteFolder, libGet, libIdea, libIndex, libLoad, libSearch, libShares, libUpdateDoc, prepareFile, searchWords, shareExpired, sortDocs } from "../lib/library.js";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { todayISO } from "../lib/format.js";
+import { onTabKey } from "../lib/tabKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../lib/store.jsx";
 import { useSearchParams } from "react-router-dom";
@@ -35,16 +36,19 @@ export default function LibraryPage() {
   // 03/12: tải lại nhiều lần liền (tải lên rồi xoá ngay…) → chỉ nhận lượt MỚI NHẤT (lượt cũ về muộn không đè danh sách mới);
   // mất mạng (lỗi ném ra) không còn kẹt "đang tải"; đã có danh sách mà tải lại lỗi → giữ danh sách, báo lỗi ở thanh thông báo thay vì xoá trắng màn hình.
   const loadSeq = useRef(0), hasData = useRef(false), [reloadErr, setReloadErr] = useState("");
+  const [loadedAt, setLoadedAt] = useState(0), [reloading, setReloading] = useState(false); // 03/12: giờ tải gần nhất + nút tải lại (máy khác vừa thêm tài liệu)
   const load = useCallback(async () => {
     const my = ++loadSeq.current;
     let r;
+    setReloading(true);
     try { r = await libLoad(); } catch (e) { r = { error: e instanceof Error ? e : new Error(String(e)) }; }
     if (my !== loadSeq.current) return;
+    setReloading(false);
     if (r.error) {
       if (hasData.current && !isMissingTable(r.error)) { setReloadErr(r.error.message || "mất mạng"); return; }
       setState(isMissingTable(r.error) ? "setup" : "error"); setErrMsg(r.error.message || ""); return;
     }
-    hasData.current = true; setReloadErr("");
+    hasData.current = true; setReloadErr(""); setLoadedAt(Date.now());
     setFolders(r.folders); setDocs(r.docs); setCapped(!!r.capped); setState("ok");
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -235,12 +239,16 @@ export default function LibraryPage() {
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-lg shadow-indigo-500/25"><LibraryIcon size={22} /></div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Kho tài liệu</h1>
-            <div className="text-[12px] text-slate-400">{state === "ok" ? `${readOnly ? "Chỉ xem · " : ""}${docs.length} tài liệu · ${folders.length} thư mục · ${fmtSize(totalBytes)}` : "Báo cáo và kiến thức học tập của bạn"}</div>
+            <div className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-400">{state === "ok" ? <>
+              <span>{`${readOnly ? "Chỉ xem · " : ""}${docs.length.toLocaleString("vi-VN")} tài liệu · ${folders.length.toLocaleString("vi-VN")} thư mục · ${fmtSize(totalBytes)}`}</span>
+              {loadedAt > 0 && <span>· cập nhật {new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>}
+              <button type="button" onClick={() => load()} aria-label="Tải lại kho tài liệu" title="Tải lại" className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"><RefreshCw size={12} className={reloading ? "animate-spin" : ""} /></button>
+            </> : "Báo cáo và kiến thức học tập của bạn"}</div>
           </div>
           {state === "ok" && !readOnly && (
             <div role="tablist" aria-label="Chế độ" className="inline-flex rounded-full bg-white p-1 shadow-sm ring-1 ring-slate-100 sm:ml-3">
           {[["docs", "Duyệt kho", FileText], ["chat", "Hỏi đáp AI", Sparkles]].map(([k, l, I]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-bold transition ${view === k ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-50"}`}>
+            <button key={k} type="button" role="tab" aria-selected={view === k} tabIndex={view === k ? 0 : -1} onKeyDown={(e) => onTabKey(e, ["docs", "chat"], view, setView)} onClick={() => setView(k)} className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-bold transition ${view === k ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-50"}`}>
               <I size={14} /> {l}{k === "chat" && indexing > 0 ? <Loader2 size={12} className="animate-spin" /> : null}
             </button>
           ))}

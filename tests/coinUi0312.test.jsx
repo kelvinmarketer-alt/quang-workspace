@@ -33,7 +33,7 @@ describe("Coin Tổng quan (03/12)", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Thử lại/ })); });
     await tick();
     expect(screen.queryByText(/Chưa đọc được bot/)).toBeNull();
-    expect(screen.getByText("Bot chưa báo trạng thái.")).toBeTruthy();
+    expect(screen.getByText(/Máy chạy bot chưa gửi trạng thái lần nào/)).toBeTruthy(); // 03/12 lượt 2: trạng thái trống nói rõ bước tiếp theo
   });
 
   it("điện thoại: mở Tổng quan KHÔNG chạy lại phiên Demo — hiện nút 'Tính kết quả Demo', bấm mới chạy", async () => {

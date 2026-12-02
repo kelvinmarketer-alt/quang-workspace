@@ -3,25 +3,26 @@ import { BellRing, Check, Info, Send, ChevronDown } from "lucide-react";
 import { Card, SectionTitle } from "../ui.jsx";
 import { useAuth } from "../../lib/auth.jsx";
 import { useData } from "../../lib/store.jsx";
-import { targets, waterGoal, GOALS, ACTIVITY, fastState } from "../../lib/health.js";
+import { targets, waterGoal, GOALS, ACTIVITY, fastState, checkProfile, checkWaterGoal, checkWindow, isHm } from "../../lib/health.js";
 import { setCfg } from "../../lib/healthStore.js";
 import { pushSupported, permission, enablePush, isSubscribed } from "../../lib/push.js";
 import { supabase } from "../../lib/supabase.js";
-import { num, inputCls, btnPrimary, btnGhost, Toggle, Field } from "./bits.jsx";
+import { num, inputCls, btnPrimary, btnGhost, Toggle, Field, FieldErr } from "./bits.jsx";
 
 // Form chỉ số cơ thể — dùng ở Cài đặt và ở màn hình chào lần đầu
 export function ProfileForm({ profile, onSaved, compact }) {
   const [f, setF] = useState(() => ({ sex: "m", birthYear: "", heightCm: "", weightKg: "", activity: 1.375, goal: "recomp", ...(profile || {}) }));
   const p = { ...f, birthYear: Math.round(num(f.birthYear)), heightCm: num(f.heightCm), weightKg: num(f.weightKg), activity: Number(f.activity) };
-  const tg = targets(p);
+  const bad = checkProfile(f), hasBad = Object.keys(bad).length > 0; // 03/12: chặn số vô lý (cao 900 cm, nặng 700 kg) + báo lỗi từng ô
+  const tg = hasBad ? null : targets(p);
   const save = () => { if (!tg) return; setCfg((c) => ({ ...c, profile: p })); onSaved?.(); };
   return (
     <div>
       <div className={`grid gap-3 ${compact ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-4"}`}>
         <Field label="Giới tính"><select id="sk-sex" value={f.sex} onChange={(e) => setF({ ...f, sex: e.target.value })} className={inputCls}><option value="m">Nam</option><option value="f">Nữ</option></select></Field>
-        <Field label="Năm sinh"><input id="sk-year" inputMode="numeric" value={f.birthYear} onChange={(e) => setF({ ...f, birthYear: e.target.value })} className={inputCls} placeholder="1990" /></Field>
-        <Field label="Chiều cao (cm)"><input id="sk-height" inputMode="decimal" value={f.heightCm} onChange={(e) => setF({ ...f, heightCm: e.target.value })} className={inputCls} placeholder="170" /></Field>
-        <Field label="Cân nặng (kg)"><input id="sk-weight" inputMode="decimal" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value })} className={inputCls} placeholder="72" /></Field>
+        <Field label="Năm sinh" error={bad.birthYear}><input id="sk-year" aria-invalid={!!bad.birthYear} inputMode="numeric" value={f.birthYear} onChange={(e) => setF({ ...f, birthYear: e.target.value })} className={inputCls} placeholder="1990" /></Field>
+        <Field label="Chiều cao (cm)" error={bad.heightCm}><input id="sk-height" aria-invalid={!!bad.heightCm} inputMode="decimal" value={f.heightCm} onChange={(e) => setF({ ...f, heightCm: e.target.value })} className={inputCls} placeholder="170" /></Field>
+        <Field label="Cân nặng (kg)" error={bad.weightKg}><input id="sk-weight" aria-invalid={!!bad.weightKg} inputMode="decimal" value={f.weightKg} onChange={(e) => setF({ ...f, weightKg: e.target.value })} className={inputCls} placeholder="72" /></Field>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Mức vận động"><select id="sk-activity" value={f.activity} onChange={(e) => setF({ ...f, activity: e.target.value })} className={inputCls}>{ACTIVITY.map((a) => <option key={a.k} value={a.k}>{a.label}</option>)}</select></Field>
@@ -36,7 +37,8 @@ export function ProfileForm({ profile, onSaved, compact }) {
         </div>
       )}
       <button onClick={save} disabled={!tg} className={btnPrimary + " mt-3"}><Check size={16} /> {profile ? "Lưu chỉ số" : "Lưu và bắt đầu"}</button>
-      {!tg && (f.birthYear || f.heightCm || f.weightKg) ? <span className="ml-3 text-[12.5px] text-slate-500">Nhập đủ năm sinh, chiều cao, cân nặng để tính.</span> : null}
+      {!tg && !hasBad && (f.birthYear || f.heightCm || f.weightKg) ? <span className="ml-3 text-[12.5px] text-slate-500">Nhập đủ năm sinh, chiều cao, cân nặng để tính.</span> : null}
+      {hasBad ? <span className="ml-3 text-[12.5px] font-semibold text-rose-600">Sửa ô báo đỏ rồi lưu.</span> : null}
     </div>
   );
 }
@@ -77,12 +79,26 @@ function Fold({ title, sub, children, open }) {
     </details>
   );
 }
+// 03/12: mục tiêu nước — gõ tự do, chỉ LƯU khi hợp lệ (trước gõ "5" giữa chừng là lưu luôn 5 ml); sai thì báo đỏ, số cũ giữ nguyên
+function WaterGoalField({ value, auto, onSave }) {
+  const [txt, setTxt] = useState(value ? String(value) : "");
+  useEffect(() => { setTxt((t) => (Math.round(num(t)) === (Number(value) || 0) ? t : value ? String(value) : "")); }, [value]);
+  const err = checkWaterGoal(txt);
+  const commit = () => { if (err) return; const v = Math.round(num(txt)); if (v !== (Number(value) || 0)) onSave(v); };
+  return (
+    <Field label="Mục tiêu mỗi ngày (ml)" error={err} hint={`Để trống = tự tính theo cân nặng (${auto} ml, ngày có tập cộng 500 ml)`}>
+      <input id="sk-water-goal" inputMode="numeric" value={txt} aria-invalid={!!err} onChange={(e) => setTxt(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} className={inputCls} placeholder={String(auto)} />
+    </Field>
+  );
+}
 export default function HealthSettings({ cfg }) {
   const up = (path, v) => setCfg((c) => {
     const next = JSON.parse(JSON.stringify(c)); let o = next; const ks = path.split(".");
     for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] || {};
     o[ks[ks.length - 1]] = v; return next;
   });
+  // 03/12: ô giờ trên điện thoại bấm "Xoá" gửi chuỗi rỗng → trước lưu "" làm hỏng lịch nhắc; giờ chỉ lưu giờ hợp lệ
+  const upTime = (path, v) => { if (isHm(v)) up(path, v); };
   const fs = fastState(cfg.fast, Date.now());
   const auto = waterGoal({ ...cfg, water: { ...cfg.water, goalMl: 0 } }, null);
   return (
@@ -97,19 +113,20 @@ export default function HealthSettings({ cfg }) {
             <Toggle id="sk-r-water" on={cfg.water.remind.on} onChange={(v) => up("water.remind.on", v)} label="Nhắc uống nước" hint="Chỉ nhắc trong khung giờ, vừa uống xong thì lùi lượt nhắc, uống đủ thì thôi" />
             {cfg.water.remind.on && (
               <div className="mt-2 grid grid-cols-3 gap-2">
-                <Field label="Từ"><input type="time" value={cfg.water.remind.from} onChange={(e) => up("water.remind.from", e.target.value)} className={timeCls} /></Field>
-                <Field label="Đến"><input type="time" value={cfg.water.remind.to} onChange={(e) => up("water.remind.to", e.target.value)} className={timeCls} /></Field>
+                <Field label="Từ"><input type="time" value={cfg.water.remind.from} onChange={(e) => upTime("water.remind.from", e.target.value)} className={timeCls} /></Field>
+                <Field label="Đến"><input type="time" value={cfg.water.remind.to} onChange={(e) => upTime("water.remind.to", e.target.value)} className={timeCls} /></Field>
                 <Field label="Cách nhau"><select value={cfg.water.remind.every} onChange={(e) => up("water.remind.every", Number(e.target.value))} className={inputCls}>{[60, 90, 120, 150, 180].map((m) => <option key={m} value={m}>{m} phút</option>)}</select></Field>
               </div>
             )}
+            {cfg.water.remind.on && <FieldErr text={checkWindow(cfg.water.remind.from, cfg.water.remind.to)} />}
           </div>
           <div>
             <Toggle id="sk-r-gym" on={cfg.gym.remind.on} onChange={(v) => up("gym.remind.on", v)} label="Nhắc giờ tập" hint="Chỉ nhắc vào ngày có buổi trong lịch tập" />
-            {cfg.gym.remind.on && <div className="mt-2 grid grid-cols-2 gap-2 sm:max-w-sm"><Field label="Giờ nhắc"><input type="time" value={cfg.gym.remind.time} onChange={(e) => up("gym.remind.time", e.target.value)} className={timeCls} /></Field><Field label="Nghỉ giữa hiệp"><select value={cfg.gym.restSec || 90} onChange={(e) => up("gym.restSec", Number(e.target.value))} className={inputCls}>{[45, 60, 90, 120, 150, 180].map((s) => <option key={s} value={s}>{s} giây</option>)}</select></Field></div>}
+            {cfg.gym.remind.on && <div className="mt-2 grid grid-cols-2 gap-2 sm:max-w-sm"><Field label="Giờ nhắc"><input type="time" value={cfg.gym.remind.time} onChange={(e) => upTime("gym.remind.time", e.target.value)} className={timeCls} /></Field><Field label="Nghỉ giữa hiệp"><select value={cfg.gym.restSec || 90} onChange={(e) => up("gym.restSec", Number(e.target.value))} className={inputCls}>{[45, 60, 90, 120, 150, 180].map((s) => <option key={s} value={s}>{s} giây</option>)}</select></Field></div>}
           </div>
           <div>
             <Toggle id="sk-r-weigh" on={cfg.weigh.remind} onChange={(v) => up("weigh.remind", v)} label="Nhắc cân buổi sáng" hint="Bỏ qua nếu hôm đó đã nhập số cân" />
-            {cfg.weigh.remind && <div className="mt-2 sm:max-w-[180px]"><Field label="Giờ nhắc"><input type="time" value={cfg.weigh.time} onChange={(e) => up("weigh.time", e.target.value)} className={timeCls} /></Field></div>}
+            {cfg.weigh.remind && <div className="mt-2 sm:max-w-[180px]"><Field label="Giờ nhắc"><input type="time" value={cfg.weigh.time} onChange={(e) => upTime("weigh.time", e.target.value)} className={timeCls} /></Field></div>}
           </div>
           <Toggle id="sk-r-week" on={cfg.weekly.on} onChange={(v) => up("weekly.on", v)} label="Tổng kết tuần" hint="20 giờ tối Chủ nhật: số ngày uống đủ nước, số buổi tập, cân trung bình thay đổi bao nhiêu" />
         </div>
@@ -118,7 +135,7 @@ export default function HealthSettings({ cfg }) {
 
       <Fold title="Nước" sub={`${cfg.water.goalMl || auto} ml mỗi ngày · ly ${cfg.water.glassMl} ml`}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Mục tiêu mỗi ngày (ml)" hint={`Để trống = tự tính theo cân nặng (${auto} ml, ngày có tập cộng 500 ml)`}><input inputMode="numeric" value={cfg.water.goalMl || ""} onChange={(e) => up("water.goalMl", Math.round(num(e.target.value)))} className={inputCls} placeholder={String(auto)} /></Field>
+          <WaterGoalField value={cfg.water.goalMl} auto={auto} onSave={(v) => up("water.goalMl", v)} />
           <Field label="Một ly của anh"><select value={cfg.water.glassMl} onChange={(e) => up("water.glassMl", Number(e.target.value))} className={inputCls}>{[150, 200, 250, 300, 350, 500].map((m) => <option key={m} value={m}>{m} ml</option>)}</select></Field>
         </div>
       </Fold>
@@ -143,7 +160,7 @@ export default function HealthSettings({ cfg }) {
           {cfg.fast.on && (
             <>
               <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
-                <Field label="Bắt đầu ăn lúc"><input type="time" value={cfg.fast.start} onChange={(e) => up("fast.start", e.target.value)} className={timeCls} /></Field>
+                <Field label="Bắt đầu ăn lúc"><input type="time" value={cfg.fast.start} onChange={(e) => upTime("fast.start", e.target.value)} className={timeCls} /></Field>
                 <Field label="Ăn trong"><select value={cfg.fast.hours} onChange={(e) => up("fast.hours", Number(e.target.value))} className={inputCls}>{[6, 8, 10, 12].map((h) => <option key={h} value={h}>{h} tiếng (nhịn {24 - h})</option>)}</select></Field>
               </div>
               <p className="text-[12.5px] text-slate-500">Giờ ăn: {fs.start} đến {fs.end}.</p>

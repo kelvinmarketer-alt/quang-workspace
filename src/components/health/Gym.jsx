@@ -4,7 +4,7 @@ import { Card, SectionTitle } from "../ui.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { PLAN_TEMPLATES, planFromTemplate, DOW, lastSession, suggest, exHistory, exNames, isRecord, sessionVolume, dowOf, dayKeyOf, dm, vnNum, uid, exInfo, exImgs, exVideoUrl, LEVELS, planFromLevel, levelProgress, WARMUP, STRETCH, extraImgs, planImgs } from "../../lib/health.js";
 import { setCfg, setGym } from "../../lib/healthStore.js";
-import { num, inputCls, btnPrimary, btnGhost, LineChart, Field, ExPhoto, beep } from "./bits.jsx";
+import { num, inputCls, btnPrimary, btnGhost, LineChart, Field, ExPhoto, beep, useEscape } from "./bits.jsx";
 import { Burst, Barbell } from "./fx.jsx";
 const Focus = lazy(() => import("./Focus.jsx"));
 
@@ -34,11 +34,12 @@ function RestTimer({ end, total, onStop, onAdd }) {
 
 // Hình mẫu + cách tập 1 động tác (ảnh tư thế bắt đầu / kết thúc, 3 ý chính, link video)
 export function ExGuide({ name, onClose }) {
+  useEscape(onClose);
   const info = exInfo(name), imgs = exImgs(name);
   return (
     <div className="fixed inset-0 z-50 grid place-items-end sm:place-items-center sm:p-4">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5" role="dialog" aria-label={`Cách tập ${name}`}>
+      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5" role="dialog" aria-modal="true" aria-label={`Cách tập ${name}`}>
         <div className="mb-3 flex items-start justify-between gap-3">
           <div><h3 className="text-lg font-extrabold leading-tight text-slate-900">{name}</h3>{info && <div className="text-[12.5px] text-slate-500">Tập vào: {info.muscle}</div>}</div>
           <button aria-label="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -187,6 +188,7 @@ function ExerciseCard({ ex, idx, days, dayKey, onChange, onRemove, onRest, onGui
 
 // Sửa lịch tập: các buổi + bài + xếp vào thứ trong tuần
 function PlanEditor({ plan, onClose }) {
+  useEscape(onClose);
   const [p, setP] = useState(() => JSON.parse(JSON.stringify(plan)));
   const upR = (rid, patch) => setP((x) => ({ ...x, routines: x.routines.map((r) => (r.id === rid ? { ...r, ...patch } : r)) }));
   const upE = (rid, i, patch) => upR(rid, { ex: p.routines.find((r) => r.id === rid).ex.map((e, j) => (j === i ? { ...e, ...patch } : e)) });
@@ -200,7 +202,7 @@ function PlanEditor({ plan, onClose }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-3 sm:p-4">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5" role="dialog" aria-label="Sửa lịch tập">
+      <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5" role="dialog" aria-modal="true" aria-label="Sửa lịch tập">
         <div className="mb-3 flex items-center justify-between"><h3 className="text-lg font-extrabold text-slate-900">Sửa lịch tập</h3><button aria-label="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button></div>
         <div className="mb-4">
           <div className="mb-1.5 text-sm font-semibold text-slate-600">Thứ nào tập buổi nào</div>

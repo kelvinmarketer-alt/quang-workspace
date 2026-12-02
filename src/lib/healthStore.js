@@ -10,9 +10,10 @@ const TABLE = "qws_health";
 const KEEP_DAYS = 200; // giữ trong máy ~6 tháng gần nhất (đủ vẽ biểu đồ); bản đầy đủ vẫn nằm trên máy chủ
 const cacheKey = (u) => `qws-cache:health:${u}`; // tiền tố qws-cache: → tự xoá khi đăng xuất (auth.jsx)
 
-let S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle" }; // cloud: idle | saving | ok | error | off (chưa tạo bảng)
+// 03/12: loadErr = lần tải từ máy chủ gần nhất bị lỗi (khác lỗi LƯU) → trang không hiểu nhầm "chưa có dữ liệu" thành người dùng mới
+let S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "" }; // cloud: idle | saving | ok | error | off (chưa tạo bảng)
 const subs = new Set();
-let saveTimer = null, loading = null, lastPull = 0, retries = 0;
+let saveTimer = null, loading = null, lastPull = 0, retries = 0, flushing = null, flushAgain = false;
 
 function persist() {
   if (!S.uid) return;
@@ -48,7 +49,7 @@ async function pull() {
   q = S.sync ? q.gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(`k.eq.cfg,k.gte."d:${dayKeyOf(Date.now() - KEEP_DAYS * 86400000)}"`);
   const { data, error } = await q;
   if (u !== S.uid) return;
-  if (error) { set({ ready: true, cloud: /does not exist|schema cache|404/i.test(error.message || "") ? "off" : "error" }, false); return; }
+  if (error) { const off = /does not exist|schema cache|404/i.test(error.message || ""); set({ ready: true, cloud: off ? "off" : "error", loadErr: off ? "" : error.message || "Mất mạng" }, false); return; }
   let cfg = S.cfg, sync = S.sync; const days = { ...S.days };
   for (const r of data || []) {
     if (r.updated_at > sync) sync = r.updated_at;
@@ -57,14 +58,14 @@ async function pull() {
     else if (r.k.startsWith("d:")) days[r.k.slice(2)] = mine ? mergeDay(days[r.k.slice(2)], r.data) : r.data; // ngày: gộp cả hai
   }
   lastPull = Date.now();
-  set({ cfg, days: trimDays(days), sync, ready: true, cloud: S.dirty.length ? S.cloud : "ok" });
+  set({ cfg, days: trimDays(days), sync, ready: true, loadErr: "", cloud: S.dirty.length ? S.cloud : "ok" });
   if (S.dirty.length) flush();
 }
 
 function start(u) {
   if (S.uid === u) { refresh(5 * 60000); return; }
   let c = null; try { c = JSON.parse(localStorage.getItem(cacheKey(u)) || "null"); } catch { /* bỏ qua */ }
-  S = { uid: u, cfg: c?.cfg || null, days: c?.days || {}, sync: c?.sync || "", dirty: Array.isArray(c?.dirty) ? c.dirty : [], ready: !!c, cloud: "idle" };
+  S = { uid: u, cfg: c?.cfg || null, days: c?.days || {}, sync: c?.sync || "", dirty: Array.isArray(c?.dirty) ? c.dirty : [], ready: !!c, cloud: "idle", loadErr: "" };
   subs.forEach((f) => f());
   loading = pull().finally(() => { loading = null; });
 }
@@ -72,14 +73,38 @@ function start(u) {
 // Tải lại phần mới từ máy chủ nếu lần tải trước đã quá `olderThan` ms (mở lại app, quay lại tab)
 export function refresh(olderThan = 60000) { if (S.uid && !loading && Date.now() - lastPull > olderThan) loading = pull().finally(() => { loading = null; }); }
 
-export async function flush() {
+// 03/12: chỉ 1 lượt gửi tại một thời điểm — trước hẹn giờ + pull() + "online" có thể cùng gọi flush → 2 lượt upsert chồng nhau,
+// lượt về sau (bản cũ hơn) đè lượt trước trên máy chủ. Gọi lúc đang gửi → chờ xong rồi gửi tiếp 1 lần.
+export function flush() {
+  if (flushing) { flushAgain = true; return flushing; }
+  flushing = flushOnce().finally(() => { flushing = null; if (flushAgain) { flushAgain = false; if (S.dirty.length) flush(); } });
+  return flushing;
+}
+async function flushOnce() {
   clearTimeout(saveTimer); saveTimer = null;
   const u = S.uid, keys = [...S.dirty];
   if (!u || !keys.length || S.cloud === "off") return;
   set({ cloud: "saving" }, false);
-  const now = new Date().toISOString();
   const cur = (k) => (k === "cfg" ? S.cfg : S.days[k.slice(2)]);
-  const sent = Object.fromEntries(keys.map((k) => [k, cur(k)])); // bản ĐÃ gửi
+  // 03/12: GỘP với bản trên máy chủ trước khi ghi — trước upsert thẳng bản trong máy: máy khác vừa thêm ly nước / bữa ăn
+  // mà máy này chưa kéo về thì bị xoá mất. Ngày: gộp mergeDay (giữ cả 2, tôn trọng mục đã xoá); cấu hình: giữ bản trong máy như cũ.
+  const dayKeys = keys.filter((k) => k.startsWith("d:"));
+  if (dayKeys.length) {
+    const r = await supabase.from(TABLE).select("k, data").eq("user_id", u).in("k", dayKeys);
+    if (u !== S.uid) return;
+    if (r?.error) { set({ cloud: /does not exist|schema cache|404/i.test(r.error.message || "") ? "off" : "error" }, false); return; }
+    const remote = new Map((r?.data || []).map((x) => [x.k, x.data]));
+    let days = null;
+    for (const k of dayKeys) {
+      const rd = remote.get(k), ld = S.days[k.slice(2)];
+      if (!rd || !ld) continue;
+      const m = mergeDay(ld, rd);
+      if (JSON.stringify(m) !== JSON.stringify(ld)) (days ||= { ...S.days })[k.slice(2)] = m;
+    }
+    if (days) set({ days }); // hiện luôn mục máy khác vừa thêm
+  }
+  const now = new Date().toISOString();
+  const sent = Object.fromEntries(keys.map((k) => [k, cur(k)])); // bản ĐÃ gửi (đã gộp)
   const rows = keys.map((k) => ({ user_id: u, k, data: sent[k] || {}, updated_at: now }));
   const { error } = await supabase.from(TABLE).upsert(rows);
   if (u !== S.uid) return;
@@ -118,7 +143,9 @@ export function useHealth() {
   const s = useSyncExternalStore(subscribe, snap, snap);
   useEffect(() => { if (user?.id) start(user.id); }, [user?.id]);
   const mine = s.uid === user?.id;
-  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days: mine ? s.days : {}, pending: s.dirty.length };
+  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days: mine ? s.days : {}, pending: s.dirty.length, loadErr: mine ? s.loadErr || "" : "" };
 }
+// 03/12: nút "Thử lại" khi tải lỗi — tải lại ngay (bỏ qua mốc 60 giây)
+export const retryLoad = () => refresh(0);
 // Cho kiểm thử: đặt lại kho
-export function __resetHealth(next) { clearTimeout(saveTimer); S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle", ...(next || {}) }; lastPull = next ? Date.now() : 0; subs.forEach((f) => f()); }
+export function __resetHealth(next) { clearTimeout(saveTimer); flushing = null; flushAgain = false; S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "", ...(next || {}) }; lastPull = next ? Date.now() : 0; subs.forEach((f) => f()); }

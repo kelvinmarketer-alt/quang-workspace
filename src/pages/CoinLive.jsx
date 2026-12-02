@@ -15,7 +15,8 @@ import { pushSupported, permission, isSubscribed, enablePush } from "../lib/push
 import { runSessionAsync } from "../lib/botRunner.js";
 import { finalize, cfgOf } from "../lib/paperBot.js";
 import { normLive, liveSummary, outcomeOf, compareDemoLive, cfgDiff, rulesText, setupName } from "../lib/liveStats.js";
-import { monthOf, monthLabel, MONTH_TARGET, demoResult, demoCacheGet, mergeCmd, useUsdVnd } from "../lib/coinShared.js";
+import { monthOf, monthLabel, MONTH_TARGET, mergeCmd, useUsdVnd } from "../lib/coinShared.js";
+import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { Fold, useFoldState } from "../components/Fold.jsx";
@@ -25,6 +26,7 @@ import { Fold, useFoldState } from "../components/Fold.jsx";
 // để Dừng / chạy lại / đóng hết / đổi cài đặt. App KHÔNG cầm khoá Binance.
 const TF = { "5m": "M5", "15m": "M15", "1h": "H1", "4h": "H4" };
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : `${Math.round(m / 60)} giờ trước`; };
+const hms = (t) => (t ? new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—");
 const dt = (t) => { if (t == null) return "—"; const d = new Date(t); return isNaN(d) ? "—" : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const fmtR = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${fmtNum(v, 2)}R`);
 const oTone = (t) => { const o = outcomeOf(t); return o == null ? tone(t?.r) : o === 0 ? "text-slate-400" : o > 0 ? "text-emerald-600" : "text-rose-600"; }; // 22/11: màu theo lãi/lỗ $ sau phí (khớp cách đếm thắng/thua)
@@ -67,12 +69,12 @@ function useLivePx(syms, enabled) {
   const key = syms.join(",");
   useEffect(() => {
     if (!enabled || !key) { setOn(false); return undefined; }
-    const list = key.split(","), buf = {}; let dirty = false, ws = null, stop = false, retry = 0, timer = null;
+    const list = key.split(","), buf = {}; let dirty = false, ws = null, stop = false, paused = false, retry = 0, timer = null;
     const connect = () => {
       ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${list.map((x) => `${x.toLowerCase()}@miniTicker`).join("/")}`);
       ws.onopen = () => { retry = 0; setOn(true); };
       ws.onmessage = (m) => { try { const d = JSON.parse(m.data)?.data; if (d?.s && +d.c > 0) { buf[d.s] = +d.c; dirty = true; } } catch { /* bỏ qua gói lỗi */ } };
-      ws.onclose = () => { setOn(false); if (!stop) timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
+      ws.onclose = () => { setOn(false); if (!stop && !paused) timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
       ws.onerror = () => { try { ws.close(); } catch { /* đã đóng */ } };
     };
     connect();
@@ -80,7 +82,12 @@ function useLivePx(syms, enabled) {
       if (!dirty) return; dirty = false;
       setPx((o) => { const n = { ...o }; for (const k of Object.keys(buf)) { const v = buf[k], c = o[k]; n[k] = { c: v, dir: c && v !== c.c ? (v > c.c ? 1 : -1) : c?.dir || 0 }; } return n; });
     }, 1000);
-    const vis = () => { if (!document.hidden && ws && ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); } };
+    // 03/12: ẩn tab → đóng luồng giá (đỡ pin / mạng điện thoại), hiện lại → mở lại ngay
+    const vis = () => {
+      if (document.hidden) { paused = true; clearTimeout(timer); try { ws?.close(); } catch { /* đã đóng */ } return; }
+      paused = false;
+      if (!ws || ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); }
+    };
     document.addEventListener("visibilitychange", vis);
     return () => { stop = true; clearTimeout(timer); clearInterval(tick); document.removeEventListener("visibilitychange", vis); try { ws?.close(); } catch { /* đã đóng */ } };
   }, [enabled, key]);
@@ -94,20 +101,27 @@ export default function CoinLive({ active }) {
   const [st, setSt] = useState(null), [cmd, setCmd] = useState(null), [hist, setHist] = useState(null), [err, setErr] = useState(""), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false);
   const { px: livePx, on: pxOn } = useLivePx(Object.keys(st?.active || {}), active && !!st);
   const [slow, setSlow] = useState(false), [note, setNote] = useState(null), [closing, setClosing] = useState(false), [closeTxt, setCloseTxt] = useState("");
-  const load = async () => {
+  // 03/12: nút Làm mới KHÔNG khoá khi đang đọc (lượt treo thì vẫn bấm lại được — lượt mới thay lượt cũ).
+  // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → phản hồi cũ về muộn KHÔNG đè số mới
+  // (trước: bấm "Dừng" → đọc nhanh 3 giây/lần, lượt 20 giây cũ về sau có thể hiện lại trạng thái trước khi dừng).
+  const [loading, setLoading] = useState(false), [loadedAt, setLoadedAt] = useState(0);
+  const load = async (ok = () => true) => {
+    setLoading(true);
     try {
       const { data, error } = await supabase.from("qws_live_bot").select("id,data,updated_at");
+      if (!ok()) return;
       if (error) { if (/qws_live_bot|relation|does not exist|schema cache/i.test(error.message)) setMissing(true); else setErr(error.message); return; }
       setMissing(false); setErr("");
-      const row = (id) => data.find((r) => r.id === id)?.data || null;
-      setSt(row("status")); setCmd(row("command")); setHist(row("history"));
-    } catch (e) { setErr(e.message || String(e)); }
+      const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
+      setSt(row("status")); setCmd(row("command")); setHist(row("history")); setLoadedAt(Date.now());
+    } catch (e) { if (ok()) setErr(e.message || String(e)); }
+    finally { if (ok()) setLoading(false); }
   };
   // 14/11: vừa bấm Dừng / Chạy lại / Đóng hết / Lưu → đọc trạng thái mỗi 3 giây trong 2 phút (bình thường 20 giây)
   const [fastUntil, setFastUntil] = useState(0);
   const fast = fastUntil > Date.now();
   useEffect(() => { if (!fast) return undefined; const t = setTimeout(() => setFastUntil(0), fastUntil - Date.now()); return () => clearTimeout(t); }, [fastUntil]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!active) return undefined; load(); const t = setInterval(() => { if (!document.hidden) load(); }, fast ? 3000 : 20000); return () => clearInterval(t); }, [active, fast]);  
+  const reload = usePoll(load, fast ? 3000 : 20000, !!active);
   // Bảng có rồi mà ~20 giây chưa thấy bot báo trạng thái → hiện hướng dẫn kiểm tra (không quay vòng mãi)
   const hasSt = !!st;
   useEffect(() => { if (!active || hasSt) return undefined; const t = setTimeout(() => setSlow(true), 20000); return () => clearTimeout(t); }, [active, hasSt]);
@@ -127,20 +141,14 @@ export default function CoinLive({ active }) {
     run(); const t = setInterval(run, 60000);
     return () => { dead = true; clearInterval(t); };
   }, [active, isOwner, fillKey, st?.mode]);
-  // Kết quả Demo (dùng chung bộ đệm 5 phút + bộ nhớ máy) → điều kiện "testnet khớp Demo" trước khi bật tiền thật
-  const [demoFin, setDemoFin] = useState(null);
-  useEffect(() => {
-    if (!active || !session || !isOwner) return undefined;
-    let off = false;
-    demoCacheGet(session).then((c) => { if (c && !off) setDemoFin((d) => d || finalize(c, null)); });
-    demoResult(session).then((f) => { if (!off && f) setDemoFin(f); }).catch(() => {});
-    return () => { off = true; };
-  }, [active, session?.createdAt, session?.stoppedAt, isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 03/12: mở tab KHÔNG còn chạy lại cả phiên Demo (Web Worker + vài chục lượt gọi Binance). Kết quả đó chỉ dùng cho danh sách
+  // "điều kiện trước khi bật tiền thật" — sếp đã bỏ hiện danh sách này từ 752f37d nên phần tính (vô hình) được gỡ luôn.
+  // So sánh Demo ↔ Thật vẫn chỉ tính khi mở mục "Demo và Thật".
   const setStop = async (stop) => {
     const ans = await ask(stop ? "Dừng bot?\nBot huỷ các lệnh CHỜ và không mở lệnh mới. Vị thế đang mở vẫn giữ nguyên SL/TP." : "Cho bot chạy lại?\nBot sẽ tiếp tục đặt lệnh theo tín hiệu mới.", { ok: stop ? "Dừng bot" : "Chạy lại", danger: stop, input: "Lý do (không bắt buộc)…" }); if (!ans) return;
     setBusy(true);
     const { error } = await mergeCmd({ stop }, cmd);
-    setBusy(false); if (error) setErr(error.message); else { setFastUntil(Date.now() + 120000); setNote({ t: stop ? "Đã gửi lệnh Dừng — bot nhận trong vài giây." : "Đã gửi lệnh Chạy lại — bot nhận trong vài giây." }); logBot(stop ? "dừng bot" : "cho bot chạy lại", ans.text); load(); }
+    setBusy(false); if (error) setErr(error.message); else { setFastUntil(Date.now() + 120000); setNote({ t: stop ? "Đã gửi lệnh Dừng — bot nhận trong vài giây." : "Đã gửi lệnh Chạy lại — bot nhận trong vài giây." }); logBot(stop ? "dừng bot" : "cho bot chạy lại", ans.text); reload(); }
   };
   // Đóng hết: bước 1 = popup giải thích, bước 2 = gõ "ĐÓNG HẾT" ngay trong thẻ rồi mới gửi lệnh
   const startCloseAll = async () => {
@@ -154,7 +162,7 @@ export default function CoinLive({ active }) {
     const { error } = await mergeCmd({ closeAllAt: Date.now(), stop: true }, cmd);
     setBusy(false);
     if (error) setNote({ bad: true, t: error.message });
-    else { setClosing(false); setCloseTxt(""); logBot("đóng hết vị thế + dừng bot"); setFastUntil(Date.now() + 120000); load(); }
+    else { setClosing(false); setCloseTxt(""); logBot("đóng hết vị thế + dừng bot"); setFastUntil(Date.now() + 120000); reload(); }
   };
 
   if (missing) return (
@@ -169,7 +177,8 @@ export default function CoinLive({ active }) {
     </Card>
   );
   if (!st) {
-    if (!slow) return <Card><div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-400">{err ? <span className="text-rose-600">{err}</span> : <><Loader2 size={16} className="animate-spin" /> Đang chờ bot báo trạng thái…</>}</div></Card>;
+    // 03/12: lỗi lúc tải lần đầu có nút Thử lại (trước chỉ hiện chữ đỏ, phải tải lại cả trang)
+    if (!slow) return <Card><div className="flex flex-wrap items-center justify-center gap-2 py-12 text-sm text-slate-400">{err ? <><span role="alert" className="text-rose-600 [overflow-wrap:anywhere]">Không đọc được trạng thái bot: {err}</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 px-3 text-[12.5px] font-bold text-slate-600"><RefreshCw size={13} /> Thử lại</button></> : <><Loader2 size={16} className="animate-spin" /> Đang chờ bot báo trạng thái…</>}</div></Card>;
     return (
       <div className="space-y-3">
         <Card className="!p-4">
@@ -182,9 +191,9 @@ export default function CoinLive({ active }) {
             <li>Bot chạy ~1 phút sẽ tự gửi trạng thái; trang này tự làm mới mỗi 20 giây.</li>
           </ol>
           {err && <div className="mt-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600">{err}</div>}
-          <button onClick={load} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-[13px] font-bold text-white"><RefreshCw size={14} /> Kiểm tra lại</button>
+          <button onClick={reload} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-[13px] font-bold text-white disabled:opacity-60"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Kiểm tra lại</button>
         </Card>
-        {isOwner && <BotSettings st={{}} cmd={cmd} session={session} onSaved={load} defaultOpen={false} />}
+        {isOwner && <BotSettings st={{}} cmd={cmd} session={session} onSaved={reload} defaultOpen={false} />}
       </div>
     );
   }
@@ -197,21 +206,8 @@ export default function CoinLive({ active }) {
   const closes = (st.events || []).filter((e) => e.ev === "close" && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")), wins = closes.filter((e) => e.pnl > 0).length; // bỏ lệnh thử
   const realT = (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.setup !== "TEST" && (!t.mode || t.mode === st.mode));
   const lastT = realT.filter((t) => t.exitAt).sort((a, b) => Number(b.exitAt) - Number(a.exitAt))[0];
-  // Điều kiện trước khi cho bật TIỀN THẬT (phải đạt đủ)
-  const tn = (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.setup !== "TEST" && t.mode === "testnet" && t.exitAt);
-  const tnFirst = tn.length ? Math.min(...tn.map((t) => Number(t.exitAt))) : null, tnPnl = tn.reduce((x, t) => x + (Number(t.pnl) || 0), 0);
-  const liveChecks = [
-    { ok: !!tnFirst && Date.now() - tnFirst >= 14 * 86400000, t: "Testnet đã chạy ít nhất 2 tuần", v: tnFirst ? `từ ${dt(tnFirst)}` : "chưa có lệnh" },
-    { ok: tn.length >= 20, t: "Ít nhất 20 lệnh testnet đã đóng", v: `${tn.length}/20` },
-    { ok: tn.length > 0 && tnPnl > 0, t: "Tổng lãi/lỗ testnet dương", v: tn.length ? fmtUsdSigned(tnPnl) : "—" },
-    { ok: st.test?.ok === true, t: "Lệnh thử đạt mọi bước", v: st.test?.doneAt ? (st.test.ok ? "đạt" : "có lỗi") : "chưa chạy" },
-  ];
   const monthN = realT.filter((t) => t.exitAt && monthOf(t.exitAt) === monthOf(Date.now())).length;
   const syncOk = (() => { const demo = session ? cfgOf(session) : null; if (!demo || !st.cfgSummary) return null; const set = st.settings || {}; return !cfgDiff(st.cfgSummary, demo).length && ["riskPct", "maxOpen", "dailyStopPct", "maxLev"].every((k) => set[k] == null || Number(set[k]) === Number(demo[k])) && (!st.rulesHash || !APP_RULES_HASH || st.rulesHash === APP_RULES_HASH) && (!st.learnFrom || Math.abs(st.learnFrom - session.startAt) < 60000); })();
-  liveChecks.push({ ok: syncOk === true, t: "Bot đồng bộ hoàn toàn với Demo", v: syncOk ? "đạt" : "chưa" });
-  // Testnet phải KHỚP Demo thực tế: ≥ 10 cặp lệnh cùng tín hiệu đã đóng, chênh R TB (thật − demo) không tệ hơn −0,15R
-  const cmp = demoFin && tn.length ? compareDemoLive(demoFin, demoFin, tn.map((t) => normLive(t, "testnet"))) : null;
-  liveChecks.push({ ok: !!cmp && cmp.nPairs >= 10 && cmp.diffR != null && cmp.diffR >= -0.15, t: "Testnet khớp Demo (≥ 10 lệnh trùng, chênh R TB ≥ −0,15R)", v: !demoFin ? "đang tính…" : cmp ? `${cmp.nPairs} lệnh trùng · chênh ${fmtR(cmp.diffR)}` : "chưa có lệnh" });
   const closeSent = cmd?.closeAllAt && Date.now() - cmd.closeAllAt < 15 * 60000 ? cmd.closeAllAt : null;
   const todayPnl = st.lastScan?.pnl;
   return (
@@ -227,13 +223,13 @@ export default function CoinLive({ active }) {
           <VerBadge st={st} />
           {syncOk != null && <a href="#bot-rules" className={`inline-flex min-h-6 items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${syncOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{syncOk ? "✓ Đồng bộ Demo" : "⚠ Khác Demo — xem"}</a>}
           <div className="ml-auto flex flex-wrap justify-end gap-1.5">
-            <button onClick={load} aria-label="Làm mới" className="rounded-lg border border-slate-200 p-2 text-slate-500"><RefreshCw size={14} /></button>
+            <button onClick={reload} aria-label="Làm mới trạng thái bot" title={loadedAt ? `Đọc trạng thái lúc ${hms(loadedAt)}` : "Làm mới"} className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-500"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
             {!isOwner ? <span className="rounded-lg bg-sky-50 px-2.5 py-2 text-[12px] font-bold text-sky-700">Chỉ xem</span> : stopped ? <button disabled={busy} onClick={() => setStop(false)} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"><Play size={13} /> Chạy lại</button>
               : <button disabled={busy} onClick={() => setStop(true)} className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"><Square size={12} /> Dừng bot</button>}
             {isOwner && <button disabled={busy} onClick={startCloseAll} className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2.5 py-2 text-[12px] font-bold text-rose-700 disabled:opacity-50"><XOctagon size={13} /> Đóng hết vị thế</button>}
           </div>
         </div>
-        <div className="mt-1 text-[11.5px] text-slate-500">Rủi ro {fmtNum(st.risk, 2, 0)}%/lệnh{Object.keys(st.cfgSummary?.riskBySetup || {}).length ? ` (${Object.entries(st.cfgSummary?.riskBySetup).map(([k, x]) => `${k} ${fmtNum(Math.min(x, st.risk), 2, 0)}%`).join(", ")})` : ""}{st.riskNow != null && st.riskNow < st.risk ? <b className="text-amber-700"> (đang thua {st.lossRun} lệnh liền → {fmtNum(st.riskNow, 2, 0)}% tới khi thắng lại)</b> : ""} · tối đa {st.maxOpen} lệnh · {Number(st.dailyStop) === 0 ? "không dừng ngày" : `dừng ngày -${fmtNum(st.dailyStop ?? 6, 2, 0)}%`}{st.lastScan ? ` · quét tín hiệu ${ago(st.lastScan.at)}` : ""}{st.lastScan?.halted ? <b className="text-rose-600"> · {st.lastScan.halted}</b> : ""}</div>
+        <div className="mt-1 text-[11.5px] text-slate-500">Rủi ro {fmtNum(st.risk, 2, 0)}%/lệnh{Object.keys(st.cfgSummary?.riskBySetup || {}).length ? ` (${Object.entries(st.cfgSummary?.riskBySetup).map(([k, x]) => `${k} ${fmtNum(Math.min(x, st.risk), 2, 0)}%`).join(", ")})` : ""}{st.riskNow != null && st.riskNow < st.risk ? <b className="text-amber-700"> (đang thua {st.lossRun} lệnh liền → {fmtNum(st.riskNow, 2, 0)}% tới khi thắng lại)</b> : ""} · tối đa {st.maxOpen} lệnh · {Number(st.dailyStop) === 0 ? "không dừng ngày" : `dừng ngày -${fmtNum(st.dailyStop ?? 6, 2, 0)}%`}{st.lastScan ? ` · quét tín hiệu ${ago(st.lastScan.at)}` : ""}{st.lastScan?.halted ? <b className="text-rose-600"> · {st.lastScan.halted}</b> : ""}<span className="text-slate-400"> · app đọc lúc {hms(loadedAt)}{fast ? " (đang đọc nhanh 3 giây/lần)" : ""}</span></div>
         {closing && (
           <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[12px] text-rose-800">
             <b>Bước 2/2 — xác nhận đóng hết:</b> huỷ mọi lệnh chờ + đóng {nLeft ? `${nLeft} lệnh/vị thế` : "mọi vị thế"} của bot bằng giá thị trường, rồi bot DỪNG. Gõ <b>ĐÓNG HẾT</b> vào ô dưới.
@@ -253,14 +249,14 @@ export default function CoinLive({ active }) {
         )}
         {note && <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${note.bad ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{note.t}</div>}
         {st.waiting && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[12.5px] font-bold text-amber-800">⏸ {st.waiting}</div>}
-        {err && <div className="mt-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600">{err}</div>}
+        {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện trạng thái đọc lúc {hms(loadedAt)}</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
       </Card>
 
       <RulesCard st={st} session={session} cmd={cmd} />
 
-      {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={load} />}
+      {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={reload} />}
 
-      {isOwner && <BotSettings st={st} cmd={cmd} session={session} onSaved={() => { setFastUntil(Date.now() + 120000); load(); }} defaultOpen={!!st.waiting} liveChecks={liveChecks} />}
+      {isOwner && <BotSettings st={st} cmd={cmd} session={session} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
         {/* 22/11 sếp: thêm "Số dư ký quỹ" = ví + lãi đang chạy, khớp số to trên Binance. Bot gửi wallet.uPnl = 0 → cộng lãi từng vị thế (posPnl) */}
@@ -394,7 +390,7 @@ function TestTradeCard({ st, cmd, online, stopped, onSent }) {
       </div>
       <div className="mt-1 flex items-center gap-1 text-[11.5px] text-slate-500">Kiểm tra trọn quy trình khi không ngồi ở máy <InfoTip>Bot đặt 1 lệnh LONG BTC (hoặc ETH) sát giá bằng tiền ảo → khớp → đặt SL/TP → giữ 1 phút → đóng → ghi lịch sử → gửi thông báo về điện thoại. Rủi ro 0,1% vốn, không tính vào thống kê.</InfoTip>{!online ? " · Bot đang mất liên lạc." : stopped ? " · Bot đang DỪNG — bấm Chạy lại trước." : ""}</div>
       {noReply && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[12px] font-bold text-amber-800">Bot chưa nhận lệnh thử sau 3 phút — có thể máy bot chưa cập nhật bản mới (tự cập nhật trong ~5 phút) hoặc đang chờ khoá API.</div>}
-      {t?.doneAt && !showSteps && <button onClick={() => setShowSteps(true)} className="mt-1 text-[11.5px] font-bold text-indigo-600">{t.ok ? "✓" : "✖"} Lần thử gần nhất {dt(t.doneAt)} · xem {t.steps.length} bước ▾</button>}
+      {t?.doneAt && !showSteps && <button onClick={() => setShowSteps(true)} className="mt-1 min-h-[28px] text-[11.5px] font-bold text-indigo-600">{t.ok ? "✓" : "✖"} Lần thử gần nhất {dt(t.doneAt)} · xem {t.steps.length} bước ▾</button>}
       {t?.steps?.length > 0 && (!t.doneAt || showSteps) && <ol className="mt-2 space-y-1">{t.steps.map((x, i) => (
         <li key={i} className={`flex gap-2 text-[12px] leading-snug ${x.ok ? "text-slate-700" : "font-bold text-rose-700"}`}><span className="w-[42px] shrink-0 tabular-nums text-[11px] text-slate-400">{new Date(x.t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span><span>{x.ok ? "✓" : "✖"} {x.msg}</span></li>
       ))}</ol>}
@@ -434,7 +430,7 @@ function LiveResults({ hist, st, session }) {
   const chip = (on) => `rounded-md px-2.5 py-1.5 text-[11.5px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`;
 
   const modeTabs = (
-    <span className="flex gap-1 rounded-lg bg-slate-100 p-0.5">{modes.map((x) => <button key={x} onClick={() => { setMode(x); setShowN(30); setPair("all"); setMon("all"); }} className={`rounded-md px-2 py-1 text-[11px] font-bold ${x === m ? (x === "live" ? "bg-rose-600 text-white" : "bg-white text-slate-900 shadow-sm") : "text-slate-500"}`}>{MODE_L[x] || x}{x === st.mode ? " ●" : ""}</button>)}</span>
+    <span className="flex gap-1 rounded-lg bg-slate-100 p-0.5">{modes.map((x) => <button key={x} onClick={() => { setMode(x); setShowN(30); setPair("all"); setMon("all"); }} className={`min-h-[28px] rounded-md px-2 py-1 text-[11px] font-bold ${x === m ? (x === "live" ? "bg-rose-600 text-white" : "bg-white text-slate-900 shadow-sm") : "text-slate-500"}`}>{MODE_L[x] || x}{x === st.mode ? " ●" : ""}</button>)}</span>
   );
   if (!list.length) return (
     <Card className="!p-3">
@@ -618,7 +614,7 @@ async function encryptFor(pubB64, text) {
   const pk = await crypto.subtle.importKey("spki", b64ToBytes(pubB64), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
   return bytesToB64(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pk, new TextEncoder().encode(text)));
 }
-function BotSettings({ st, cmd, session, onSaved, defaultOpen, liveChecks = [] }) {
+function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
   const logBot = useBotLog();
   const demo = useMemo(() => (session ? cfgOf(session) : null), [session]);
   const c0 = { mode: st.mode || "testnet", riskPct: 2, capitalCap: 0, maxOpen: 3, dailyStopPct: 6, maxLev: 20, notify: true, followDemo: true, ...(st.settings || {}), ...(cmd?.config || {}) };

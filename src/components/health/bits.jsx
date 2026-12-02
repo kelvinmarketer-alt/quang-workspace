@@ -1,5 +1,5 @@
 import "./fx.css";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 // Mảnh giao diện nhỏ dùng chung cho trang Sức khoẻ
 export const num = (v) => { const x = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(x) ? x : 0; };
 export const inputCls = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900";
@@ -44,8 +44,21 @@ export function Toggle({ on, onChange, label, hint, id }) {
   );
 }
 
-export function Field({ label, children, hint }) {
-  return <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">{label}</span>{children}{hint && <span className="mt-1 block text-[12px] text-slate-500">{hint}</span>}</label>;
+// 03/12: error = câu báo lỗi đỏ ngay dưới ô (thay vì nút Lưu mờ đi mà không nói vì sao)
+export function Field({ label, children, hint, error }) {
+  return <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">{label}</span>{children}{error ? <FieldErr text={error} /> : hint && <span className="mt-1 block text-[12px] text-slate-500">{hint}</span>}</label>;
+}
+export const FieldErr = ({ text }) => (text ? <span role="alert" className="mt-1 block text-[12px] font-semibold text-rose-600">{text}</span> : null);
+
+// 03/12: popup Sức khoẻ đóng bằng phím Esc (bàn phím / trình đọc màn hình)
+export function useEscape(onClose) {
+  const ref = useRef(onClose); ref.current = onClose;
+  useEffect(() => {
+    // đang mở hộp hỏi xác nhận (ConfirmHost, lớp z-[100]) → Esc chỉ đóng hộp đó
+    const k = (e) => { if (e.key === "Escape" && !document.querySelector('div.z-\\[100\\][role="dialog"]')) ref.current?.(); };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, []);
 }
 
 // Biểu đồ đường nhỏ vẽ sẵn bằng SVG. series: [{ points: [{x (0..n-1), y}], color, dots?, dash? }], labels: nhãn trục ngang (đầu, giữa, cuối)
@@ -56,7 +69,7 @@ function useWidth() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
-    const upd = () => setW(el.getBoundingClientRect().width || 0);
+    const upd = () => setW(Math.round(el.getBoundingClientRect().width || 0)); // 03/12: làm tròn → không vẽ lại vì lệch 0,3px
     upd();
     if (typeof ResizeObserver === "undefined") return undefined;
     const ro = new ResizeObserver(upd); ro.observe(el);
@@ -65,7 +78,15 @@ function useWidth() {
   return [ref, w];
 }
 
-export function LineChart({ series, count, height = 150, unit = "", labels = [] }) {
+// 03/12: trang Sức khoẻ vẽ lại mỗi phút (đồng hồ) + mỗi lần bấm ghi → biểu đồ 60–90 điểm dựng lại SVG dù số không đổi.
+// So sánh theo GIÁ TRỊ (điểm, màu, nhãn) → chỉ vẽ lại khi số liệu thật sự đổi.
+const sameSeries = (a, b) => a.length === b.length && a.every((s, i) => {
+  const t = b[i];
+  return s.color === t.color && !!s.dots === !!t.dots && !!s.dotsOnly === !!t.dotsOnly && s.points.length === t.points.length && s.points.every((p, j) => p.x === t.points[j].x && p.y === t.points[j].y);
+});
+export const sameChartProps = (a, b) => a.count === b.count && a.height === b.height && a.unit === b.unit && (a.labels || []).join("|") === (b.labels || []).join("|") && sameSeries(a.series, b.series);
+export const LineChart = memo(LineChartRaw, sameChartProps);
+function LineChartRaw({ series, count, height = 150, unit = "", labels = [] }) {
   const [ref, boxW] = useWidth();
   const ys = series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v != null && isFinite(v));
   if (!ys.length) return <div className="grid h-24 place-items-center text-[12.5px] text-slate-400">Chưa có số liệu</div>;

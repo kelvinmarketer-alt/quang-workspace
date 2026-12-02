@@ -52,6 +52,26 @@ const maskVal = (v) => (v ? "•".repeat(Math.min(String(v).length, 12)) : "");
 const tail = (v) => { const s = String(v || "").replace(/\s/g, ""); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
 
 // Ghép văn bản để copy 1 mục — 01/11: KHÔNG kèm trường bí mật (mật khẩu, 2FA, số thẻ, CVV); copy từng trường ở phần mở rộng
+// 03/12: phím Esc đóng popup — form đã gõ dở thì hỏi trước (giống bấm ra ngoài), không mất nội dung vì lỡ tay
+export function useEscGuard(rootRef, onClose) {
+  const cb = useRef(onClose); cb.current = onClose;
+  const asking = useRef(false);
+  useEffect(() => {
+    const k = async (e) => {
+      // đang có hộp hỏi xác nhận (ConfirmHost, lớp z-[100]) → Esc thuộc về hộp đó, không đóng form
+      if (e.key !== "Escape" || asking.current || document.querySelector('div.z-\\[100\\][role="dialog"]')) return;
+      const dirty = rootRef.current?.dataset?.dirty;
+      if (!dirty) { cb.current?.(); return; }
+      asking.current = true;
+      const ok = await ask("Bỏ nội dung đang nhập?\nNhững gì bạn vừa nhập trong form này sẽ mất.", { ok: "Bỏ nội dung", danger: true });
+      asking.current = false;
+      if (ok) cb.current?.();
+    };
+    document.addEventListener("keydown", k);
+    return () => document.removeEventListener("keydown", k);
+  }, [rootRef]);
+}
+
 function itemToText(item) {
   const t = TYPES[item.type] || TYPES.app;
   const lines = [`${t.emoji} ${item.title || t.label}`];
@@ -171,10 +191,11 @@ function VaultBatchModal({ startType = "app", onClose, onSave }) {
   const delRow = (k) => setRows((rs) => (rs.length > 1 ? rs.filter((r) => r._k !== k) : rs));
   const valid = rows.filter((r) => (r.title || "").trim());
   const save = () => { if (valid.length) { onSave(valid.map(({ _k, ...r }) => ({ ...r, title: r.title.trim() }))); onClose(); } };
+  const root = useRef(null); useEscGuard(root, onClose);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
+    <div ref={root} className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Thêm hàng loạt" className="relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 p-4">
           <h3 className="text-lg font-extrabold">Thêm hàng loạt</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -244,10 +265,11 @@ function VaultAiModal({ onClose, onAdd }) {
   const setItem = (i, patch) => setItems((it) => it.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const removeItem = (i) => setItems((it) => it.filter((_, j) => j !== i));
   const add = () => { if (items && items.length) { onAdd(items); onClose(); } };
+  const root = useRef(null); useEscGuard(root, onClose);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
+    <div ref={root} className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Thêm bằng AI (đọc ảnh)" className="relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 p-4">
           <h3 className="flex items-center gap-2 text-lg font-extrabold"><Sparkles size={18} className="text-indigo-500" /> Thêm bằng AI (đọc ảnh)</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -314,10 +336,11 @@ function VaultModal({ initial, onClose, onSave }) {
   const t = TYPES[f.type] || TYPES.app;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const save = () => { if ((f.title || "").trim()) { onSave({ ...f, title: f.title.trim() }); onClose(); } };
+  const root = useRef(null); useEscGuard(root, onClose);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
+    <div ref={root} className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={initial?.id ? "Sửa mục" : "Thêm mục"} className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-extrabold">{initial?.id ? "Sửa mục" : "Thêm mục"}</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -597,6 +620,7 @@ export default function Vault() {
             <div className="mt-2 text-sm font-bold text-slate-600">{vault.length === 0 ? "Chưa có mục nào" : "Không tìm thấy"}</div>
             <div className="mt-1 text-xs text-slate-400">{vault.length === 0 ? "Lưu tài khoản app, thẻ, tài khoản ngân hàng để copy & gửi nhanh." : `Không có mục nào khớp${q ? ` “${q}”` : ""}${tab !== "all" ? " trong loại đang chọn" : ""}.`}</div>
             {vault.length > 0 && (q || tab !== "all") && <button type="button" onClick={() => { setQ(""); setTab("all"); }} className="mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">Xoá bộ lọc, xem tất cả</button>}
+            {vault.length === 0 && canW && <button type="button" onClick={() => setModal({ type: tab === "all" ? "app" : tab })} className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-700">Thêm mục đầu tiên</button>}
           </div>
         </Card>
       ) : (

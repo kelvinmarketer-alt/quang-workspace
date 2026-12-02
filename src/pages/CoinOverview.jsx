@@ -51,7 +51,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const { settings = {}, isOwner } = useData();
   const { bn, err } = useBinance(isOwner, active);
   const session = settings.paperBot || null;
-  const [px, setPx] = useState({}), [rows, setRows] = useState(null), [rowsErr, setRowsErr] = useState("");
+  const [px, setPx] = useState({}), [rows, setRows] = useState(null), [rowsErr, setRowsErr] = useState(""), [rowsAt, setRowsAt] = useState(0);
   const month = monthOf(Date.now());
 
   // Giá + biến động 24h cho coin trong ví (30 giây/lần khi đang xem)
@@ -63,7 +63,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const reloadRows = usePoll((ok) => supabase.from("qws_live_bot").select("id,data").then(({ data, error }) => {
     if (!ok()) return;
     if (error) { setRowsErr(error.message || "Không đọc được trạng thái bot"); return; }
-    setRowsErr(""); setRows(Object.fromEntries((data || []).map((r) => [r.id, r.data])));
+    setRowsErr(""); setRows(Object.fromEntries((data || []).map((r) => [r.id, r.data]))); setRowsAt(Date.now());
   }, (e) => { if (ok()) setRowsErr(e?.message || "Mất mạng"); }), 30000, active && isOwner);
   // Demo: hiện ngay kết quả lần trước, tính lại ngầm khi cũ (xem useDemoSummary)
   const { fin: demo, at: demoAt, err: demoErr, busy: demoBusy, manual: demoManual, refresh: demoRefresh } = useDemoSummary(session, active);
@@ -96,7 +96,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const lastLive = live.slice().sort((a, b) => (b.exitAt || 0) - (a.exitAt || 0))[0];
 
   // Demo
-  const cfg = session ? cfgOf(session) : null;
+  const cfg = useMemo(() => (session ? cfgOf(session) : null), [session]);
   const dTrades = demo ? demo.portfolio.trades.filter((t) => t.status === "done" || t.status === "open") : [];
   const dDone = dTrades.filter((t) => t.status === "done");
   const dStats = demo ? statsMoney(dDone) : null;
@@ -104,6 +104,8 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const dOpen = dTrades.filter((t) => t.status === "open");
   const dEq = demo ? demo.portfolio.equity + (demo.portfolio.unrealized || 0) : null;
   const dLast = dTrades.slice().sort((a, b) => b.entryAt - a.entryAt)[0];
+  // 03/12: cặp/khung yếu 30 ngày — trước tính 2 lần mỗi lần vẽ (thẻ Demo + khung Tuần này), giờ 1 lần theo kết quả Demo
+  const weak = useMemo(() => (demo && cfg ? weakStreams(demo.portfolio?.trades, cfg) : { tfs: [], pairs: [] }), [demo, cfg]);
 
   // Cảnh báo giá
   const alerts = (cmd?.priceAlerts || []).filter((a) => a && !a.firedAt);
@@ -140,7 +142,12 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         <Card className="!p-3 sm:!p-4">
           <Head icon={Radio} title="Bot thật" onOpen={() => go("live")} badge={st ? <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.mode === "live" ? "TIỀN THẬT" : "TESTNET"}</Badge> : null} />
           {rowsErr && <ErrLine text={`Chưa đọc được bot: ${rowsErr}`} onRetry={reloadRows} stale={!!rows} />}
-          {!rows ? (rowsErr ? null : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải…</div>) : !st ? <div className="py-6 text-[12px] text-slate-400">Bot chưa báo trạng thái.</div> : (
+          {!rows ? (rowsErr ? null : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải…</div>) : !st ? (
+            // 03/12: trạng thái trống nói rõ bước tiếp theo (trước chỉ "Bot chưa báo trạng thái.")
+            <div className="py-3 text-[12px] leading-snug text-slate-500">Máy chạy bot chưa gửi trạng thái lần nào. Kiểm tra máy bàn đang bật và bot đã cài — hướng dẫn từng bước ở tab Bot thật.
+              <button onClick={() => go("live")} className="mt-2 flex min-h-[32px] items-center gap-1 rounded-lg bg-indigo-600 px-3 text-[12px] font-bold text-white">Mở Bot thật <ChevronRight size={13} /></button>
+            </div>
+          ) : (
             <>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {online ? <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Đang chạy</span>
@@ -152,6 +159,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
               <Row k="Lãi/lỗ hôm nay" v={st.lastScan?.pnl == null ? "—" : fmtUsdSigned(st.lastScan.pnl)} t={tone(st.lastScan?.pnl)} />
               <Row k="Lệnh gần nhất" v={lastLive ? <>{lastLive.coin} {TFS[lastLive.tf]?.label} <span className={tone(lastLive.pnl)}>{fmtUsdSigned(lastLive.pnl)}</span> · {dm(lastLive.exitAt)}</> : "chưa có"} />
               <div className="mt-2"><MonthBar n={liveMonth.length} label={`${monthLabel(month)} · lệnh đã đóng`} /></div>
+              <div className="mt-1.5 text-[11px] text-slate-400">Bot báo {ago(st.at)} · app đọc lúc {rowsAt ? dm(rowsAt).slice(6) : "—"} (30 giây/lần)</div>
             </>
           )}
         </Card>
@@ -159,7 +167,11 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         {/* Demo */}
         <Card className="!p-3 sm:!p-4">
           <Head icon={Bot} title="Demo tự động" onOpen={() => go("bot")} badge={cfg ? <Badge tone="slate">luật v{cfg.cfgVer}</Badge> : null} />
-          {!session ? <div className="py-6 text-[12px] text-slate-400">Chưa có phiên Demo.</div> : !demo ? (demoErr ? <ErrLine text={`Chưa tính được Demo: ${demoErr}`} onRetry={demoRefresh} />
+          {!session ? (
+            <div className="py-3 text-[12px] leading-snug text-slate-500">Chưa có phiên Demo. Tạo phiên ở tab Demo tự động (chọn cặp, khung, vốn ảo) — bot chạy lại trên giá thật để anh xem luật có lãi không trước khi dùng tiền thật.
+              <button onClick={() => go("bot")} className="mt-2 flex min-h-[32px] items-center gap-1 rounded-lg bg-indigo-600 px-3 text-[12px] font-bold text-white">Tạo phiên Demo <ChevronRight size={13} /></button>
+            </div>
+          ) : !demo ? (demoErr ? <ErrLine text={`Chưa tính được Demo: ${demoErr}`} onRetry={demoRefresh} />
             : demoManual && !demoBusy ? <div className="py-4 text-[12px] leading-snug text-slate-500">Điện thoại không tự tính lại Demo cho đỡ nặng máy. <button onClick={demoRefresh} className="mt-1.5 flex min-h-[32px] items-center gap-1 rounded-lg bg-indigo-600 px-3 text-[12px] font-bold text-white"><RefreshCw size={13} /> Tính kết quả Demo</button></div>
             : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> {demoBusy ? "Đang tính lại phiên Demo…" : "Đang mở kết quả Demo…"}</div>) : (
             <>
@@ -168,7 +180,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
               <Row k={dOpen.length ? "Đang mở" : "Lệnh gần nhất"} v={dOpen.length ? `${dOpen.length} lệnh` : dLast ? `${dLast.coin} ${TFS[dLast.tf]?.label} · ${dm(dLast.entryAt)}` : "chưa có"} />
               <div className="mt-2"><MonthBar n={dMonth.length} label={`${monthLabel(month)} · lệnh vào`} /></div>
               <DemoFresh at={demoAt} busy={demoBusy} err={demoErr} onRefresh={demoRefresh} />
-              {(() => { const w = weakStreams(demo.portfolio?.trades, cfg); if (!w.tfs.length && !w.pairs.length) return null; return (
+              {(() => { const w = weak; if (!w.tfs.length && !w.pairs.length) return null; return (
                 <button onClick={() => go("bot")} className="mt-2 w-full rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-amber-800">
                   ⚠ 30 ngày qua đang âm: {[...w.tfs.map((x) => `${TFS[x.tf]?.label} (${x.n} lệnh, ${fmtNum(x.avgR, 2, 2)}R)`), ...w.pairs.slice(0, 3).map((x) => `${x.coin} ${TFS[x.tf]?.label} ${fmtNum(x.avgR, 2, 2)}R`)].join(" · ")} — xem Demo → Thống kê
                 </button>
@@ -193,7 +205,6 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         const wk = Date.UTC(vnNow.getUTCFullYear(), vnNow.getUTCMonth(), vnNow.getUTCDate() - dow) - 7 * 3600000;
         const dW = dTrades.filter((t) => t.entryAt >= wk), dWs = statsMoney(dW.filter((t) => t.status === "done")), dPnl = dW.reduce((x, t) => x + (t.pnl || 0), 0);
         const lW = live.filter((t) => t.exitAt && t.exitAt >= wk), lPnl = lW.reduce((x, t) => x + (Number(t.pnl) || 0), 0);
-        const weak = demo && cfg ? weakStreams(demo.portfolio.trades, cfg) : { tfs: [], pairs: [] };
         const chg = (Array.isArray(settings.paperBotLog) ? settings.paperBotLog : []).filter((x) => x.at >= wk);
         const rr = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${fmtNum(v, 2, 2)}R`);
         return (
