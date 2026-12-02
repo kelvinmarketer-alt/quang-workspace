@@ -13,6 +13,7 @@ import { useChartPrefs, savePrefs, heikinAshi, STYLES } from "../lib/chartPrefs.
 import { fmtPx, fmtNum } from "../lib/format.js";
 import { useWhale, cvdOf, flowMarks, bigMin, usdK } from "../lib/whale.js";
 import { useLiveKline, mergeBar } from "../lib/liveKline.js";
+import { onResume } from "../lib/wsStream.js";
 import { fxDigits } from "../lib/mt5Source.js";
 import { termVi } from "../lib/glossary.js";
 import { GlossaryButton } from "./Term.jsx";
@@ -610,7 +611,7 @@ function useCells(sym, tf, mkt, active) {
         for (const m of mkt === "mt5" ? ["mt5"] : [mkt, mkt === "futures" ? "spot" : "futures"]) {
           try {
             const c = await fetchKlines(sym, TF[tf].api, 300, { market: m });
-            if (!off) setSt({ key: k, candles: c, market: m, err: "", loading: false });
+            if (!off) setSt({ key: k, candles: c, market: m, err: "", loading: false, rev: Date.now() });
             return;
           } catch (e) { if (!e.badSymbol) throw e; }
         }
@@ -619,7 +620,8 @@ function useCells(sym, tf, mkt, active) {
     };
     go(false);
     const t = setInterval(() => { if (!document.hidden && activeRef.current) go(true); }, 60000);
-    return () => { off = true; clearInterval(t); };
+    const offResume = onResume(() => { if (activeRef.current) go(true); }); // 02/12: luồng realtime tạm ngắt khi ẩn tab → hiện lại tải bù nến bị lỡ
+    return () => { off = true; clearInterval(t); offResume(); };
   }, [sym, tf, mkt]);
   // Nến đang chạy realtime (WebSocket chung theo mã+khung), lưới nhiều ô → 2 giây/lần cho nhẹ máy
   useLiveKline(sym, TF[tf].api, st.market, active && st.key === `${sym}-${tf}-${mkt}` && !!st.market, (bar) => setSt((s) => ({ ...s, candles: mergeBar(s.candles, bar) })), 2000);
@@ -630,7 +632,10 @@ const EMPTY = [], NOFLOW = {};
 function GridCell({ onEma, i, cell, mkt, watch, tags, compact, focused, selected, active, ai, draw, onPick, onChange, onFocus, height, flowOn, extra, rk }) {
   const { sym, tf } = cell;
   const st = useCells(sym, tf, mkt, active);
-  const ta = useMemo(() => (st.candles.length > 30 ? analyze(st.candles) : null), [st.candles]);
+  // 02/12: phân tích lại chỉ khi có nến mới / tải REST mới (không theo từng nhịp giá realtime)
+  const candlesRef = useRef(st.candles); candlesRef.current = st.candles;
+  const taKey = `${st.key}|${st.rev || 0}|${st.candles.length}|${st.candles[st.candles.length - 1]?.time || 0}`;
+  const ta = useMemo(() => (candlesRef.current.length > 30 ? analyze(candlesRef.current) : null), [taKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const last = st.candles[st.candles.length - 1], prev = st.candles[st.candles.length - 2];
   const price = last?.close;
   const chg = last && prev ? ((last.close - prev.close) / prev.close) * 100 : null;

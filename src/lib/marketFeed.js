@@ -3,6 +3,7 @@
 // sau đó WebSocket miniTicker (giá chạy từng giây) cho riêng các mã đang theo dõi. Mã chỉ có trên Spot → hỏi REST 30 giây/lần.
 // Forex/CFD: lấy từ cầu nối MT5 (mt5Source.js, 6 giây/lần) — xem useMt5Feed.
 import { useEffect, useState } from "react";
+import { openStream } from "./wsStream.js";
 
 const FAPI = "https://fapi.binance.com/fapi/v1";
 const SAPI = "https://api.binance.com/api/v3";
@@ -45,7 +46,7 @@ export function useCoinQuotes(bases, active) {
   useEffect(() => {
     const list = key ? key.split(",") : [];
     if (!active || !list.length) return undefined;
-    let dead = false, ws = null, retry = null, buf = {};
+    let dead = false, buf = {};
     const onFut = new Set();
     loadFuturesAll().then((m) => {
       if (dead) return;
@@ -53,20 +54,16 @@ export function useCoinQuotes(bases, active) {
       for (const b of list) { const r = m.get(b); if (r) { snap[b] = r; onFut.add(b); } }
       setQ((o) => ({ ...o, ...snap }));
     }).catch(() => {});
-    const open = () => {
-      const st = list.map((b) => `${b.toLowerCase()}usdt@miniTicker`).join("/");
-      try { ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${st}`); } catch { return; }
-      ws.onmessage = (e) => {
-        try {
-          const d = JSON.parse(e.data)?.data; if (!d?.s) return;
-          const price = +d.c, o = +d.o;
-          buf[d.s.replace(/USDT$/, "")] = { price, open: o, high: +d.h, low: +d.l, chg: price - o, pct: o ? ((price - o) / o) * 100 : 0, qv: +d.q, src: "futures" };
-        } catch { /* bỏ qua tin lỗi */ }
-      };
-      ws.onclose = () => { if (!dead) retry = setTimeout(open, 5000); };
-    };
-    open();
-    const flush = setInterval(() => { if (Object.keys(buf).length) { const b = buf; buf = {}; setQ((o) => ({ ...o, ...b })); } }, 1000);
+    // 02/12: ẩn tab → tạm ngắt; rớt mạng → nối lại chờ tăng dần tối đa ~60s (wsStream.js)
+    const st = list.map((b) => `${b.toLowerCase()}usdt@miniTicker`).join("/");
+    const close = openStream(`wss://fstream.binance.com/market/stream?streams=${st}`, (e) => {
+      try {
+        const d = JSON.parse(e.data)?.data; if (!d?.s) return;
+        const price = +d.c, o = +d.o;
+        buf[d.s.replace(/USDT$/, "")] = { price, open: o, high: +d.h, low: +d.l, chg: price - o, pct: o ? ((price - o) / o) * 100 : 0, qv: +d.q, src: "futures" };
+      } catch { /* bỏ qua tin lỗi */ }
+    });
+    const flush = setInterval(() => { if (!document.hidden && Object.keys(buf).length) { const b = buf; buf = {}; setQ((o) => ({ ...o, ...b })); } }, 1000);
     // mã không có trên Futures → Spot REST
     const spot = async () => {
       const miss = list.filter((b) => !onFut.has(b));
@@ -75,7 +72,7 @@ export function useCoinQuotes(bases, active) {
       }
     };
     const t0 = setTimeout(spot, 1500), t1 = setInterval(() => { if (!document.hidden) spot(); }, 30000);
-    return () => { dead = true; clearTimeout(retry); clearTimeout(t0); clearInterval(t1); clearInterval(flush); try { ws?.close(); } catch { /* bỏ qua */ } };
+    return () => { dead = true; clearTimeout(t0); clearInterval(t1); clearInterval(flush); close(); };
   }, [key, active]);
   return q;
 }

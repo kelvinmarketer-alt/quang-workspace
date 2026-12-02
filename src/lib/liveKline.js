@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import { pairOf } from "./ta.js";
 import { useMt5Live } from "./mt5Source.js";
+import { openStream } from "./wsStream.js";
 
-const CONN = new Map(); // key → { ws, subs, dead, retry, last }
+const CONN = new Map(); // key → { subs, close } — 02/12: ẩn tab tạm ngắt, rớt mạng nối lại chờ tăng dần (wsStream.js)
 
 function join(pair, interval, fut, cb) {
   const key = `${fut ? "f" : "s"}|${pair}|${interval}`;
@@ -12,25 +13,21 @@ function join(pair, interval, fut, cb) {
   if (!c) {
     const st = `${pair.toLowerCase()}@kline_${interval}`;
     const url = fut ? `wss://fstream.binance.com/market/stream?streams=${st}` : `wss://stream.binance.com:9443/stream?streams=${st}`;
-    c = { subs: new Set(), dead: false, retry: null, ws: null };
-    const open = () => {
-      c.ws = new WebSocket(url);
-      c.ws.onmessage = (ev) => {
-        let m; try { m = JSON.parse(ev.data); } catch { return; }
-        const k = (m.data || m).k; if (!k) return;
-        const volume = +k.v, buy = +k.V;
-        const bar = { time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume, buy, sell: Math.max(0, volume - buy) };
-        c.subs.forEach((f) => f(bar, k.x));
-      };
-      c.ws.onclose = () => { if (!c.dead) c.retry = setTimeout(open, 3000); };
-    };
-    open();
+    const subs = new Set();
+    c = { subs, close: null };
+    c.close = openStream(url, (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      const k = (m.data || m).k; if (!k) return;
+      const volume = +k.v, buy = +k.V;
+      const bar = { time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume, buy, sell: Math.max(0, volume - buy) };
+      subs.forEach((f) => f(bar, k.x));
+    });
     CONN.set(key, c);
   }
   c.subs.add(cb);
   return () => {
     c.subs.delete(cb);
-    if (!c.subs.size) { c.dead = true; clearTimeout(c.retry); try { c.ws?.close(); } catch { /* đã đóng */ } CONN.delete(key); }
+    if (!c.subs.size) { c.close(); CONN.delete(key); }
   };
 }
 

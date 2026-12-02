@@ -14,6 +14,7 @@ import { aiMarketAnalysis } from "../lib/ai.js";
 import { cfgOf, finalize, isSW3 } from "../lib/paperBot.js";
 import { fmtNum, fmtPct } from "../lib/format.js";
 import { mergeBar, useLiveKline } from "../lib/liveKline.js";
+import { onResume } from "../lib/wsStream.js";
 import { runSessionAsync } from "../lib/botRunner.js";
 import { useData } from "../lib/store.jsx";
 import { AVAIL, DEFAULT_WATCH, MAX_WATCH_EXTRA, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
@@ -103,7 +104,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     ls.set(K.sym, sym); ls.set(K.tf, tf); if (!fx) ls.set("qws_mkt_market", mkt);
     load(false);
     const t = setInterval(() => { if (!document.hidden && activeRef.current) load(true); }, 60000); // cập nhật nến mỗi phút
-    return () => clearInterval(t); /* eslint-disable-next-line */
+    const offResume = onResume(() => { if (activeRef.current) load(true); }); // 02/12: luồng realtime tạm ngắt khi ẩn tab → hiện lại tải bù nến bị lỡ
+    return () => { clearInterval(t); offResume(); }; /* eslint-disable-next-line */
   }, [sym, tf, mkt]);
 
   // Nến đang chạy realtime (WebSocket) — trước 08/11 chart chỉ nhảy 1 phút/lần theo REST
