@@ -55,6 +55,7 @@ export function LiveAds({ a, since, until, goalBase }) {
         {[["spend", "Chi tiêu"], ["cpr", "Hiệu quả nhất"], ["results", "Nhiều tin nhắn"]].map(([k, l]) => <button key={k} onClick={() => setSort(k)} className={chip(sort === k)}>{l}</button>)}
       </div>
       {list.spentError && <div className="mb-2"><Warn onRetry={reload}>Không lấy được chi tiêu trong kỳ từ Facebook — mục "Có chi tiêu trong kỳ" có thể thiếu quảng cáo đã dừng ({list.spentError})</Warn></div>}
+      {(mode === "running" ? list.runningCapped : list.spentCapped) && <div role="status" className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-700">Hiển thị 100 quảng cáo đầu tiên — tài khoản có nhiều hơn 100 quảng cáo {mode === "running" ? "đang chạy" : "có chi tiêu trong kỳ"}, phần còn lại xem trên Trình quản lý quảng cáo.</div>}
       {shown.length === 0 && <div className="py-4 text-center text-xs text-slate-400">{mode === "running" ? "Không có quảng cáo nào đang chạy." : "Không có quảng cáo nào tiêu tiền trong kỳ."}</div>}
       <div className="space-y-2">
         {shown.map((x) => {
@@ -137,7 +138,7 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
         {a.status && a.status !== 1 && <Badge tone="rose">Tài khoản không hoạt động</Badge>}
         {a.issues?.length > 0 && <Badge tone="rose">{a.issues.length} QC bị từ chối</Badge>}
         {a.group === "brand" && t.frequency > 3 && <Badge tone="rose">Tần suất cao</Badge>}
-        {a.currency && a.currency !== "VND" && <Badge tone="slate">{a.currency}</Badge>}
+        {a.currency && a.currency !== "VND" && <span title={`Tài khoản tính tiền bằng ${a.currency} — số tiền hiển thị theo ${a.currency}, không quy đổi và không cộng vào tổng (tổng chỉ cộng TK tiền VND)`}><Badge tone="amber">Tiền tệ {a.currency} · không cộng tổng</Badge></span>}
         {isG && a.status && a.status !== "ENABLED" && <Badge tone="rose">Google: {a.status}</Badge>}
         {a.group === "conv" && t.spend > 0 && (bl && bl.source !== "avg" ? <VBadge v={judge(t, bl.value)} /> : <Badge tone="slate">Chưa có KPI</Badge>)}
         {a.bal && <Badge tone={balTone(a.bal)}>Số dư {fmtShort(a.bal.balance)}{a.bal.daysLeft != null ? ` · ~${fmtNum(a.bal.daysLeft, 1)} ngày` : ""}</Badge>}
@@ -238,6 +239,7 @@ export function AdsRank({ diag, group, onPick }) {
   const val = (x) => (conv ? x.cpr : x.brand?.costPer1kReach) || 0;
   const max = Math.max(...rows.map((x) => Math.max(val(x), conv ? x.baseline?.value || 0 : 0)), 1) * 1.05;
   const list = rows.map((x) => ({ key: x.id, name: x.name, sub: [x.platform === "google" ? "Google" : "Meta", x.verdict?.label, conv ? `${dec(x.results)} KQ · chi ${fmtShort(x.spend)}` : `${int(x.brand?.reach)} tiếp cận`].filter(Boolean).join(" · "),
+    ...(x.currency && x.currency !== "VND" ? { name: `${x.name} (${x.currency})` } : {}),
     value: val(x), text: val(x) ? fmtShort(val(x)) : "—", tone: V_TONE[x.verdict?.key] || "a", delta: conv ? x.deltas?.cpr : x.deltas?.cpm, deltaGood: (conv ? x.deltas?.cpr : x.deltas?.cpm) <= 0,
     mark: conv && x.baseline?.value ? x.baseline.value / max : null, rank: V_RANK[x.verdict?.key] ?? 8 }))
     .sort((a, b) => b.rank - a.rank || b.value - a.value);
@@ -279,13 +281,14 @@ export function TokenBanner({ warns, officeErr, isOwner }) {
             </div>
           ))}
           {officeErr.map((o) => (
-            <div key={o.id}><b>Kết nối Facebook của Văn phòng AI lỗi token ({o.name})</b> — danh sách quảng cáo &amp; mục tiêu chiến dịch không tải được. {isOwner ? "Vào Cài đặt → Văn phòng AI để kết nối lại." : "Báo chủ kết nối lại."}</div>
+            <div key={o.id}><b>Kết nối Facebook của Văn phòng AI lỗi token ({o.name})</b> — danh sách quảng cáo &amp; mục tiêu chiến dịch không tải được. {isOwner ? "Vào Cài đặt → Kết nối & AI → Vận hành & Kết nối để kết nối lại." : "Báo chủ kết nối lại."}</div>
           ))}
         </div>
         {isOwner && (
           <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:flex-col">
             {(warns.length > 0) && <button type="button" onClick={() => openSettingsSection(nav, "connect")} className="flex-1 rounded-xl bg-rose-600 px-3 py-2 text-[12px] font-bold text-white hover:bg-rose-700">{tok.length ? "Dán token mới" : "Mở Cài đặt"}</button>}
-            {officeErr.length > 0 && <button type="button" onClick={() => openSettingsSection(nav, "office")} className="flex-1 rounded-xl border border-rose-300 bg-white px-3 py-2 text-[12px] font-bold text-rose-700">Văn phòng AI</button>}
+            {/* 02/12: trước mở mục "office" = Thông báo (gộp 17/11) — kết nối Facebook của Văn phòng AI nằm ở mục Kết nối & AI (→ Vận hành & Kết nối) */}
+            {officeErr.length > 0 && <button type="button" onClick={() => openSettingsSection(nav, "connect")} className="flex-1 rounded-xl border border-rose-300 bg-white px-3 py-2 text-[12px] font-bold text-rose-700">Văn phòng AI</button>}
           </div>
         )}
       </div>

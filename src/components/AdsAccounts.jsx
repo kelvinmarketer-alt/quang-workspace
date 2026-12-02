@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Megaphone, Trash2, KeyRound, Search, Save, RefreshCw, Copy, Check } from "lucide-react";
 import { Card, Badge } from "./ui.jsx";
-import { supabase } from "../lib/supabase.js";
+import { invokeFn } from "../lib/fnError.js";
 import GADS_SCRIPT from "../../supabase/gads-script.js?raw";
 import { ask } from "./ConfirmDialog.jsx";
 import { useData } from "../lib/store.jsx";
@@ -13,12 +13,7 @@ import ConnHint from "./ConnHint.jsx";
 
 // Quản lý TKQC Meta cho module Quảng cáo (CHỈ CHỦ). Token gửi thẳng lên edge fn qws-meta-ads,
 // lưu ở bảng qws_ads_accounts (chỉ service role đọc) — app không bao giờ nhận lại token, chỉ 6 ký tự cuối.
-const call = async (body) => {
-  const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body });
-  if (error) throw error;
-  if (data?.error) throw new Error(data.error);
-  return data;
-};
+const call = (body) => invokeFn("qws-meta-ads", body); // 02/12: lỗi → câu báo thật từ máy chủ (lib/fnError.js)
 const inputCls = "rounded-lg border border-slate-200 px-2 py-1.5 text-xs";
 const GROUPS = [["conv", "Chuyển đổi"], ["brand", "Thương hiệu"]];
 
@@ -158,9 +153,10 @@ export default function AdsAccounts() {
     } catch (e) { setErr(e.message || String(e)); }
     setBusy(false);
   };
+  // trả true khi lưu được — 02/12: ô "Đổi token" chỉ xoá khi lưu thành công (trước lưu lỗi cũng xoá → phải dán lại)
   const update = async (id, patch) => {
     setErr("");
-    try { await call({ mode: "config_update", id, patch }); await refresh(true); } catch (e) { setErr(e.message || String(e)); }
+    try { await call({ mode: "config_update", id, patch }); await refresh(true); return true; } catch (e) { setErr(e.message || String(e)); return false; }
   };
   const remove = async (a) => {
     if (!await ask(`Xoá "${a.name}" khỏi module Quảng cáo? (Không ảnh hưởng tài khoản trên Facebook)`)) return;
@@ -197,7 +193,7 @@ export default function AdsAccounts() {
             <div className="mt-1.5 flex items-center gap-1.5">
               <KeyRound size={12} className="text-slate-300" />
               <input type="password" autoComplete="off" value={newTok[a.id] || ""} onChange={(e) => setNewTok({ ...newTok, [a.id]: e.target.value })} placeholder="Đổi token (dán token mới)" className={`${inputCls} flex-1`} />
-              {newTok[a.id] && <button onClick={async () => { await update(a.id, { token: newTok[a.id] }); setNewTok({ ...newTok, [a.id]: "" }); }} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white">Lưu token</button>}
+              {newTok[a.id] && <button onClick={async () => { if (await update(a.id, { token: newTok[a.id] })) setNewTok((m) => ({ ...m, [a.id]: "" })); }} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white">Lưu token</button>}
             </div>
           </div>
         ))}

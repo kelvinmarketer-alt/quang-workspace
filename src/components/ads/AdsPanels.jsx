@@ -5,7 +5,7 @@ import { Warn, dec, dm, int, vnd } from "./adsUtil.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { baselineOf } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort, todayISO } from "../../lib/format.js";
-import { supabase } from "../../lib/supabase.js";
+import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
 
@@ -44,12 +44,8 @@ export function RealResults({ acc, since, until, spend }) {
   );
 }
 
-export const invoke = async (body) => {
-  const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body });
-  if (error) throw error;
-  if (data?.error) throw new Error(data.error);
-  return data;
-};
+// 02/12: lỗi HTTP từ hàm máy chủ → đọc câu báo thật trong phản hồi (lib/fnError.js), không còn "non-2xx status code"
+export const invoke = (body) => invokeFn("qws-meta-ads", body);
 export const CONV_CAT = {
   PHONE_CALL_LEAD: "Gọi điện", CONTACT: "Liên hệ", SUBMIT_LEAD_FORM: "Gửi form", LEAD: "Khách tiềm năng", PURCHASE: "Mua hàng",
   PAGE_VIEW: "Xem trang", SIGNUP: "Đăng ký", BOOK_APPOINTMENT: "Đặt lịch", GET_DIRECTIONS: "Chỉ đường", ENGAGEMENT: "Tương tác",

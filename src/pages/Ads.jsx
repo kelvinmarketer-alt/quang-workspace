@@ -167,6 +167,8 @@ export default function Ads() {
             <StatCard icon={TrendingUp} label="CPM" value={vnd(tot.cpm)} money={false} sub={prevTot ? "Kỳ trước " + vnd(prevTot.cpm) : null} tone="sky" />
           </div>
         )}
+        {/* 02/12: TK tính tiền ngoại tệ không cộng vào tổng (không quy đổi) → nói rõ để khỏi tưởng tổng thiếu */}
+        {data && (() => { const fx = accounts.filter((a) => !a.error && a.currency && a.currency !== "VND"); return fx.length > 0 && <div className="px-1 text-[11.5px] text-amber-700">Tổng chỉ cộng tài khoản tiền VND — chưa cộng {fx.length} tài khoản ngoại tệ: {fx.map((a) => `${a.name} (${a.currency})`).join(", ")}.</div>; })()}
 
         <Card>
           <div className="flex flex-wrap items-center gap-2">

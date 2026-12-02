@@ -57,8 +57,10 @@ export async function loadAccountAds(accountId, since, until) {
   let spentError = ""; // lỗi lấy chi tiêu → UI báo "Có chi tiêu trong kỳ" có thể thiếu (không im lặng = 0)
   const spentRows = await actGet(accountId, "insights", { level: "ad", fields: "ad_id,spend", time_range: tr, filtering: [{ field: "spend", operator: "GREATER_THAN", value: 0 }], limit: "300" }).then((j) => j.data || []).catch((e) => { spentError = e.message || "Facebook lỗi"; return []; });
   const spentIds = spentRows.map((r) => r.ad_id);
+  // 02/12: mỗi loại chỉ lấy 100 QC đầu — có trang sau (paging.next) / quá 100 thì đánh dấu để UI báo "Hiển thị 100 đầu tiên"
+  let runningCapped = false;
   const [running, spent] = await Promise.all([
-    actGet(accountId, "ads", { fields: FIELDS, effective_status: ["ACTIVE"], limit: "100" }).then((j) => j.data || []),
+    actGet(accountId, "ads", { fields: FIELDS, effective_status: ["ACTIVE"], limit: "100" }).then((j) => { const d = j.data || []; runningCapped = !!j.paging?.next || d.length >= 100; return d; }),
     spentIds.length ? actGet(accountId, "ads", { fields: FIELDS, filtering: [{ field: "id", operator: "IN", value: spentIds.slice(0, 100) }], limit: "100" }).then((j) => j.data || []) : Promise.resolve([]),
   ]);
   const map = new Map();
@@ -82,5 +84,7 @@ export async function loadAccountAds(accountId, since, until) {
     }, goal);
   }).sort((x, y) => (y.running - x.running) || y.spend - x.spend);
   if (spentError) out.spentError = spentError;
+  if (runningCapped) out.runningCapped = true;
+  if (spentIds.length > 100) out.spentCapped = true;
   return out;
 }
