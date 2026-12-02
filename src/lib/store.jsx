@@ -4,6 +4,7 @@ import { useAuth } from "./auth.jsx";
 import { supabase, WORKSPACE_TABLE } from "./supabase.js";
 import { ALL_FEATURES, ALL_KEYS, FEATURE_WRITES, OWNER_ONLY_WRITES, memberAccess, memberScope, SCOPE_BLOCKED } from "./permissions.js";
 import { merge3, deepEqual } from "./merge.js";
+import { normPassive } from "./passive.js";
 import { toLuongProject } from "./selectors.js";
 // Trường TÍNH SẴN của dòng khách ở trang Khách (Customers.jsx rows) — không được lưu vào customerList
 const CUST_CALC = ["projects", "debt", "revenue", "grossProfit", "projectCount", "lastIncome", "jobs"];
@@ -39,7 +40,7 @@ const clearPending = () => { try { localStorage.removeItem(PEND); } catch { /* b
 // Nhãn cho thông báo "Đã xoá … · Hoàn tác"
 const DELETE_LABELS = {
   deleteTask: "công việc", deleteFamily: "sự kiện", deleteFamilyMany: "các sự kiện", deleteCustomer: "khách hàng (kèm dự án & tài nguyên)", deleteCustomers: "các khách hàng (kèm dự án & tài nguyên)",
-  deleteProject: "dự án (kèm tài nguyên)", deleteInstallment: "đợt thu", deleteExpense: "chi phí", deleteAsset: "khoản tài sản", deleteExpensesMany: "các chi phí", deleteFund: "quỹ", deleteSpendCat: "danh mục",
+  deleteProject: "dự án (kèm tài nguyên)", deleteInstallment: "đợt thu", deleteExpense: "chi phí", deleteAsset: "khoản tài sản", deletePassiveSource: "nguồn thu thụ động", deletePassiveIncome: "khoản thu thụ động", deleteExpensesMany: "các chi phí", deleteFund: "quỹ", deleteSpendCat: "danh mục",
   deleteFundTx: "giao dịch quỹ", deleteFundSchedule: "lịch chuyển quỹ", deleteCoin: "coin", deleteAdsResult: "kết quả quảng cáo", deleteResource: "tài nguyên", deleteResources: "các tài nguyên",
 };
 const Ctx = createContext(null);
@@ -806,6 +807,26 @@ export function DataProvider({ children }) {
       addAsset: (a) => setState((s) => ({ ...s, assets: [{ id: "as" + uid(), updatedAt: Date.now(), ...a }, ...(s.assets || [])] })),
       updateAsset: (id, patch) => setState((s) => ({ ...s, assets: (s.assets || []).map((x) => (x.id === id ? { ...x, ...patch, updatedAt: Date.now() } : x)) })),
       deleteAsset: (id) => setState((s) => ({ ...s, assets: (s.assets || []).filter((x) => x.id !== id) })),
+      // 02/12: Thu nhập thụ động (lib/passive.js) — state.passive = { sources, income, txMap, goal }, CHỈ chủ
+      savePassiveSource: (src) => setState((s) => {
+        const p = normPassive(s.passive);
+        const sources = src.id && p.sources.some((x) => x.id === src.id) ? p.sources.map((x) => (x.id === src.id ? { ...x, ...src, updatedAt: Date.now() } : x)) : [...p.sources, { active: true, ...src, id: "ps" + uid(), updatedAt: Date.now() }];
+        return { ...s, passive: { ...p, sources } };
+      }),
+      deletePassiveSource: (id) => setState((s) => {
+        const p = normPassive(s.passive);
+        return { ...s, passive: { ...p, sources: p.sources.filter((x) => x.id !== id), income: p.income.filter((x) => x.sourceId !== id), txMap: Object.fromEntries(Object.entries(p.txMap).filter(([, v]) => v !== id)) } };
+      }),
+      addPassiveIncome: (r) => setState((s) => { const p = normPassive(s.passive); return { ...s, passive: { ...p, income: [{ id: "pi" + uid(), ...r }, ...p.income] } }; }),
+      deletePassiveIncome: (id) => setState((s) => { const p = normPassive(s.passive); return { ...s, passive: { ...p, income: p.income.filter((x) => x.id !== id) } }; }),
+      // Gắn giao dịch tiền vào ngân hàng với nguồn: sourceId | "none" (bỏ gắn, không tự ghép lại) | null (về tự ghép theo chữ khoá)
+      setPassiveTx: (txId, sourceId) => setState((s) => {
+        const p = normPassive(s.passive);
+        const txMap = { ...p.txMap };
+        if (sourceId == null) delete txMap[txId]; else txMap[txId] = sourceId;
+        return { ...s, passive: { ...p, txMap } };
+      }),
+      setPassiveGoal: (goal) => setState((s) => { const p = normPassive(s.passive); return { ...s, passive: { ...p, goal } }; }),
       snapAssets: (row) => setState((s) => {
         const h = Array.isArray(s.assetHistory) ? s.assetHistory : [];
         const cur = h.find((x) => x.m === row.m);

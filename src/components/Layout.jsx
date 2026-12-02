@@ -371,7 +371,7 @@ function SyncBadge() {
 const OFFICE_TONE = { xong: "bg-emerald-500", can_duyet: "bg-violet-500", loi: "bg-rose-500", tin_nhan: "bg-sky-500", he_thong: "bg-slate-400" };
 
 function Notifications() {
-  const { tasks, family, isOwner, ownerId, customerList = [], projects = [], settings = {} } = useData();
+  const { tasks, family, isOwner, ownerId, customerList = [], projects = [], settings = {}, passive } = useData();
   const officeOk = useOfficeAccess(isOwner);
   const office = useOfficeNotifications(officeOk, !!isOwner);
   const [open, setOpen] = useState(false);
@@ -419,12 +419,29 @@ function Notifications() {
     return rep.missingMeasure(rep.buildBrandRows({ customers: customerList, projects, tasks, data, links: settings.reportLinks || {} }), data, settings.measureSkip || {});
   }, [rep, isOwner, ownerId, open, customerList, projects, tasks, settings.reportLinks, settings.measureSkip]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 02/12: nguồn thu thụ động quá hẹn chưa về (lib/passive.js) — tải giao dịch ngân hàng 60 ngày, chạy ngầm sau khi app mở
+  const [pLib, setPLib] = useState(null);
+  const hasPassive = isOwner && (passive?.sources || []).some((x) => x.active !== false && x.every !== "irregular");
+  useEffect(() => {
+    if (!hasPassive || pLib) return undefined;
+    const t = setTimeout(() => {
+      Promise.all([import("../lib/passive.js"), import("../lib/bank.js")]).then(async ([P, B]) => {
+        let txs = [];
+        try { txs = (await B.loadBank(60)).txs; } catch { /* không đọc được ngân hàng: chỉ tính khoản ghi tay */ }
+        setPLib({ P, txs });
+      }).catch(() => {});
+    }, open ? 0 : 5000);
+    return () => clearTimeout(t);
+  }, [hasPassive, pLib, open]);
+  const pAlerts = useMemo(() => (hasPassive && pLib ? pLib.P.passiveAlerts(passive, pLib.txs) : []), [hasPassive, pLib, passive]);
+  const openPassive = () => { try { localStorage.setItem("qws_kt_tab", "passive"); } catch { /* bỏ qua */ } window.dispatchEvent(new CustomEvent("qws-kt-tab", { detail: "passive" })); setOpen(false); go("/ke-toan"); };
+
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Thông báo" className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:text-indigo-600">
         <Bell size={18} />
         {/* Số đỏ = việc của sếp (quá hạn + hôm nay + job chưa gắn đo); tin Văn phòng AI chỉ là chấm tím */}
-        {(() => { const n = items.filter((x) => x.type === "overdue" || x.type === "task").length + miss.length; return n > 0
+        {(() => { const n = items.filter((x) => x.type === "overdue" || x.type === "task").length + miss.length + pAlerts.length; return n > 0
           ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{n}</span>
           : office.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-500" />; })()}
       </button>
@@ -462,6 +479,20 @@ function Notifications() {
             </div>
           )}
           {(!officeOk || tab === "me") && <>
+          {pAlerts.length > 0 && (
+            <div className="border-b border-slate-100 px-4 pb-2">
+              <div className="py-3 text-sm font-extrabold text-slate-800">Thu nhập thụ động chưa về · {pAlerts.length}</div>
+              {pAlerts.slice(0, 4).map((r) => (
+                <button key={r.source.id} type="button" onClick={openPassive} className="flex w-full items-start gap-3 rounded-lg px-1 py-1.5 text-left hover:bg-slate-50">
+                  <span className="mt-0.5 h-8 w-1.5 shrink-0 rounded-full bg-amber-500" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-slate-800">{r.source.name}</span>
+                    <span className="block text-[11px] text-slate-400">{r.status === "late" ? `Trễ ${r.lateDays} ngày` : "Về thiếu"} · đã về {Math.round(r.received / 1000).toLocaleString("vi-VN")}k / dự kiến {Math.round(r.expected / 1000).toLocaleString("vi-VN")}k</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           {miss.length > 0 && (
             <div className="border-b border-slate-100 px-3 pb-3">
               <div className="px-1 py-3 text-sm font-extrabold text-slate-800">Chưa gắn đo lường · {miss.length} job</div>
