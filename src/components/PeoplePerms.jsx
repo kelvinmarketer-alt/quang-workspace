@@ -9,7 +9,7 @@ import { Card, SectionTitle } from "./ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { ask } from "./ConfirmDialog.jsx";
-import { FEATURES, FEATURE_HINT, FEATURE_MAX, COIN_SUBS, memberAccess, memberScope, SCOPE_BLOCKED, normBrand } from "../lib/permissions.js";
+import { FEATURES, FEATURE_HINT, FEATURE_MAX, COIN_SUBS, memberAccess, memberScope, SCOPE_BLOCKED, normBrand, MEMBER_PRESETS, presetAccess, checkMemberEmail } from "../lib/permissions.js";
 import { OFFICE_AGENTS, OFFICE_URL, STAFF_FLAGS, loadOfficeMembers, saveOfficeMember, deleteOfficeMember, loadOfficeStaff, saveOfficeStaff, deleteOfficeStaff, loadOfficeBrandsLite } from "../lib/office.js";
 
 const OPTS = [["none", "Không", "bg-slate-200 text-slate-600"], ["view", "Xem", "bg-sky-500 text-white"], ["edit", "Sửa", "bg-emerald-500 text-white"]];
@@ -22,6 +22,7 @@ const ROLES = [
   ["lead", "Điều hành toàn văn phòng", "Ra lệnh cho Trưởng phòng điều phối cả văn phòng, giao mọi vị trí, duyệt đề xuất, thấy mọi việc (mọi dự án)"],
 ];
 const TP = "00-truong-phong";
+const NONE = [];
 const AI_AGENTS = OFFICE_AGENTS.filter((a) => a.id !== TP);
 const ids = (a) => [...(a || [])].sort().join(","); // so 2 danh sách id không theo thứ tự
 const roleOf = (om, os) => (om ? om.perms?.role || (om.perms?.see_all && om.perms?.approve ? "lead" : "agents") : os ? "staff" : "none");
@@ -81,6 +82,11 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
   const ensureQ = (patch) => (p.q ? updateMember(p.email, patch) : addMember({ email: p.email, name: p.name || "", access: allAccess("none"), ...patch }));
   const setAccess = (k, v) => ensureQ({ access: { ...access, [k]: v } });
   const setScope = (sc) => ensureQ({ scope: sc });
+  // 03/12: mẫu quyền nhanh — hỏi trước vì thay toàn bộ phần A đang có
+  const applyPreset = async (id, label) => {
+    if (!(await ask(`Áp mẫu "${label}" cho ${q.name || p.email}?\nQuyền module (phần A) hiện tại sẽ được thay bằng mẫu. Phạm vi dự án và vai trò Văn phòng AI giữ nguyên.`, { ok: "Áp mẫu" }))) return;
+    ensureQ({ access: presetAccess(id, { scoped: !!scope }) });
+  };
   const scopeCusts = scope ? customers.filter((c) => scope.includes(c.id)) : customers;
 
   // C. Văn phòng AI — nháp (bấm Lưu mới ghi 2 bảng)
@@ -156,12 +162,18 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
       {open && (
         <div className="space-y-3 border-t border-slate-100 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <input defaultValue={q.name || p.name || ""} placeholder="Tên hiển thị" onBlur={(e) => e.target.value !== (q.name || "") && ensureQ({ name: e.target.value.trim() })} className="w-48 rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-bold" />
+            <input defaultValue={q.name || p.name || ""} placeholder="Tên hiển thị" aria-label="Tên hiển thị" onBlur={(e) => e.target.value.trim() !== (q.name || "") && ensureQ({ name: e.target.value.trim() })} className="w-48 max-w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-bold" />
             <button onClick={() => onRemove(p)} className="ml-auto flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12px] font-bold text-rose-600 hover:bg-rose-50"><Trash2 size={14} /> Gỡ toàn bộ quyền</button>
           </div>
 
           <div>
             <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500"><LayoutGrid size={13} /> A · Module được dùng trong app</div>
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-slate-400">Mẫu nhanh:</span>
+              {MEMBER_PRESETS.map(([id, label]) => (
+                <button key={id} type="button" onClick={() => applyPreset(id, label)} className="min-h-[28px] rounded-full border border-indigo-200 px-2.5 py-1 text-[11.5px] font-bold text-indigo-600 hover:bg-indigo-50">{label}</button>
+              ))}
+            </div>
             <AccessGrid access={access} onSet={setAccess} scoped={!!scope} />
           </div>
 
@@ -180,7 +192,7 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
 
           <div>
             <div className="mb-1 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500"><Building2 size={13} /> C · Vai trò ở Văn phòng AI</div>
-            {office.err ? <div className="rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-700">Chưa đọc được Văn phòng AI: {office.err}</div> : (
+            {office.err ? <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-[12px] text-amber-700">Chưa đọc được Văn phòng AI: {office.err}{office.retry && <button type="button" onClick={office.retry} className="rounded-lg bg-white px-2.5 py-1 font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Thử lại</button>}</div> : (
               <div className="space-y-2 rounded-xl border border-slate-100 p-2.5">
                 <div className="grid gap-1.5 sm:grid-cols-2">
                   {ROLES.map(([k, l, h]) => (
@@ -235,12 +247,14 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
 }
 
 export default function PeoplePerms() {
-  const { members = [], customerList = [], addMember, removeMember, setToast } = useData();
+  const { members = NONE, customerList = NONE, addMember, removeMember, setToast } = useData();
   const { user } = useAuth();
   const ownerId = user?.id;
-  const [office, setOffice] = useState({ members: [], staff: [], brands: [], err: "", ready: false });
+  const [office0, setOffice] = useState({ members: [], staff: [], brands: [], err: "", ready: false });
   const [tick, setTick] = useState(0);
+  const office = useMemo(() => ({ ...office0, retry: () => { setOffice((o) => ({ ...o, err: "", ready: false })); setTick((t) => t + 1); } }), [office0]); // 03/12: lỗi mạng → nút Thử lại
   const [email, setEmail] = useState(""), [name, setName] = useState("");
+  const [addErr, setAddErr] = useState("");
   useEffect(() => {
     let on = true;
     Promise.all([loadOfficeMembers(), loadOfficeStaff(), loadOfficeBrandsLite()])
@@ -259,10 +273,14 @@ export default function PeoplePerms() {
     return [...map.values()];
   }, [members, office.members, office.staff]);
 
-  const add = () => {
-    const e = email.trim().toLowerCase(); if (!e) return;
-    if (!people.some((x) => x.email === e)) addMember({ email: e, name: name.trim(), access: allAccess("none"), scope: { all: true } });
-    setEmail(""); setName("");
+  // 03/12: kiểm email (đúng dạng, không trùng, không phải email chủ) — trước gõ sai / trùng thì im lặng xoá ô
+  const add = (ev) => {
+    ev?.preventDefault?.();
+    const r = checkMemberEmail(email, people.map((x) => x.email), user?.email);
+    if (r.error) { setAddErr(r.error); return; }
+    addMember({ email: r.email, name: name.trim(), access: allAccess("none"), scope: { all: true } });
+    setEmail(""); setName(""); setAddErr("");
+    setToast?.({ text: `Đã thêm ${r.email} — bấm vào tên để cấp quyền (có mẫu nhanh)` });
   };
   const remove = async (p) => {
     if (!(await ask(`Gỡ TOÀN BỘ quyền của ${p.email}?\nGỡ khỏi app và khỏi Văn phòng AI (tài khoản phụ / nhân viên dự án). Tài khoản đăng nhập vẫn còn nhưng không thấy dữ liệu gì.`, { ok: "Gỡ hết quyền", danger: true }))) return;
@@ -281,12 +299,13 @@ export default function PeoplePerms() {
         <ShieldCheck size={15} className="mt-0.5 shrink-0" />
         <span>Mỗi người <b>1 hồ sơ quyền</b>: <b>A</b> module được dùng · <b>B</b> phạm vi dự án (tất cả / chỉ khách được giao) · <b>C</b> vai trò ở Văn phòng AI. <b>Chỉ chủ</b>: Tài khoản &amp; Thẻ, kết nối/token, sao lưu, quản lý người dùng, điều khiển bot. Tự đăng ký đã tắt: tạo tài khoản cho người được thêm ở Supabase → Authentication → <b>Add user</b> (đúng email, tick Auto confirm) rồi gửi mật khẩu cho họ.</span>
       </div>
-      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row">
-        <input value={email} onChange={(e) => setEmail(e.target.value)} inputMode="email" placeholder="Email người mới *" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên (tuỳ chọn)" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm sm:w-48" />
-        <button onClick={add} disabled={!email.trim()} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40"><UserPlus size={15} /> Thêm</button>
-      </div>
-      <div className="mt-1 text-[11px] text-slate-400">Người mới chưa có quyền gì — bấm vào tên để cấp từng phần.</div>
+      <form onSubmit={add} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row">
+        <input value={email} onChange={(e) => { setEmail(e.target.value); setAddErr(""); }} type="email" inputMode="email" autoComplete="off" aria-label="Email người mới" aria-invalid={!!addErr} placeholder="Email người mới *" className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm ${addErr ? "border-rose-300" : "border-slate-200"}`} />
+        <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Tên người mới" placeholder="Tên (tuỳ chọn)" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm sm:w-48" />
+        <button type="submit" disabled={!email.trim()} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40"><UserPlus size={15} /> Thêm</button>
+      </form>
+      {addErr && <div role="alert" className="mt-1 text-[12px] font-semibold text-rose-600">{addErr}</div>}
+      <div className="mt-1 text-[11px] text-slate-400">Người mới chưa có quyền gì — bấm vào tên để cấp từng phần (hoặc chọn mẫu nhanh Kinh doanh / Marketing / Kế toán / Chỉ xem).</div>
       <div className="mt-3 space-y-2">
         {!office.ready && <div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải quyền Văn phòng AI…</div>}
         {office.ready && people.length === 0 && <div className="py-4 text-center text-xs text-slate-400">Chưa có ai. Chỉ mình bạn dùng app.</div>}

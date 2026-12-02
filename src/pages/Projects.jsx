@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Plus, X, Trash2, Pencil, Wallet, Check, CalendarClock, Copy } from "lucide-react";
 import { Badge, formatVND, formatShort, MoneyInput, DateField } from "../components/ui.jsx";
 import Combobox from "../components/Combobox.jsx";
@@ -14,9 +14,6 @@ import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
 const STATUS = { doing: ["amber", "Đang làm"], done: ["emerald", "Hoàn thành"], paused: ["sky", "Tạm dừng"], cancel: ["rose", "Đã huỷ"] };
 const num = (v) => Number(String(v ?? "").replace(/[^\d]/g, "")) || 0;
-// % phí: cho số thập phân (12,5) và 0% — trống mới dùng mặc định (01/11: trước "12,5" thành 125%, không đặt được 0%)
-const pct = (v) => { const s = String(v ?? "").trim().replace(",", "."); if (!s) return null; const n = parseFloat(s); return Number.isFinite(n) && n >= 0 ? n : null; };
-const rateOf = (v, d = 20) => pct(v) ?? d;
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 
 function Field({ label, children, hint }) {
@@ -29,35 +26,23 @@ function Field({ label, children, hint }) {
   );
 }
 
-function blankInst(feeRate = 20) {
-  return { label: "", date: todayISO(), amount: "", feeRate: String(feeRate), serviceFee: "", spend: "", refund: "", carry: "", ctv: "", costs: [], collected: "", note: "" };
+// 03/12: chỉ còn đợt lương (1 số tiền) — bỏ các ô phí %, tiền chạy, hoàn, chuyển đợt của nhánh ADS cũ
+function blankInst() {
+  return { label: "", date: todayISO(), amount: "", collected: "", note: "" };
 }
 const monthLabel = (iso) => { const [y, m] = (iso || "").split("-"); return m ? `Th${Number(m)}/${y}` : "Lương"; };
 // + 1 tháng (cùng ngày) cho nhân bản đợt định kỳ
 const addMonthISO = (iso) => { const [y, m, dd] = (iso || todayISO()).split("-").map(Number); const d = new Date(y, m, Math.min(dd, new Date(y, m + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }; // 31/1 → 28/2 (không trôi sang 3/3)
 // đợt (số) -> form (chuỗi) để nạp vào InstallmentFields
-const instToForm = (x) => ({ ...x, amount: String(x.amount || ""), feeRate: String(x.feeRate ?? 20), serviceFee: String(x.serviceFee || ""), spend: String(x.spend || ""), refund: String(x.refund || ""), carry: String(x.carry || ""), ctv: String(x.ctv || ""), otherCost: String(x.otherCost || ""), collected: x.collected == null ? "" : String(x.collected), // 02/12: 0 = chưa nhận — trước thành "" rồi lưu lại = đã nhận đủ
-  // đợt cũ ghi chi phí ở otherCost (chưa có costs[]) → đưa vào danh sách chi phí để sửa đợt không làm mất chi phí (01/11)
-  costs: Array.isArray(x.costs) ? x.costs : num(x.otherCost) ? [{ label: "Chi phí khác", amount: String(x.otherCost) }] : [] });
-function instFromForm(f, isAds, isSalary) {
-  if (isSalary) {
-    // Lương: 1 đợt = lương thực nhận tháng đó, mặc định đã nhận đủ.
-    const amount = num(f.amount);
-    const collected = f.collected === "" || f.collected == null ? amount : num(f.collected);
-    return {
-      // Lương: tên luôn theo tháng của ngày thu (không giữ label cũ khi nhân bản/đổi ngày)
-      label: monthLabel(f.date), date: f.date || todayISO(),
-      amount, feeRate: 0, serviceFee: 0, spend: 0, refund: 0, carry: 0, ctv: 0, costs: [], collected, note: (f.note || "").trim(),
-    };
-  }
-  const costs = (f.costs || [])
-    .filter((c) => num(c.amount) > 0 || (c.label || "").trim())
-    .map((c) => ({ label: (c.label || "").trim() || "Chi phí", amount: num(c.amount) }));
+const instToForm = (x) => ({ ...x, amount: String(x.amount || ""), collected: x.collected == null ? "" : String(x.collected) }); // 02/12: 0 = chưa nhận — trước thành "" rồi lưu lại = đã nhận đủ
+// Lương: 1 đợt = lương thực nhận tháng đó, mặc định đã nhận đủ. Các trường ADS cũ luôn ghi 0 (giữ nguyên hình dạng dữ liệu đã lưu).
+export function instFromForm(f) {
+  const amount = num(f.amount);
+  const collected = f.collected === "" || f.collected == null ? amount : num(f.collected);
   return {
-    label: (f.label || "").trim() || "Đợt", date: f.date || todayISO(),
-    amount: num(f.amount), feeRate: rateOf(f.feeRate), serviceFee: isAds ? num(f.serviceFee) : 0, spend: isAds ? num(f.spend) : 0,
-    refund: isAds ? num(f.refund) : 0, carry: isAds ? num(f.carry) : 0, ctv: num(f.ctv), costs, collected: num(f.collected),
-    ...(f.carried ? { carried: true } : {}),
+    // Lương: tên luôn theo tháng của ngày thu (không giữ label cũ khi nhân bản/đổi ngày)
+    label: monthLabel(f.date), date: f.date || todayISO(),
+    amount, feeRate: 0, serviceFee: 0, spend: 0, refund: 0, carry: 0, ctv: 0, costs: [], collected, note: (f.note || "").trim(),
   };
 }
 
@@ -112,42 +97,34 @@ function Modal({ title, onClose, children, wide }) {
   );
 }
 
-// 01/11 sếp duyệt: bỏ "loại khách" → lương tháng nằm ở dự án Lương, % phí nằm ở dự án ADS (nhớ % lần trước của khách)
+// 01/11 sếp duyệt: bỏ "loại khách" → lương tháng nằm ở dự án Lương (nhớ lương lần trước của khách)
 const autoName = (cat, cust) => (cust ? `${cat} ${cust.name}` : "");
 export function ProjectModal({ initial, customers, onClose, onSave }) {
   const { projects = [] } = useData();
   // 13/11: mọi dự án là loại Lương (1 số tiền/đợt = LN gộp). Loại việc gốc chỉ để gắn báo cáo/đo lường → trường service.
-  const [f, setF] = useState(() => ({ ...initial, service: initial.service || (initial.category && initial.category !== "Lương" ? initial.category : "") || "Khác", category: "Lương", monthlySalary: initial.monthlySalary ?? "", feeRate: initial.feeRate ?? "" }));
+  const [f, setF] = useState(() => ({ ...initial, service: initial.service || (initial.category && initial.category !== "Lương" ? initial.category : "") || "Khác", category: "Lương", monthlySalary: initial.monthlySalary ?? "" }));
   const [inst, setInst] = useState(blankInst());
+  const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const cust = customers.find((c) => c.id === f.customerId);
-  const isAds = f.category === "ADS";
-  const isSalary = f.category === "Lương";
   const editing = !!initial.id;
-  // Mặc định theo khách: lương = dự án Lương gần nhất (hoặc số cũ ghi ở khách), % phí = dự án ADS gần nhất (hoặc khách, hoặc 20)
-  const custDefaults = (cid) => {
+  // Mặc định theo khách: lương = dự án Lương gần nhất (hoặc số cũ ghi ở khách)
+  const custSalary = (cid) => {
     const c = customers.find((x) => x.id === cid);
     const mine = projects.filter((p) => p.customerId === cid && p.id !== initial.id);
     const lastInst = (p) => [...(p.installments || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0];
-    const sal = mine.filter((p) => p.category === "Lương").map((p) => num(p.monthlySalary) || num(lastInst(p)?.amount)).find(Boolean) || num(c?.monthlySalary);
-    const fee = mine.filter((p) => p.category === "ADS").map((p) => pct(p.feeRate) ?? pct(lastInst(p)?.feeRate)).find((v) => v != null) ?? pct(c?.feeRate) ?? 20;
-    return { sal, fee };
+    return mine.filter((p) => p.category === "Lương").map((p) => num(p.monthlySalary) || num(lastInst(p)?.amount)).find(Boolean) || num(c?.monthlySalary);
   };
   const salaryBase = num(f.monthlySalary);
 
-  // Tạo mới: chọn khách / đổi danh mục → điền sẵn lương hoặc % phí (vẫn sửa được)
-  const applyDefaults = (cid, cat) => {
+  // Tạo mới: chọn khách → điền sẵn lương (vẫn sửa được)
+  const applyDefaults = (cid) => {
     if (editing || !cid) return;
-    const d = custDefaults(cid);
-    if (cat === "Lương") {
-      setF((p) => ({ ...p, monthlySalary: d.sal ? String(d.sal) : "" }));
-      setInst({ ...blankInst(), amount: d.sal ? String(d.sal) : "", collected: d.sal ? String(d.sal) : "" });
-    } else {
-      setF((p) => ({ ...p, feeRate: String(d.fee) }));
-      setInst(blankInst(d.fee));
-    }
+    const sal = custSalary(cid);
+    setF((p) => ({ ...p, monthlySalary: sal ? String(sal) : "" }));
+    setInst({ ...blankInst(), amount: sal ? String(sal) : "", collected: sal ? String(sal) : "" });
   };
-  useEffect(() => { applyDefaults(f.customerId, f.category); }, [f.customerId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { applyDefaults(f.customerId); }, [f.customerId]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSalary = (v) => { setF((p) => ({ ...p, monthlySalary: v })); if (!editing) setInst((p) => ({ ...p, amount: v, collected: v })); };
 
   return (
@@ -156,7 +133,7 @@ export function ProjectModal({ initial, customers, onClose, onSave }) {
         <Field label="Khách hàng *">
           <Combobox
             options={customers.map((c) => ({ value: c.id, label: c.name, sub: c.phone }))}
-            value={f.customerId} onChange={(v) => setF({ ...f, customerId: v })}
+            value={f.customerId} onChange={(v) => { setErr(""); setF({ ...f, customerId: v }); }}
             placeholder="Tìm & chọn khách…" emptyText="Chưa có khách — thêm ở mục Khách hàng"
           />
         </Field>
@@ -173,28 +150,29 @@ export function ProjectModal({ initial, customers, onClose, onSave }) {
             </select>
           </Field>
         </div>
-        {isSalary && <Field label="Lương tháng" hint="Tự điền mỗi lần ghi lương (= lợi nhuận anh nhận)"><MoneyInput value={f.monthlySalary} onChange={onSalary} className={inputCls} placeholder="15.000.000" /></Field>}
+        <Field label="Lương tháng" hint="Tự điền mỗi lần ghi lương (= lợi nhuận anh nhận)"><MoneyInput value={f.monthlySalary} onChange={onSalary} className={inputCls} placeholder="15.000.000" /></Field>
         <Field label="Tên dự án" hint="Bỏ trống = tự đặt theo mảng việc + khách"><input value={f.name} onChange={set("name")} className={inputCls} placeholder={autoName(f.service, cust) || "VD: ADS Vua Đóng Gói"} /></Field>
         <Field label="Ghi chú"><input value={f.note} onChange={set("note")} className={inputCls} /></Field>
 
         {!editing && (
           <div className="rounded-xl border border-slate-100 p-3">
-            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase text-slate-500"><CalendarClock size={14} /> {isSalary ? "Lương tháng đầu (tuỳ chọn)" : "Đợt đầu tiên (tuỳ chọn)"}</div>
+            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase text-slate-500"><CalendarClock size={14} /> Lương tháng đầu (tuỳ chọn)</div>
             <InstallmentFields f={inst} setF={setInst} salaryBase={salaryBase} />
           </div>
         )}
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0">
+      {err && <div role="alert" className="mb-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
       <button
         onClick={() => {
-          if (!f.customerId) return;
+          if (!f.customerId) { setErr("Chọn khách hàng trước khi lưu"); return; } // 03/12: trước bấm Lưu không có phản hồi gì
           const base = { name: (f.name || "").trim() || autoName(f.service, cust), customerId: f.customerId, customerName: cust?.name || "", category: "Lương", service: f.service || "Khác", status: f.status, note: f.note,
             monthlySalary: num(f.monthlySalary) };
           if (editing) onSave(base);
           else {
             const firstAmt = num(inst.amount);
-            onSave({ ...base, installments: firstAmt ? [{ id: "i" + Math.random().toString(36).slice(2, 7), ...instFromForm(inst, isAds, isSalary) }] : [] });
+            onSave({ ...base, installments: firstAmt ? [{ id: "i" + Math.random().toString(36).slice(2, 7), ...instFromForm(inst) }] : [] });
           }
           onClose();
         }}
@@ -206,49 +184,51 @@ export function ProjectModal({ initial, customers, onClose, onSave }) {
   );
 }
 
-function InstModal({ isAds, isSalary, salaryBase = 0, initial, dup = false, defaultFeeRate = 20, onClose, onSave }) {
-  const [f, setF] = useState(initial || (isSalary ? { ...blankInst(), amount: salaryBase ? String(salaryBase) : "", collected: salaryBase ? String(salaryBase) : "" } : blankInst(defaultFeeRate)));
+function InstModal({ salaryBase = 0, initial, dup = false, onClose, onSave }) {
+  const [f, setF0] = useState(initial || { ...blankInst(), amount: salaryBase ? String(salaryBase) : "", collected: salaryBase ? String(salaryBase) : "" });
   const [added, setAdded] = useState(0); // đã lưu bao nhiêu đợt trong phiên này
+  const [err, setErr] = useState("");
+  const setF = (v) => { setErr(""); setF0(v); };
   const editing = !!(initial && initial.id);
-  const title = dup ? (isSalary ? "Nhân bản lương tháng" : "Nhân bản đợt") : isSalary ? (editing ? "Sửa lương tháng" : "Ghi lương tháng") : (editing ? "Sửa đợt" : "Thêm đợt");
-  const saveClose = () => { if (num(f.amount)) { onSave(instFromForm(f, isAds, isSalary)); onClose(); } };
-  // Lưu rồi ở lại thêm đợt mới: giữ số tiền/% để nhập nhanh chuỗi định kỳ, ngày +1 tháng, xoá tên đợt
+  const title = dup ? "Nhân bản lương tháng" : editing ? "Sửa lương tháng" : "Ghi lương tháng";
+  // 03/12: chưa nhập số tiền → báo ngay (trước bấm Lưu không có phản hồi)
+  const need = () => { if (num(f.amount)) return true; setErr("Nhập số lương thực nhận"); return false; };
+  const saveClose = () => { if (need()) { onSave(instFromForm(f)); onClose(); } };
+  // Lưu rồi ở lại thêm đợt mới: giữ số tiền để nhập nhanh chuỗi định kỳ, ngày +1 tháng
   const saveMore = () => {
-    if (!num(f.amount)) return;
-    onSave(instFromForm(f, isAds, isSalary));
+    if (!need()) return;
+    onSave(instFromForm(f));
     setAdded((n) => n + 1);
-    setF((p) => ({ ...p, label: "", date: addMonthISO(p.date) }));
+    setF0((p) => ({ ...p, label: "", date: addMonthISO(p.date) }));
   };
   return (
     <Modal title={title} onClose={onClose} wide>
       {dup && <div className="mb-3 flex items-center gap-2 rounded-xl bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-600"><Copy size={14} /> Đã sao chép thông số đợt cũ — chỉ cần đổi <b>ngày thu</b> rồi lưu.</div>}
-      {added > 0 && <div className="mb-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-600"><Check size={14} /> Đã thêm <b>{added}</b> {isSalary ? "tháng" : "đợt"} — nhập tiếp hoặc bấm "Xong".</div>}
+      {added > 0 && <div className="mb-3 flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-600"><Check size={14} /> Đã thêm <b>{added}</b> tháng — nhập tiếp hoặc bấm "Xong".</div>}
       <InstallmentFields f={f} setF={setF} salaryBase={salaryBase} />
+      {err && <div role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
       {editing ? (
         <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0"><button onClick={saveClose} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu</button></div>
       ) : (
         <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0 flex gap-2">
           <button onClick={saveMore} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-indigo-50 py-2.5 text-sm font-bold text-indigo-600 hover:bg-indigo-100"><Plus size={15} className="shrink-0" /> <span className="truncate">Lưu & thêm tiếp</span></button>
-          <button onClick={() => { if (num(f.amount)) saveClose(); else onClose(); }} className="flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{added > 0 ? "Xong" : dup ? "Tạo đợt mới" : isSalary ? "Ghi lương" : "Lưu đợt"}</button>
+          <button onClick={() => { if (num(f.amount)) saveClose(); else onClose(); }} className="flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{added > 0 ? "Xong" : dup ? "Tạo đợt mới" : "Ghi lương"}</button>
         </div>
       )}
     </Modal>
   );
 }
 
-export function ProjectDrawer({ project, custFeeRate = 20, custSalary = 0, onClose, onEdit, onDelete, addInstallment, updateInstallment, deleteInstallment }) {
+export function ProjectDrawer({ project, custSalary = 0, onClose, onEdit, onDelete, addInstallment, updateInstallment, deleteInstallment }) {
   const { canEdit, resources = [] } = useData();
   const canW = canEdit ? canEdit("customers") : true; // chỉ có quyền Xem → ẩn nút sửa/xoá/thu tiền
   const resN = resources.filter((r) => r.projectId === project.id).length; // xoá dự án = xoá luôn tài nguyên gắn với dự án
-  const m = projectMetrics(project);
-  const isAds = project.category === "ADS";
-  const isSalary = project.category === "Lương";
+  const m = useMemo(() => projectMetrics(project), [project]);
   const [instModal, setInstModal] = useState(null); // {edit?:inst}
   const [stone, slabel] = STATUS[project.status] || STATUS.doing;
   // Sắp xếp đợt MỚI NHẤT → CŨ NHẤT (theo ngày giảm dần)
-  const insts = [...(project.installments || [])].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const insts = useMemo(() => [...(project.installments || [])].sort((a, b) => (b.date || "").localeCompare(a.date || "")), [project.installments]);
   const salDef = num(project.monthlySalary) || custSalary;
-  const feeDef = pct(project.feeRate) ?? pct(insts[0]?.feeRate) ?? custFeeRate;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" onInputCapture={markDirty}>
@@ -272,21 +252,21 @@ export function ProjectDrawer({ project, custFeeRate = 20, custSalary = 0, onClo
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
-          <div className="min-w-0 rounded-xl bg-emerald-50 p-3"><div className="truncate text-[11px] font-bold uppercase text-emerald-400">{isSalary ? "Tổng lương" : "Lợi nhuận gộp"}</div><div className="break-words text-base font-extrabold text-emerald-700 sm:text-lg">{formatVND(m.grossProfit)}</div></div>
+          <div className="min-w-0 rounded-xl bg-emerald-50 p-3"><div className="truncate text-[11px] font-bold uppercase text-emerald-400">Tổng lương</div><div className="break-words text-base font-extrabold text-emerald-700 sm:text-lg">{formatVND(m.grossProfit)}</div></div>
           <div className={`min-w-0 rounded-xl p-3 ${m.debt > 0 ? "bg-rose-50" : "bg-slate-50"}`}><div className={`truncate text-[11px] font-bold uppercase ${m.debt > 0 ? "text-rose-400" : "text-slate-400"}`}>Công nợ</div><div className={`break-words text-base font-extrabold sm:text-lg ${m.debt > 0 ? "text-rose-700" : "text-slate-500"}`}>{formatVND(m.debt)}</div></div>
         </div>
         <div className="mt-2 text-center text-[11px] text-slate-400">Đã thu {formatVND(m.collected)} / {formatVND(m.contractValue)}</div>
 
         <div className="mt-5 flex items-center justify-between">
-          <div className="text-sm font-bold text-slate-600">{isSalary ? `Các tháng lương (${insts.length})` : `Các đợt (${insts.length})`}</div>
+          <div className="text-sm font-bold text-slate-600">Các tháng lương ({insts.length})</div>
           {canW && <div className="flex items-center gap-2">
-            <button onClick={() => setInstModal({})} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${isSalary ? "bg-violet-100 text-violet-600 hover:bg-violet-200" : "bg-indigo-50 text-indigo-600 hover:bg-indigo-100"}`}>{isSalary ? <><Wallet size={14} /> Ghi lương tháng</> : <><Plus size={14} /> Thêm đợt</>}</button>
+            <button onClick={() => setInstModal({})} className="flex items-center gap-1 rounded-lg bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-600 hover:bg-violet-200"><Wallet size={14} /> Ghi lương tháng</button>
           </div>}
         </div>
-        {insts.length === 0 && <div className="mt-1 text-xs text-slate-400">{isSalary ? "Chưa ghi tháng nào. Bấm \"Ghi lương tháng\" để ghi lương thực nhận." : "Chưa có đợt nào. Thêm đợt để ghi nhận thu tiền."}</div>}
+        {insts.length === 0 && <div className="mt-1 text-xs text-slate-400">Chưa ghi tháng nào. Bấm &quot;Ghi lương tháng&quot; để ghi lương thực nhận.</div>}
         <div className="mt-2 space-y-2">
           {insts.map((x) => {
-            const im = installmentMetrics(x, isAds);
+            const im = installmentMetrics(x);
             const full = im.debt <= 0;
             return (
               <div key={x.id} className="group rounded-xl border border-slate-100 p-3">
@@ -326,7 +306,7 @@ export function ProjectDrawer({ project, custFeeRate = 20, custSalary = 0, onClo
 
       {instModal && (
         <InstModal
-          isAds={isAds} isSalary={isSalary} salaryBase={salDef} initial={instModal.edit || instModal.dup} dup={!!instModal.dup} defaultFeeRate={feeDef}
+          salaryBase={salDef} initial={instModal.edit || instModal.dup} dup={!!instModal.dup}
           onClose={() => setInstModal(null)}
           onSave={(data) => instModal.edit ? updateInstallment(project.id, instModal.edit.id, data) : addInstallment(project.id, data)}
         />

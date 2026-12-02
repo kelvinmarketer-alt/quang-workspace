@@ -11,13 +11,29 @@ export default function OfficeSettings() {
   const [runner, setRunner] = useState(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
-  useEffect(() => { loadOfficePrefs().then(setP); loadOfficeRunner().then(setRunner); }, []);
-  if (!p) return null;
+  // 03/12: đang tải / lỗi tải có trạng thái riêng + nút Thử lại (trước lỗi thì cả thẻ biến mất, hoặc hiện mặc định rồi Lưu đè cài đặt thật)
+  const [loadErr, setLoadErr] = useState("");
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    let on = true;
+    setLoadErr("");
+    loadOfficePrefs().then((v) => on && setP(v)).catch((e) => on && setLoadErr(e?.message || String(e)));
+    loadOfficeRunner().then((v) => on && setRunner(v)).catch(() => on && setRunner(null));
+    return () => { on = false; };
+  }, [tries]);
+  if (!p) return (
+    <Card>
+      <SectionTitle action={<Building2 size={18} className="text-indigo-500" />}>Văn phòng AI</SectionTitle>
+      {loadErr
+        ? <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-800">Chưa đọc được cài đặt Văn phòng AI ({loadErr}).<button type="button" onClick={() => setTries((t) => t + 1)} className="rounded-lg bg-white px-3 py-1.5 font-bold ring-1 ring-amber-200 hover:bg-amber-100">Thử lại</button></div>
+        : <div role="status" className="text-sm text-slate-400">Đang tải cài đặt…</div>}
+    </Card>
+  );
   const set = (patch) => { setP((x) => ({ ...x, ...patch })); setMsg(null); };
   const save = async () => {
     setBusy(true); setMsg(null);
     try { await saveOfficePrefs(user.id, p); setMsg({ t: "ok", m: "✓ Đã lưu cài đặt Văn phòng AI." }); }
-    catch (e) { setMsg({ t: "err", m: e.message }); }
+    catch (e) { setMsg({ t: "err", m: "Chưa lưu được: " + (e?.message || e) + " — bấm Lưu để thử lại" }); }
     setBusy(false);
   };
   const toggleMute = (id) => set({ mute_agents: p.mute_agents.includes(id) ? p.mute_agents.filter((x) => x !== id) : [...p.mute_agents, id] });
@@ -58,7 +74,7 @@ export default function OfficeSettings() {
           {OFFICE_AGENTS.map((a) => {
             const muted = p.mute_agents.includes(a.id);
             return (
-              <button key={a.id} onClick={() => toggleMute(a.id)} className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${muted ? "bg-slate-100 text-slate-400 line-through" : "bg-indigo-50 text-indigo-700"}`}>
+              <button key={a.id} type="button" aria-pressed={!muted} onClick={() => toggleMute(a.id)} className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${muted ? "bg-slate-100 text-slate-400 line-through" : "bg-indigo-50 text-indigo-700"}`}>
                 {a.emoji} {a.name}
               </button>
             );

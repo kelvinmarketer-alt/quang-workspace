@@ -5,7 +5,7 @@ import Combobox from "../components/Combobox.jsx";
 import { useData } from "../lib/store.jsx";
 import { aiReadResources, imageToDataUrl } from "../lib/ai.js";
 import { usePasteImages } from "../lib/paste.js";
-import { RES_TYPES, RES_TYPE_KEYS, detectResType, guessTitle, hostOf } from "../lib/resources.js";
+import { RES_TYPES, RES_TYPE_KEYS, detectResType, guessTitle, hostOf, safeHref, normalizeResource, parseResourceLines } from "../lib/resources.js";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 import { fold } from "../lib/text.js";
 
@@ -16,7 +16,7 @@ const TONE_GRAD = {
   slate: "from-slate-500 to-slate-600", rose: "from-rose-500 to-pink-500", pink: "from-pink-500 to-rose-500",
 };
 
-const openUrl = (url) => { try { window.open(url, "_blank", "noopener,noreferrer"); } catch {} };
+const openUrl = (url) => { const h = safeHref(url); if (h) try { window.open(h, "_blank", "noopener,noreferrer"); } catch { /* trình duyệt chặn cửa sổ mới */ } }; // 03/12: chỉ mở link http(s) (thiếu https:// thì tự thêm)
 async function copy(text) {
   try { if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return true; } } catch {}
   try {
@@ -34,7 +34,7 @@ function CredLine({ label, value, secret }) {
     <div className="flex items-center gap-2 py-1">
       <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-400">{label}</span>
       <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-slate-700">{secret && !show ? "•".repeat(Math.min((value || "").length, 12)) : value}</span>
-      {secret && <button onClick={() => setShow((v) => !v)} className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-700" title={show ? "Ẩn" : "Hiện"}>{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>}
+      {secret && <button onClick={() => setShow((v) => !v)} aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700" title={show ? "Ẩn" : "Hiện"}>{show ? <EyeOff size={14} /> : <Eye size={14} />}</button>}
       <button onClick={doCopy} className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${done ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-white text-indigo-600 hover:bg-indigo-50"}`}>{done ? <Check size={12} /> : <Copy size={12} />}{done ? "Đã copy" : "Copy"}</button>
     </div>
   );
@@ -58,7 +58,7 @@ export function ResRow({ r, subLabel, canW, onEdit, onDelete, select, checked, o
   const [open, setOpen] = useState(false);
   const t = RES_TYPES[r.type] || RES_TYPES.web;
   const hasCred = !!(r.username || r.password);
-  const hasUrl = !!(r.url || "").trim();
+  const hasUrl = !!safeHref(r.url); // 03/12: chữ không phải link (vd "abc") → coi như không có link, bấm dòng xem TK/MK hoặc sửa
   // Không có link (chỉ lưu tài khoản) → bấm dòng = xổ TK/MK thay vì mở tab trống
   const go = () => (hasUrl ? openUrl(r.url) : hasCred ? setOpen((v) => !v) : canW && onEdit ? onEdit(r) : null);
   const doCopy = async (e) => { e.stopPropagation(); if (await copy(r.url)) { setDone(true); setTimeout(() => setDone(false), 1200); } };
@@ -103,13 +103,14 @@ export function ResRow({ r, subLabel, canW, onEdit, onDelete, select, checked, o
 export function ResModal({ initial, customers, projects, onClose, onSave }) {
   const [f, setF] = useState({ url: "", title: "", type: "web", customerId: "", projectId: "", note: "", ...initial });
   const [typeTouched, setTypeTouched] = useState(!!initial?.id);
-  const onUrl = (v) => setF((p) => ({ ...p, url: v, type: typeTouched ? p.type : detectResType(v) }));
+  const onUrl = (v) => { setErr(""); setF((p) => ({ ...p, url: v, type: typeTouched ? p.type : detectResType(v) })); };
   const projOptions = projects.filter((p) => !f.customerId || p.customerId === f.customerId).map((p) => ({ value: p.id, label: p.name, sub: p.customerName }));
   // Link TUỲ CHỌN (tài khoản app không có URL vẫn lưu được) — cần ít nhất link / tên / tài khoản
+  const [err, setErr] = useState("");
   const save = () => {
-    const url = (f.url || "").trim(), title = (f.title || "").trim(), user = (f.username || "").trim();
-    if (!url && !title && !user) return;
-    onSave({ ...f, url, title: title || (url ? guessTitle(url) : user || "Tài khoản") });
+    const r = normalizeResource(f); // 03/12: trước bỏ trống / link sai thì bấm Lưu không có phản hồi, link thiếu https:// mở ra trang lỗi
+    if (r.error) { setErr(r.error); return; }
+    onSave(r.data);
     onClose();
   };
   return (
@@ -142,6 +143,7 @@ export function ResModal({ initial, customers, projects, onClose, onSave }) {
         {/* 10/11: mật khẩu ở Tài nguyên không khoá PIN → nhắc nơi lưu an toàn hơn */}
         <div className="-mt-1.5 mb-3 text-[11px] leading-snug text-slate-400">Mật khẩu ở đây <b>không khoá PIN</b>, nhân viên có quyền sửa Tài nguyên xem được. Mật khẩu chỉ mình anh dùng nên lưu ở <b>Kho → Tài khoản &amp; Thẻ</b>.</div>
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span><input value={f.note || ""} onChange={(e) => setF({ ...f, note: e.target.value })} className={inputCls} /></label>
+        {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
         <button onClick={save} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg">Lưu</button>
       </div>
     </div>
@@ -153,13 +155,8 @@ export function ResBatchModal({ customers, projects, preset = {}, onClose, onSav
   const [text, setText] = useState("");
   const [customerId, setCustomerId] = useState(preset.customerId || "");
   const [projectId, setProjectId] = useState(preset.projectId || "");
-  const parsed = useMemo(() => {
-    return text.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
-      let title = "", url = line;
-      const m = line.split("|"); if (m.length >= 2) { title = m[0].trim(); url = m.slice(1).join("|").trim(); }
-      return { title: title || guessTitle(url), url, type: detectResType(url) };
-    }).filter((r) => r.url);
-  }, [text]);
+  // 03/12: dòng không phải link bị bỏ + báo lại (trước lưu cả chữ thường thành "tài nguyên" mở ra trang lỗi)
+  const { items: parsed, bad } = useMemo(() => parseResourceLines(text), [text]);
   const projOptions = projects.filter((p) => !customerId || p.customerId === customerId).map((p) => ({ value: p.id, label: p.name, sub: p.customerName }));
   const save = () => { if (parsed.length) { onSave(parsed.map((r) => ({ ...r, customerId, projectId }))); onClose(); } };
   return (
@@ -186,6 +183,7 @@ export function ResBatchModal({ customers, projects, preset = {}, onClose, onSav
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${inputCls} font-mono text-[12px]`} placeholder={"https://drive.google.com/...\nBrief Figma | https://figma.com/...\nhttps://docs.google.com/spreadsheets/..."} />
             <span className="mt-1 block text-[11px] text-slate-400">Mẹo: gõ <b>Tên | link</b> để đặt tên; bỏ trống tên sẽ tự đặt theo link.</span>
           </label>
+          {bad.length > 0 && <div role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-800"><b>Bỏ qua {bad.length} dòng không phải link:</b> {bad.slice(0, 3).join(" · ")}{bad.length > 3 ? ` · … và ${bad.length - 3} dòng khác` : ""}</div>}
           {parsed.length > 0 && (
             <div className="rounded-xl bg-slate-50 p-2">
               <div className="mb-1 px-1 text-[11px] font-bold uppercase text-slate-400">Xem trước ({parsed.length})</div>
@@ -234,7 +232,7 @@ export function ResAiModal({ customers, projects, preset = {}, onClose, onAdd })
   };
   const setItem = (i, patch) => setItems((it) => it.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const removeItem = (i) => setItems((it) => it.filter((_, j) => j !== i));
-  const add = () => { if (items && items.length) { onAdd(items.map((r) => ({ ...r, customerId, projectId }))); onClose(); } };
+  const add = () => { if (items && items.length) { onAdd(items.map((r) => ({ ...r, url: safeHref(r.url), customerId, projectId }))); /* 03/12: link AI đọc thiếu https:// → tự thêm; chữ không phải link → bỏ link, giữ TK/MK */ onClose(); } };
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -288,7 +286,7 @@ export function ResAiModal({ customers, projects, preset = {}, onClose, onAdd })
                       <select value={r.type} onChange={(e) => setItem(i, { type: e.target.value })} className={`${cell} w-24`}>
                         {RES_TYPE_KEYS.map((k) => <option key={k} value={k}>{RES_TYPES[k].label}</option>)}
                       </select>
-                      <button aria-label="Xoá" title="Xoá" onClick={() => removeItem(i)} className="shrink-0 rounded-lg p-1 text-slate-300 hover:text-rose-600"><Trash2 size={15} /></button>
+                      <button aria-label="Xoá" title="Xoá" onClick={() => removeItem(i)} className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:text-rose-600"><Trash2 size={15} /></button>
                     </div>
                     <input value={r.url || ""} onChange={(e) => setItem(i, { url: e.target.value })} placeholder="Link đăng nhập / URL" className={`${cell} font-mono`} />
                     <div className="grid grid-cols-2 gap-1.5">
@@ -319,7 +317,15 @@ export function ProjectResources({ projectId, customerId, customerName = "" }) {
   const [batch, setBatch] = useState(false);
   const [ai, setAi] = useState(false);
   const [edit, setEdit] = useState(null);
-  const quickAdd = () => { const u = url.trim(); if (!u) return; addResource({ url: u, type: detectResType(u), title: guessTitle(u), projectId, customerId }); setUrl(""); };
+  const [qErr, setQErr] = useState("");
+  // 03/12: ô dán nhanh — chữ không phải link báo lỗi; link đã có trong job thì không thêm trùng
+  const quickAdd = () => {
+    const raw = url.trim(); if (!raw) return;
+    const u = safeHref(raw);
+    if (!u) { setQErr("Không phải link — dán link dạng https://…"); return; }
+    if (list.some((r) => safeHref(r.url) === u)) { setQErr("Link này đã có trong job"); return; }
+    addResource({ url: u, type: detectResType(u), title: guessTitle(u), projectId, customerId }); setUrl(""); setQErr("");
+  };
   return (
     <div className="mt-5">
       <div className="mb-2 flex items-center justify-between">
@@ -335,11 +341,12 @@ export function ProjectResources({ projectId, customerId, customerName = "" }) {
         <div className="mb-2 flex gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2">
             <Link2 size={15} className="shrink-0 text-slate-400" />
-            <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") quickAdd(); }} placeholder="Dán link Drive / Figma / Sheet… rồi Enter" className="w-full text-sm outline-none" />
+            <input value={url} onChange={(e) => { setUrl(e.target.value); setQErr(""); }} onKeyDown={(e) => { if (e.key === "Enter") quickAdd(); }} placeholder="Dán link Drive / Figma / Sheet… rồi Enter" aria-label="Dán link tài liệu" className="w-full text-sm outline-none" />
           </div>
           <button onClick={quickAdd} className="rounded-xl bg-indigo-500 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-600">Thêm</button>
         </div>
       )}
+      {qErr && <div role="alert" className="-mt-1 mb-2 text-[12px] font-semibold text-rose-600">{qErr}</div>}
       {list.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400">Chưa có tài liệu. Dán link vào ô trên để lưu vào job này.</div>
       ) : (
@@ -354,8 +361,9 @@ export function ProjectResources({ projectId, customerId, customerName = "" }) {
   );
 }
 
+const NONE = []; // 03/12: mảng rỗng cố định (tài khoản phụ thiếu khoá dữ liệu) — không phá useMemo
 export default function Resources() {
-  const { resources = [], customerList = [], projects = [], addResource, addResources, updateResource, deleteResource, deleteResources, canEdit } = useData();
+  const { resources = NONE, customerList = NONE, projects = NONE, addResource, addResources, updateResource, deleteResource, deleteResources, canEdit } = useData();
   const canW = canEdit ? canEdit("resources") : true;
   const [q, setQ] = useState("");
   const [typeF, setTypeF] = useState("all");
@@ -385,13 +393,16 @@ export default function Resources() {
   }, [resources]);
   const typesPresent = RES_TYPE_KEYS.filter((k) => typeCounts[k]);
 
+  // 03/12: chuỗi tìm (bỏ dấu) + thứ tự mới nhất tính 1 lần khi dữ liệu đổi — trước bỏ dấu lại từng ô của MỌI tài nguyên mỗi lần gõ 1 chữ
+  const indexed = useMemo(() => resources
+    .map((r) => ({ r, hay: fold([r.title, r.url, r.username, r.note, custName[r.customerId], projName[r.projectId]].filter(Boolean).join(" ")) }))
+    .sort((a, b) => (b.r.createdAt || 0) - (a.r.createdAt || 0)), [resources, custName, projName]);
   const list = useMemo(() => {
     const lq = fold(q.trim()); // tìm không cần gõ dấu
-    return resources
-      .filter((r) => (typeF === "all" || r.type === typeF) && (custF === "all" || r.customerId === custF)
-        && (!lq || [r.title, r.url, r.username, r.note, custName[r.customerId], projName[r.projectId]].filter(Boolean).map(fold).join(" ").includes(lq)))
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [resources, q, typeF, custF, custName, projName]);
+    return indexed
+      .filter(({ r, hay }) => (typeF === "all" || r.type === typeF) && (custF === "all" || r.customerId === custF) && (!lq || hay.includes(lq)))
+      .map((x) => x.r);
+  }, [indexed, q, typeF, custF]);
 
   // Nhóm theo khách hàng (accordion)
   const groups = useMemo(() => {

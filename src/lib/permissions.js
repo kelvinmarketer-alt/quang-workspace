@@ -114,3 +114,39 @@ export function brandMatch(text, names) {
   const t = normBrand(text);
   return names.some((n) => { const k = normBrand(n); return k && (t.includes(k) || (t && k.includes(t))); });
 }
+
+// ===== 03/12: MẪU QUYỀN NHANH cho thành viên (chủ bấm 1 nút thay vì chỉnh 10 dòng) =====
+// Chỉ phần A (module). Coin luôn "Không" (thành viên không xem tiền thật; tab Thị trường/Demo chủ tự bật riêng nếu cần).
+export const MEMBER_PRESETS = [
+  ["sale", "Kinh doanh", { dashboard: "view", customers: "edit", resources: "edit", tasks: "edit" }],
+  ["marketing", "Marketing", { dashboard: "view", customers: "view", resources: "view", ads: "edit", web: "view", fanpage: "view", tasks: "edit", library: "view" }],
+  ["ketoan", "Kế toán", { dashboard: "view", customers: "view", ketoan: "edit", tasks: "view" }],
+  ["viewer", "Chỉ xem", { dashboard: "view", customers: "view", resources: "view", ads: "view", web: "view", fanpage: "view", ketoan: "view", tasks: "view", library: "view" }],
+];
+// → access đủ mọi khoá (FEATURES + tab Coin), đã hạ theo FEATURE_MAX; đang giới hạn phạm vi dự án thì bỏ Kế toán (SCOPE_BLOCKED)
+export function presetAccess(id, { scoped = false } = {}) {
+  const p = MEMBER_PRESETS.find(([k]) => k === id);
+  if (!p) return null;
+  const a = {};
+  for (const [k] of FEATURES) {
+    let v = p[2][k] || "none";
+    const max = FEATURE_MAX[k];
+    if (max && !max.includes(v)) v = v !== "none" && max.includes("view") ? "view" : "none";
+    if (scoped && SCOPE_BLOCKED.includes(k)) v = "none";
+    a[k] = v;
+  }
+  for (const [k] of COIN_SUBS) a[k] = "none";
+  for (const k of COIN_OWNER_KEYS) a[k] = "none";
+  a.coin = "none";
+  return a;
+}
+
+// 03/12: kiểm email khi thêm người → { email } (đã chuẩn hoá) hoặc { error } (câu tiếng Việt)
+export function checkMemberEmail(raw, existing = [], ownerEmail = "") {
+  const e = String(raw || "").trim().toLowerCase();
+  if (!e) return { error: "Nhập email người mới" };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return { error: "Email chưa đúng dạng (vd ten@congty.com)" };
+  if (ownerEmail && e === String(ownerEmail).trim().toLowerCase()) return { error: "Đây là email của chủ workspace — chủ đã có toàn quyền" };
+  if (existing.map((x) => String(x || "").toLowerCase()).includes(e)) return { error: "Email này đã có trong danh sách — bấm vào tên để sửa quyền" };
+  return { email: e };
+}

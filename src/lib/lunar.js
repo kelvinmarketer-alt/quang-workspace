@@ -144,6 +144,12 @@ export function solarToLunar(dd, mm, yy, timeZone = 7) {
 
 /** Lunar -> Solar. Trả về Date (local). */
 export function lunarToSolar(lunarDay, lunarMonth, lunarYear, lunarLeap = 0, timeZone = 7) {
+  const [d, m, y] = jdToDate(lunarMonthStartJd(lunarMonth, lunarYear, lunarLeap, timeZone) + lunarDay - 1);
+  return new Date(y, m - 1, d);
+}
+
+// Số ngày (Julian) của mùng 1 tháng âm — tách từ lunarToSolar để tính được độ dài tháng
+function lunarMonthStartJd(lunarMonth, lunarYear, lunarLeap = 0, timeZone = 7) {
   let a11, b11;
   if (lunarMonth < 11) {
     a11 = getLunarMonth11(lunarYear - 1, timeZone);
@@ -162,10 +168,24 @@ export function lunarToSolar(lunarDay, lunarMonth, lunarYear, lunarLeap = 0, tim
     if (lunarLeap !== 0 && lunarMonth !== leapMonth) off += 1;
     else if (off >= leapOff) off += 1;
   }
-  const monthStart = getNewMoonDay(k + off, timeZone);
-  const jd = monthStart + lunarDay - 1;
-  const [d, m, y] = jdToDate(jd);
-  return new Date(y, m - 1, d);
+  return getNewMoonDay(k + off, timeZone);
+}
+
+/** Số ngày của 1 tháng âm (29 = tháng thiếu, 30 = tháng đủ). */
+export function lunarMonthLength(lunarMonth, lunarYear, lunarLeap = 0, timeZone = 7) {
+  const start = lunarMonthStartJd(lunarMonth, lunarYear, lunarLeap, timeZone);
+  // mùng 1 tháng sau = ngày sóc kế tiếp; lấy theo solarToLunar của ngày thứ 30 cho chắc (đúng cả tháng nhuận)
+  const [d, m, y] = jdToDate(start + 29);
+  return solarToLunar(d, m, y, timeZone).day === 1 ? 29 : 30;
+}
+
+/**
+ * 03/12: Lunar -> Solar cho sự kiện LẶP (giỗ hằng năm / một lần): ngày 30 mà tháng âm năm đó chỉ có 29 ngày
+ * → lấy ngày 29 (ngày cuối tháng), KHÔNG trôi sang mùng 1 tháng sau như lunarToSolar.
+ */
+export function lunarToSolarClamped(lunarDay, lunarMonth, lunarYear, lunarLeap = 0, timeZone = 7) {
+  const day = lunarDay >= 30 ? Math.min(lunarDay, lunarMonthLength(lunarMonth, lunarYear, lunarLeap, timeZone)) : lunarDay;
+  return lunarToSolar(day, lunarMonth, lunarYear, lunarLeap, timeZone);
 }
 
 const CAN = ["Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ", "Canh", "Tân", "Nhâm", "Quý"];

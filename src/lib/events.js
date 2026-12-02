@@ -1,4 +1,6 @@
-import { solarToLunar, lunarToSolar } from "./lunar.js";
+import { solarToLunar, lunarToSolarClamped } from "./lunar.js";
+// 03/12: sự kiện âm ngày 30 rơi vào tháng thiếu (29 ngày) → lấy ngày 29, không trôi sang mùng 1 tháng sau
+const lunarToSolar = lunarToSolarClamped;
 
 // Lễ dương lịch VN cố định (solar)
 export const SOLAR_HOLIDAYS = [

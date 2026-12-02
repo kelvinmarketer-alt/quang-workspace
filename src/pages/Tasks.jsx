@@ -63,14 +63,27 @@ function QuickAdd({ onAdd, onDetail, focusKey }) {
 }
 
 const PRIO = { high: ["rose", "Cao"], med: ["amber", "TB"], low: ["sky", "Thấp"] };
+const NONE = []; // 03/12: mảng rỗng cố định khi tài khoản phụ thiếu khoá dữ liệu
 const PRIO_ORDER = { high: 0, med: 1, low: 2 };
+
+// 03/12: form việc → bản ghi lưu, hoặc câu lỗi (trước thiếu tên bấm Lưu không có phản hồi; có giờ mà xoá ngày thì lưu việc "mồ côi" giờ)
+export function taskFromForm(f) {
+  const title = String(f?.title || "").trim();
+  if (!title) return { error: "Nhập tên việc" };
+  if (f.time && !f.date) return { error: "Việc có giờ cần chọn ngày (hoặc xoá giờ)" };
+  if (f.repeat && !f.date) return { error: "Việc lặp lại cần có ngày bắt đầu" };
+  const { dur, repeat, remind, ...rest } = f;
+  return { data: { ...rest, ...(f.time ? { dur: Number(dur) || DEFAULT_DUR } : {}), repeat: normRepeat(repeat, f.date), remind: f.time && remind > 0 ? remind : 0, title, customerId: f.customerId || null } };
+}
 
 // initial = task cũ → form SỬA (điền sẵn); không có → form THÊM
 function TaskModal({ initial, onClose, onSave }) {
   const editing = !!initial?.id;
   const { customerList = [], tasks: allTasks = [] } = useData();
-  const custs = [...customerList].filter((c) => c.active !== false || c.id === initial?.customerId).sort((a, b) => a.name.localeCompare(b.name, "vi"));
-  const [f, setF] = useState(() => ({ title: "", date: todayISO(), time: "", dur: DEFAULT_DUR, priority: "med", note: "", ...(initial ? { title: initial.title || "", date: initial.date || "", time: initial.time || "", priority: initial.priority || "med", note: initial.note || "", customerId: initial.customerId || "", dur: initial.dur || DEFAULT_DUR, ...(initial.est ? { est: initial.est } : {}), repeat: normRepeat(initial.repeat, initial.date), remind: Number(initial.remind) || 0 } : {}) }));
+  const custs = [...customerList].filter((c) => c.active !== false || c.id === initial?.customerId).sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
+  const [err, setErr] = useState("");
+  const [f, setF0] = useState(() => ({ title: "", date: todayISO(), time: "", dur: DEFAULT_DUR, priority: "med", note: "", ...(initial ? { title: initial.title || "", date: initial.date || "", time: initial.time || "", priority: initial.priority || "med", note: initial.note || "", customerId: initial.customerId || "", dur: initial.dur || DEFAULT_DUR, ...(initial.est ? { est: initial.est } : {}), repeat: normRepeat(initial.repeat, initial.date), remind: Number(initial.remind) || 0 } : {}) }));
+  const setF = (v) => { setErr(""); setF0(v); };
   const rep = f.repeat || null;
   const setRepType = (type) => setF({ ...f, repeat: type ? normRepeat({ type }, f.date) : null });
   const toggleDay = (d) => { const days = rep?.days || []; const n = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]; if (n.length) setF({ ...f, repeat: { type: "weekly", days: n.sort() } }); };
@@ -158,15 +171,17 @@ function TaskModal({ initial, onClose, onSave }) {
           <span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} rows={2} className="w-full rounded-xl border border-slate-200 px-3 py-2" placeholder="Chi tiết (tuỳ chọn)" />
         </label>
-        <button onClick={() => { if (f.title.trim()) { const { dur, repeat, remind, ...rest } = f; onSave({ ...rest, ...(f.time ? { dur: Number(dur) || DEFAULT_DUR } : {}), repeat: normRepeat(repeat, f.date), remind: f.time && remind > 0 ? remind : 0, title: f.title.trim(), customerId: f.customerId || null }); onClose(); } }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{editing ? "Lưu thay đổi" : "Lưu việc"}</button>
+        {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
+        <button onClick={() => { const r = taskFromForm(f); if (r.error) { setErr(r.error); return; } onSave(r.data); onClose(); }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{editing ? "Lưu thay đổi" : "Lưu việc"}</button>
       </div>
     </div>
   );
 }
 
 function TaskBoard() {
-  const { tasks, addTask, updateTask, toggleTask, deleteTask, canEdit, customerList = [] } = useData();
-  const custName = (id) => customerList.find((c) => c.id === id)?.name;
+  const { tasks = NONE, addTask, updateTask, toggleTask, deleteTask, canEdit, customerList = NONE } = useData();
+  const custMap = useMemo(() => new Map(customerList.map((c) => [c.id, c.name])), [customerList]); // 03/12: tra tên khách O(1) thay vì find mỗi dòng việc
+  const custName = (id) => custMap.get(id);
   const canW = canEdit ? canEdit("tasks") : true; // tài khoản phụ chỉ có quyền Xem → ẩn nút ghi
   const [modal, setModal] = useState(null); // null | {} (thêm) | task (sửa)
   const [msgOpen, setMsgOpen] = useState(false); // 09/11: dán tin nhắn khách → việc / hẹn / khoản thu

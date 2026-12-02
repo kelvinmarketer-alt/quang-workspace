@@ -9,46 +9,54 @@ import { ICAL_DEFAULTS, ICAL_GROUPS, buildIcs, newToken, icalUrl, icalWebcalUrl,
 
 // Cài đặt (chỉ chủ): bật / tắt link lịch đăng ký, chọn nhóm hiện trên lịch, copy link, đổi link khi lỡ lộ.
 const isMissing = (e) => !!e && (/PGRST20[0-9]|42P01/.test(String(e.code || "")) || /does not exist|schema cache|Could not find the table/i.test(String(e.message || "")));
+// 03/12: lỗi mạng (fetch ném lỗi) → trả về dạng { error } như lỗi Supabase thường, để mọi nút có thông báo thay vì treo "đang xử lý"
+const safe = (pr) => Promise.resolve(pr).catch((e) => ({ error: { message: "Mất kết nối — " + (e?.message || String(e)) } }));
 const fmtTime = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? "" : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
+const NONE = [];
+
 export default function IcalSettings() {
-  const { tasks, family, projects, customerList } = useData();
+  const { tasks = NONE, family = NONE, projects = NONE, customerList = NONE } = useData();
   const { user } = useAuth();
   const uid = user?.id;
   const [state, setState] = useState("loading"); // loading | none | on | setup | error
   const [feed, setFeed] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [copied, setCopied] = useState(false), [counts, setCounts] = useState(null);
+  const [tries, setTries] = useState(0);
 
   const make = (opts) => buildIcs({ tasks, family, projects, customers: customerList, opts });
   const refreshOthers = () => { try { window.dispatchEvent(new Event("qws-ical-refresh")); } catch { /* bỏ qua */ } };
 
   useEffect(() => {
     let alive = true;
-    icalGet().then((r) => {
+    setState("loading"); setErr("");
+    safe(icalGet()).then((r) => {
       if (!alive) return;
       if (r.error) { setErr(r.error.message || ""); setState(isMissing(r.error) ? "setup" : "error"); return; }
       if (r.data) { setFeed(r.data); setCounts(make(r.data.options).counts); setState("on"); } else setState("none");
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tries]);
 
   const enable = async () => {
     setBusy(true); setErr("");
     const opts = { ...ICAL_DEFAULTS }, b = make(opts);
-    const r = await icalCreate(uid, newToken(), opts, b.ics);
+    const r = await safe(icalCreate(uid, newToken(), opts, b.ics));
     setBusy(false);
     if (r.error) { setErr(r.error.message); return; }
     setFeed(r.data); setCounts(b.counts); setState("on"); refreshOthers();
   };
   const setOpt = async (k, v) => {
+    const prev = feed, prevCounts = counts;
     const options = { ...ICAL_DEFAULTS, ...(feed.options || {}), [k]: v }, b = make(options);
-    setFeed({ ...feed, options }); setCounts(b.counts);
-    const r = await icalSave(uid, { options, ics: b.ics });
-    if (r.error) setErr(r.error.message); else { setFeed(r.data); refreshOthers(); }
+    setFeed({ ...feed, options }); setCounts(b.counts); setErr("");
+    const r = await safe(icalSave(uid, { options, ics: b.ics }));
+    // 03/12: lưu lỗi → trả ô tick về như cũ (trước ô vẫn tick nhưng máy chủ chưa đổi — tưởng đã lưu)
+    if (r.error) { setFeed(prev); setCounts(prevCounts); setErr("Chưa lưu được tuỳ chọn: " + r.error.message); } else { setFeed(r.data); refreshOthers(); }
   };
   const updateNow = async () => {
     setBusy(true); setErr("");
-    const b = make(feed.options), r = await icalSave(uid, { ics: b.ics });
+    const b = make(feed.options), r = await safe(icalSave(uid, { ics: b.ics }));
     setBusy(false);
     if (r.error) { setErr(r.error.message); return; }
     setFeed(r.data); setCounts(b.counts);
@@ -56,14 +64,14 @@ export default function IcalSettings() {
   const rotate = async () => {
     if (!(await ask("Đổi link lịch?\nLink cũ ngừng hoạt động ngay. Bạn phải đăng ký lại link mới trên điện thoại (và xoá lịch đăng ký cũ).", { ok: "Đổi link", danger: true }))) return;
     setBusy(true); setErr("");
-    const r = await icalSave(uid, { token: newToken() });
+    const r = await safe(icalSave(uid, { token: newToken() }));
     setBusy(false);
     if (r.error) setErr(r.error.message); else setFeed(r.data);
   };
   const disable = async () => {
     if (!(await ask("Tắt và xoá link lịch?\nĐiện thoại đang đăng ký sẽ không cập nhật nữa. Dữ liệu trong app không bị ảnh hưởng.", { ok: "Xoá link", danger: true }))) return;
     setBusy(true);
-    const r = await icalDelete(uid);
+    const r = await safe(icalDelete(uid));
     setBusy(false);
     if (r.error) { setErr(r.error.message); return; }
     setFeed(null); setCounts(null); setState("none"); refreshOthers();
@@ -89,7 +97,7 @@ export default function IcalSettings() {
           <div>Chưa cài đặt: mở Supabase → SQL Editor → chạy file <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px]">supabase/SETUP-ICAL.sql</code>, rồi cài hàm <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px]">qws-ical</code> (tắt Verify JWT).</div>
         </div>
       )}
-      {state === "error" && <div className="text-[13px] text-rose-600">Không tải được: {err}</div>}
+      {state === "error" && <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-rose-600">Không tải được: {err}<button type="button" onClick={() => setTries((t) => t + 1)} className="rounded-lg border border-rose-200 px-3 py-1.5 font-bold hover:bg-rose-50">Thử lại</button></div>}
 
       {state === "none" && (
         <div className="space-y-3 text-[13px] leading-relaxed text-slate-600">
@@ -140,7 +148,7 @@ export default function IcalSettings() {
           </div>
         </div>
       )}
-      {err && state !== "error" && state !== "setup" && <div className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
+      {err && state !== "error" && state !== "setup" && <div role="alert" className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
     </Card>
   );
 }

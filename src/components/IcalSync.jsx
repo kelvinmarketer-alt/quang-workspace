@@ -24,12 +24,14 @@ export default function IcalSync() {
     const { ics } = buildIcs({ tasks: t, family: f, projects: p, customers: c, opts: feed.current.options });
     const h = hashOf(ics);
     if (h === last.current) return;
-    const r = await icalSave(uid, { ics });
-    if (!r.error) { last.current = h; try { localStorage.setItem(HK + uid, h); } catch { /* bỏ qua */ } }
+    // 03/12: lỗi mạng không làm văng lỗi ngầm (unhandled rejection); lần dữ liệu đổi sau tự gửi lại
+    const r = await Promise.resolve(icalSave(uid, { ics })).catch(() => ({ error: true }));
+    if (!r?.error) { last.current = h; try { localStorage.setItem(HK + uid, h); } catch { /* bỏ qua */ } }
   };
   // 01/12: mở app không gửi lại cả lịch nếu nội dung y hệt lần gửi trước (nhớ dấu vân tay trong máy); đổi tuỳ chọn → buộc gửi lại
   const load = async (force) => {
-    const r = await icalGet();
+    const r = await Promise.resolve(icalGet()).catch(() => ({ error: true }));
+    if (r?.error && !r.data) return; // chưa đọc được → giữ "chưa tải", không coi là đã tắt link
     feed.current = r.data ? { options: r.data.options || {} } : null;
     let prev = ""; if (!force) { try { prev = localStorage.getItem(HK + uid) || ""; } catch { /* bỏ qua */ } }
     last.current = prev;
