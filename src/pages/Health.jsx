@@ -4,7 +4,7 @@ import { Dumbbell, Undo2, Plus, Sun, Utensils, Settings2, CloudOff, Check, Scale
 import { Card, SectionTitle } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useHealth, addWater, undoWater, flush, setDayField, setCfg } from "../lib/healthStore.js";
-import { waterTotal, waterGoal, mealTotals, dayTargets, streaks, fastState, dayKeyOf, dowOf, lastKeys, DOW, vnNum, minOfDay, hmToMin } from "../lib/health.js";
+import { waterTotal, waterGoal, mealTotals, dayTargets, streaks, fastState, dayKeyOf, dowOf, lastKeys, DOW, vnNum, minOfDay, hmToMin, drinkMl, drinkState, drinkInvite, drinkAnswer } from "../lib/health.js";
 import { WaterTank, CupRow, Tube, FlameMeter, Capsule, Barbell, StepsTrail, Medal, FastDial, Burst, useCountUp } from "../components/health/fx.jsx";
 import { btnGhost, btnPrimary, num } from "../components/health/bits.jsx";
 
@@ -17,6 +17,7 @@ const ProfileForm = lazy(() => import("../components/health/HealthSettings.jsx")
 
 const TABS = [["today", "Hôm nay", Sun], ["gym", "Tập gym", Dumbbell], ["an", "Ăn uống", Utensils], ["caidat", "Cài đặt", Settings2]];
 const GYM = "#10b981";
+const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const Loading = () => <div className="flex justify-center py-16"><div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-500" /></div>;
 
 function CloudChip({ cloud, pending }) {
@@ -168,15 +169,28 @@ export default function Health() {
   const todayKey = dayKeyOf(Date.now());
   const go = (t, focus) => { const n = new URLSearchParams(sp); if (t === "today") n.delete("tab"); else n.set("tab", t); if (focus) n.set("can", "1"); else n.delete("can"); setSp(n, { replace: true }); };
 
-  // Bấm thông báo "Uống nước" → mở /suc-khoe?uong=250: ghi luôn 1 ly rồi xoá tham số (không ghi lặp khi tải lại)
-  const drank = useRef(false);
+  // Bấm thông báo "Uống nước" → mở /suc-khoe?uong=250.
+  // 03/12: KHÔNG tự ghi nữa — xoá tham số khỏi link ngay (thay lịch sử, nên tải lại / quay lại không gặp lại link cũ),
+  // rồi hiện thanh "Ghi 1 ly?" để bấm 1 chạm. Lời mời giữ 10 phút trong phiên (tải lại vẫn còn, nhưng chỉ ghi khi bấm).
+  const ss = typeof window !== "undefined" ? (() => { try { return window.sessionStorage; } catch { return null; } })() : null;
+  const [drink, setDrink] = useState(() => drinkState(ss));
+  const invited = useRef(false);
   useEffect(() => {
-    const ml = Number(sp.get("uong"));
-    if (!ready || drank.current || !ml) return;
-    drank.current = true;
-    if (ml >= 50 && ml <= 1500) { addWater(Math.round(ml)); setToast?.({ text: `Đã ghi 1 ly ${Math.round(ml)} ml`, at: Date.now() }); }
+    if (!sp.has("uong") || invited.current) return;
+    invited.current = true;
+    const ml = drinkMl(sp.get("uong"));
+    if (ml) { const ask = drinkInvite(ss, ml); setDrink((d) => ({ ...d, ask })); }
     const n = new URLSearchParams(sp); n.delete("uong"); setSp(n, { replace: true });
-  }, [ready, sp, setSp, setToast]);
+  }, [sp, setSp, ss]);
+  const answered = useRef(0);
+  const answerDrink = (yes) => {
+    const ask = drink.ask;
+    if (!ask || (yes && !ready) || answered.current === ask.at) return; // bấm 2 lần liền (trước khi kịp vẽ lại) cũng chỉ ghi 1 ly
+    answered.current = ask.at;
+    const ml = ask.ml;
+    drinkAnswer(ss, yes); setDrink((d) => ({ ask: null, last: yes ? { ml, at: Date.now() } : d.last })); // xoá lời mời TRƯỚC khi ghi
+    if (yes) { addWater(ml); setToast?.({ text: `Đã ghi 1 ly ${ml} ml`, at: Date.now() }); }
+  };
   // ?buoc=8500 (Phím tắt iPhone gửi số bước trong ngày) → ghi rồi xoá tham số
   const stepped = useRef(false);
   useEffect(() => {
@@ -200,6 +214,15 @@ export default function Health() {
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Sức khoẻ</h1>
         <CloudChip cloud={cloud} pending={pending} />
       </div>
+      {drink.ask && (
+        <div role="region" aria-label="Xác nhận uống nước" className="flex flex-wrap items-center gap-2 rounded-2xl bg-sky-50 px-3 py-2.5 ring-1 ring-sky-200">
+          <span className="min-w-0 flex-1 text-[13.5px] text-sky-900">💧 Anh vừa uống <b>1 ly {drink.ask.ml} ml</b>? Bấm để ghi.{drink.last ? <span className="block text-[12px] text-amber-700">Vừa ghi 1 ly từ thông báo lúc {hhmm(drink.last.at)} — chỉ bấm nếu đây là ly khác.</span> : null}</span>
+          <span className="flex shrink-0 gap-1.5">
+            <button onClick={() => answerDrink(false)} className={btnGhost + " min-h-[40px] px-3 text-[13px]"}>Bỏ qua</button>
+            <button onClick={() => answerDrink(true)} disabled={!ready} className="flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-[13.5px] font-extrabold text-white shadow-sm active:scale-[.97] disabled:opacity-60" style={{ background: "linear-gradient(135deg,#38bdf8,#0284c7)" }}><Plus size={16} /> Ghi 1 ly</button>
+          </span>
+        </div>
+      )}
       <div role="tablist" aria-label="Sức khoẻ" className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1">
         {TABS.map(([k, l, I]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => go(k)} className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1 py-2 text-[13px] font-bold transition ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}><I size={15} className="max-[480px]:hidden" />{l}</button>)}
       </div>

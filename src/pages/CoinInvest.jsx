@@ -7,6 +7,7 @@ import { useData } from "../lib/store.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 import { formatVND, fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtNum, fmtPct } from "../lib/format.js";
 import { useBinance, useUsdVnd, depositInfo } from "../lib/coinShared.js";
+import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
 
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
@@ -252,7 +253,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   // Giá coin realtime (poll 15s) cho mọi symbol của ví + thủ công
   const walletAssets = (wallet || []).map((b) => b.asset);
   const symKey = [...coins.map((c) => c.symbol), ...walletAssets].join(",");
-  const loadPrices = async () => {
+  const loadPrices = async (ok = () => true) => {
     const syms = [...new Set([...coins.map((c) => (c.symbol || "").toUpperCase()), ...walletAssets.map((a) => (a || "").toUpperCase())])]
       .filter((s) => s && !STABLES.has(s) && !badSyms.current.has(s));
     if (!syms.length) { setPxErr(""); return; }
@@ -272,12 +273,13 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         }).catch(() => null)));
         each.forEach(put);
       }
+      if (!ok()) return; // 03/12: lượt cũ về muộn → bỏ, không đè giá mới
       if (Object.keys(map).length) { setPrices((p) => ({ ...p, ...map })); setPxErr(""); }
       else setPxErr("Không lấy được giá coin từ Binance");
-    } catch { setPxErr("Không lấy được giá coin từ Binance — kiểm tra mạng"); /* giữ giá cũ */ }
+    } catch { if (ok()) setPxErr("Không lấy được giá coin từ Binance — kiểm tra mạng"); /* giữ giá cũ */ }
   };
   const retryPrices = async () => { setPxBusy(true); try { await loadPrices(); } finally { setPxBusy(false); } };
-  useEffect(() => { if (!active) return; loadPrices(); const t = setInterval(() => { if (!document.hidden) loadPrices(); }, 15000); return () => clearInterval(t);   }, [symKey, active]);
+  usePoll(loadPrices, 15000, !!active, [symKey]); // 03/12: ẩn tab không gọi, hiện lại gọi bù ngay (trước chờ tới 15 giây mới có giá mới)
 
   // SỔ NẠP TIỀN CỘNG DỒN: Binance chỉ trả lịch sử P2P ~30 ngày gần nhất → khoản nạp cũ "rơi" khỏi tổng (đã nạp giảm dần).
   // Mỗi lần đồng bộ: lệnh nạp/rút nào đã thấy thì LƯU MÃI vào settings.coinDeposits (khoá = loại|thời điểm|số tiền), không bao giờ xoá.

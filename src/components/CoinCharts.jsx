@@ -10,7 +10,7 @@ import { DrawIcon } from "./DrawIcons.jsx";
 import { ask } from "./ConfirmDialog.jsx";
 import { TF, fetchKlines, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
 import { useChartPrefs, savePrefs, heikinAshi, STYLES } from "../lib/chartPrefs.js";
-import { fmtPx, fmtNum } from "../lib/format.js";
+import { fmtNum } from "../lib/format.js";
 import { useWhale, cvdOf, flowMarks, bigMin, usdK } from "../lib/whale.js";
 import { useLiveKline, mergeBar } from "../lib/liveKline.js";
 import { onResume } from "../lib/wsStream.js";
@@ -18,9 +18,9 @@ import { fxDigits } from "../lib/mt5Source.js";
 import { termVi } from "../lib/glossary.js";
 import { GlossaryButton } from "./Term.jsx";
 
-export const precisionOf = (p) => (!p ? 2 : p >= 1000 ? 2 : p >= 10 ? 2 : p >= 1 ? 3 : Math.min(8, Math.ceil(-Math.log10(p)) + 3)); // chỉ cho thang giá biểu đồ
-// Giá: kiểu chung fmtPx; coin giá rất nhỏ (< 0,01 — PEPE, SHIB…) cần thêm số lẻ để không thành "0,000005"
-export const px = (v) => (v != null && isFinite(v) && v !== 0 && Math.abs(v) < 0.01 ? fmtNum(v, precisionOf(Math.abs(v)), 0) : fmtPx(v));
+// 03/12: chuyển sang market/marketUtil (danh sách theo dõi dùng mà không phải tải cả file biểu đồ ~60KB) — giữ tên cũ
+import { precisionOf, px } from "./market/marketUtil.jsx";
+export { precisionOf, px };
 const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 // ---- Nhãn trên biểu đồ ----

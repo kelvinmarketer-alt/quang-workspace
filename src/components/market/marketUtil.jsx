@@ -1,5 +1,9 @@
 // Tách từ pages/CoinMarket.jsx (28/11/2026) — chỉ di chuyển mã, logic giữ nguyên.
-import { fmtNum, fmtPct } from "../../lib/format.js";
+import { fmtNum, fmtPct, fmtPx } from "../../lib/format.js";
+
+export const precisionOf = (p) => (!p ? 2 : p >= 1000 ? 2 : p >= 10 ? 2 : p >= 1 ? 3 : Math.min(8, Math.ceil(-Math.log10(p)) + 3)); // chỉ cho thang giá biểu đồ
+// Giá: kiểu chung fmtPx; coin giá rất nhỏ (< 0,01 — PEPE, SHIB…) cần thêm số lẻ để không thành "0,000005"
+export const px = (v) => (v != null && isFinite(v) && v !== 0 && Math.abs(v) < 0.01 ? fmtNum(v, precisionOf(Math.abs(v)), 0) : fmtPx(v));
 
 export const DEFAULT_WATCH = ["BTC", "ETH", "XAU", "BNB", "SOL", "XRP", "ADA", "LTC", "DOGE"];
 // 02/12: số mã TỰ THÊM tối đa trong danh sách theo dõi — dùng chung trang Thị trường (khung phải) và biểu đồ CoinMarket (trước 30 vs 12 → mã thứ 13 bị cắt mất)

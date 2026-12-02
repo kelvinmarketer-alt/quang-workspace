@@ -1,14 +1,14 @@
 // Dải so sánh Demo ↔ Bot thật (09/11) — nằm đầu tab "Trade COIN" cho cả hai công tắc.
 // Số liệu cùng nguồn với tab Tổng quan: bảng qws_live_bot (trạng thái bot) + phiên Demo chạy lại trong Web Worker (nhớ 5 phút).
 import { statsMoney } from "../lib/liveStats.js";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePoll } from "../lib/usePoll.js";
 import { Bot, Radio, ArrowLeftRight } from "lucide-react";
 import { useData } from "../lib/store.jsx";
 import { supabase } from "../lib/supabase.js";
 import { fmtUsd, fmtUsdSigned, fmtNum, fmtPct } from "../lib/format.js";
-import { demoResult, demoCacheGet } from "../lib/coinShared.js";
+import { useDemoSummary } from "../lib/coinShared.js";
 import { cfgOf } from "../lib/paperBot.js";
-import { finalize } from "../lib/paperBot.js";
 
 const tone = (v) => (v == null || !isFinite(v) ? "text-slate-800" : v >= 0 ? "text-emerald-600" : "text-rose-600");
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`; };
@@ -17,22 +17,11 @@ const Cell = ({ k, v, t = "text-slate-800" }) => <div className="min-w-0"><div c
 export default function TradeCompare({ active, go, canDemo, canLive }) {
   const { settings = {}, isOwner } = useData();
   const session = canDemo ? settings.paperBot || null : null;
-  const [st, setSt] = useState(null), [demo, setDemo] = useState(null);
-  useEffect(() => {
-    if (!active || !isOwner || !canLive) return undefined;
-    let off = false;
-    const load = () => supabase.from("qws_live_bot").select("id,data").eq("id", "status").maybeSingle().then(({ data }) => { if (!off) setSt(data?.data || null); });
-    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 30000);
-    return () => { off = true; clearInterval(t); };
-  }, [active, isOwner, canLive]);
-  useEffect(() => {
-    if (!active || !session) return undefined;
-    let off = false;
-    demoCacheGet(session).then((c) => { if (c && !off) setDemo((d) => d || finalize(c, null)); });
-    const load = () => demoResult(session).then((f) => { if (!off) setDemo(f); }, () => {});
-    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 300000);
-    return () => { off = true; clearInterval(t); };
-  }, [active, session]);
+  const [st, setSt] = useState(null);
+  // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù; phản hồi cũ về muộn bị bỏ
+  usePoll((ok) => supabase.from("qws_live_bot").select("id,data").eq("id", "status").maybeSingle().then(({ data, error }) => { if (ok() && !error) setSt(data?.data || null); }), 30000, active && isOwner && canLive);
+  // 03/12: Demo — dùng chung lượt chạy của tab Demo tự động (trước chạy thêm 1 lượt riêng cùng lúc), không tự tính trên điện thoại
+  const { fin: demo } = useDemoSummary(session, active);
   if (!isOwner || !(session || canLive)) return null;
 
   const cfg = session ? cfgOf(session) : null;

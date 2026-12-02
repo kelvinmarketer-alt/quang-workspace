@@ -1,7 +1,7 @@
 // Tách từ pages/CoinBot.jsx (28/11/2026) — chỉ di chuyển mã, logic giữ nguyên.
 import { Brain, Loader2, Play, Settings2 } from "lucide-react";
 import { Card } from "../ui.jsx";
-import { FollowNote, SUGGEST, futuresHas, normCoin } from "./botShared.jsx";
+import { EDIT_TFS, FollowNote, SUGGEST, futuresHas, normCoin } from "./botShared.jsx";
 import { MAX_COINS, MIN_RR, SETUPS, SW3D_DEFAULT, SW3D_MANAGE, SW3_DEFAULT, SW3_MANAGE, SW3_RULES, TFS, cfgOf } from "../../lib/paperBot.js";
 import { fmtNum } from "../../lib/format.js";
 import { useState } from "react";
@@ -49,7 +49,7 @@ export function CoinsEditor({ coins, onChange }) {
 }
 
 // Khung giờ bot được chọn (27/10: thêm H1, H4 — bot thật quét mỗi nến M5 đóng nên khung lớn cũng bắt kịp)
-export const EDIT_TFS = ["5m", "15m", "1h", "4h"];
+export { EDIT_TFS }; // 03/12: hằng số chuyển sang botShared (CoinBot dùng mà không phải tải cả file này)
 // Luật SW3 (sếp duyệt 06/11): 5 tiêu chí vào lệnh + quản lý lệnh — hiện ở form phiên mới và nút "Xem luật"
 export function Sw3Rules({ cfg }) {
   const c = cfg || SW3D_DEFAULT, d = c.sw?.entry === "lim";

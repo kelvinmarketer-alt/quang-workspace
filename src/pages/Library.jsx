@@ -15,7 +15,7 @@ export default function LibraryPage() {
   const data = useData() || {};
   const readOnly = !!data.ownerId && !data.isOwner; // thành viên được cấp quyền: CHỈ XEM (không tải lên / sửa / xoá / Hỏi đáp AI)
   const [sp, setSp] = useSearchParams();
-  const customerList = data.customerList || [];
+  const customerList = useMemo(() => data.customerList || [], [data.customerList]); // 03/12: giữ cùng mảng → bảng tên khách không tính lại mỗi lần vẽ
   const say = (text) => data.setToast && data.setToast({ text });
   const [folders, setFolders] = useState([]), [docs, setDocs] = useState([]);
   const [state, setState] = useState("loading"), [errMsg, setErrMsg] = useState("");
@@ -32,15 +32,27 @@ export default function LibraryPage() {
   const [view, setView] = useState("docs"), [scope, setScope] = useState({ type: "all" }), [indexing, setIndexing] = useState(0), [aiErr, setAiErr] = useState("");
   const fileRef = useRef(null);
 
+  // 03/12: tải lại nhiều lần liền (tải lên rồi xoá ngay…) → chỉ nhận lượt MỚI NHẤT (lượt cũ về muộn không đè danh sách mới);
+  // mất mạng (lỗi ném ra) không còn kẹt "đang tải"; đã có danh sách mà tải lại lỗi → giữ danh sách, báo lỗi ở thanh thông báo thay vì xoá trắng màn hình.
+  const loadSeq = useRef(0), hasData = useRef(false), [reloadErr, setReloadErr] = useState("");
   const load = useCallback(async () => {
-    const r = await libLoad();
-    if (r.error) { setState(isMissingTable(r.error) ? "setup" : "error"); setErrMsg(r.error.message || ""); return; }
+    const my = ++loadSeq.current;
+    let r;
+    try { r = await libLoad(); } catch (e) { r = { error: e instanceof Error ? e : new Error(String(e)) }; }
+    if (my !== loadSeq.current) return;
+    if (r.error) {
+      if (hasData.current && !isMissingTable(r.error)) { setReloadErr(r.error.message || "mất mạng"); return; }
+      setState(isMissingTable(r.error) ? "setup" : "error"); setErrMsg(r.error.message || ""); return;
+    }
+    hasData.current = true; setReloadErr("");
     setFolders(r.folders); setDocs(r.docs); setCapped(!!r.capped); setState("ok");
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { // chưa cài bảng chia sẻ thì bỏ qua (nút Chia sẻ sẽ báo cách cài khi bấm)
-    if (readOnly) return;
-    libShares().then((r) => { if (!r.error && r.data) setShares(new Map(r.data.map((x) => [x.doc_id, x]))); });
+    if (readOnly) return undefined;
+    let alive = true;
+    libShares().then((r) => { if (alive && !r.error && r.data) setShares(new Map(r.data.map((x) => [x.doc_id, x]))); }, () => {});
+    return () => { alive = false; };
   }, [readOnly]);
 
   // Tìm trong NỘI DUNG (máy chủ, bỏ dấu) — chạy sau khi ngừng gõ 0,35 giây.
@@ -280,6 +292,12 @@ export default function LibraryPage() {
             </div>
           </div>
         </Card>
+      )}
+      {state === "ok" && reloadErr && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700">
+          <AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Chưa tải lại được kho ({reloadErr}) — đang hiện danh sách lần trước.</span>
+          <button type="button" onClick={() => load()} className="flex min-h-[28px] items-center gap-1 rounded-lg bg-white px-2.5 font-bold ring-1 ring-rose-200"><RefreshCw size={13} /> Thử lại</button>
+        </div>
       )}
       {state === "error" && (
         <Card><div className="space-y-2 text-[13px]"><div className="font-extrabold text-rose-600">Không tải được kho tài liệu</div><div className="text-slate-500">{errMsg}</div>

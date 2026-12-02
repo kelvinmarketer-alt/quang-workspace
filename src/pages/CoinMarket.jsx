@@ -11,11 +11,11 @@ import { createPortal } from "react-dom";
 import { TOOL_KEYS, makeScale } from "../lib/chartDraw.js";
 import { Term } from "../components/Term.jsx";
 import { aiMarketAnalysis } from "../lib/ai.js";
-import { cfgOf, finalize, isSW3 } from "../lib/paperBot.js";
+import { cfgOf, isSW3 } from "../lib/paperBot.js";
 import { fmtNum, fmtPct } from "../lib/format.js";
 import { mergeBar, useLiveKline } from "../lib/liveKline.js";
 import { onResume } from "../lib/wsStream.js";
-import { runSessionAsync } from "../lib/botRunner.js";
+import { demoFromCache, demoResult, demoRunning, isPhone } from "../lib/coinShared.js";
 import { useData } from "../lib/store.jsx";
 import { AVAIL, DEFAULT_WATCH, MAX_WATCH_EXTRA, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
 import { AiHistory, Group, KnowledgePanel, NOFLOW, NONE, Row, TradeTicket } from "../components/market/MarketPanels.jsx";
@@ -28,18 +28,24 @@ const BtLoading = () => <div className="mt-3 flex items-center justify-center ga
 const BOT_TTL = 5 * 60000;
 let BOT = { key: "", at: 0, trades: null, p: null };
 const sessKeyOf = (s) => (s ? `${s.createdAt}|${s.stoppedAt || ""}` : "");
-function demoTrades(session) {
+// 03/12: dùng chung lượt chạy Demo với tab Demo tự động / Tổng quan (coinShared) + bản lưu IndexedDB — trước mở Thị trường ở M5/M15
+// là chạy lại CẢ phiên Demo riêng 1 lượt nữa. Điện thoại: chỉ dùng bản lưu, không tự chạy cả phiên.
+const toBotTrades = (session, res) => {
+  const P = cfgOf(session).adaptive ? res.portfolio : res.basePortfolio;
+  return P.trades.filter((t) => t.status !== "skip").map((t) => ({ id: t.id, coin: t.coin, tf: t.tf, side: t.side, entryAt: t.entryAt, exitAt: t.exitAt, entry: t.entry, sl: t.curSl ?? t.sl, tp: t.tp, r: t.r, uR: t.uR, open: t.status === "open" }));
+};
+async function demoTrades(session) {
   const key = sessKeyOf(session);
-  if (BOT.key === key && BOT.trades && Date.now() - BOT.at < BOT_TTL) return Promise.resolve(BOT.trades);
-  if (BOT.key === key && BOT.p) return BOT.p;
-  const p = runSessionAsync(session).then((raw) => {
-    const res = finalize(raw, null), P = cfgOf(session).adaptive ? res.portfolio : res.basePortfolio;
-    const trades = P.trades.filter((t) => t.status !== "skip").map((t) => ({ id: t.id, coin: t.coin, tf: t.tf, side: t.side, entryAt: t.entryAt, exitAt: t.exitAt, entry: t.entry, sl: t.curSl ?? t.sl, tp: t.tp, r: t.r, uR: t.uR, open: t.status === "open" }));
-    if (BOT.p === p) BOT = { key, at: Date.now(), trades, p: null };
-    return trades;
-  }, (e) => { if (BOT.p === p) BOT = { ...BOT, p: null }; throw e; });
-  BOT = { key, at: BOT.key === key ? BOT.at : 0, trades: BOT.key === key ? BOT.trades : null, p };
-  return p;
+  if (BOT.key === key && BOT.trades && Date.now() - BOT.at < BOT_TTL) return BOT.trades;
+  let fin = null;
+  if (!demoRunning(session)) { const c = await demoFromCache(session); if (c && (isPhone() || Date.now() - c.at < BOT_TTL)) fin = c.fin; }
+  if (!fin) {
+    if (isPhone()) throw new Error("điện thoại không tự tính — mở Bot Coin → Demo tự động 1 lần là có");
+    fin = await demoResult(session);
+  }
+  const trades = fin ? toBotTrades(session, fin) : [];
+  BOT = { key, at: Date.now(), trades, p: null };
+  return trades;
 }
 
 // 01/12: dùng trong trang Thị trường (/thi-truong, kiểu TradingView): embedded = ẩn thanh tìm/chips (danh sách theo dõi nằm khung phải),
@@ -492,7 +498,9 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} grid={grid.n >= 4} />}
             </div>
           ) : err ? (
-            <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-6 text-sm font-semibold text-rose-600"><AlertTriangle size={16} /> {err}</div>
+            <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-6 text-sm font-semibold text-rose-600"><AlertTriangle size={16} className="shrink-0" /> <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err}</span>
+              {/* 03/12: lỗi tải nến (mất mạng / Binance chặn) trước chỉ báo chữ đỏ, phải đổi mã rồi quay lại mới tải lại */}
+              <button onClick={() => load(false)} disabled={loading} className="flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-white px-3 text-[12.5px] font-bold text-rose-700 ring-1 ring-rose-200 disabled:opacity-50"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Thử lại</button></div>
           ) : (
             <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}

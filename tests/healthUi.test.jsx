@@ -49,10 +49,50 @@ describe("Sức khoẻ — trang", () => {
     expect(waterTotal(cached().days[today()])).toBe(250);
   });
 
-  it("mở từ thông báo ?uong=250 → tự ghi đúng 1 ly", async () => {
+  // 03/12: link thông báo KHÔNG tự ghi nữa — hỏi trước bằng thanh 1 chạm, không ghi trùng khi tải lại / quay lại
+  it("03/12: mở từ thông báo ?uong=250 → KHÔNG tự ghi; hiện thanh hỏi, bấm 'Ghi 1 ly' mới ghi đúng 1 ly (bấm 2 lần vẫn 1 ly)", async () => {
+    sessionStorage.clear();
     await mount("/suc-khoe?uong=250", { cfg: { profile } });
     await act(async () => { await new Promise((ok) => setTimeout(ok, 30)); });
+    expect(waterTotal(cached().days[today()] || {})).toBe(0);
+    const bar = screen.getByRole("region", { name: "Xác nhận uống nước" });
+    expect(within(bar).getByText(/1 ly 250 ml/)).toBeTruthy();
+    const yes = within(bar).getByRole("button", { name: /Ghi 1 ly/ });
+    await act(async () => { fireEvent.click(yes); fireEvent.click(yes); });
     expect(waterTotal(cached().days[today()])).toBe(250);
+    expect(screen.queryByRole("region", { name: "Xác nhận uống nước" })).toBeNull();
+    // "tải lại trang" (link đã bị xoá tham số) → không hỏi lại, không ghi thêm
+    cleanup(); __resetHealth();
+    await mount("/suc-khoe");
+    expect(screen.queryByRole("region", { name: "Xác nhận uống nước" })).toBeNull();
+    expect(waterTotal(cached().days[today()])).toBe(250);
+  });
+
+  it("03/12: quay lại link cũ ?uong=250 ngay sau khi đã ghi → chỉ hỏi kèm nhắc 'vừa ghi', không tự ghi", async () => {
+    sessionStorage.clear();
+    await mount("/suc-khoe?uong=250", { cfg: { profile } });
+    await act(async () => { fireEvent.click(within(screen.getByRole("region", { name: "Xác nhận uống nước" })).getByRole("button", { name: /Ghi 1 ly/ })); });
+    cleanup(); __resetHealth();
+    await mount("/suc-khoe?uong=250");
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 30)); });
+    const bar = screen.getByRole("region", { name: "Xác nhận uống nước" });
+    expect(within(bar).getByText(/Vừa ghi 1 ly từ thông báo/)).toBeTruthy();
+    expect(waterTotal(cached().days[today()])).toBe(250);
+    await act(async () => { fireEvent.click(within(bar).getByRole("button", { name: "Bỏ qua" })); });
+    expect(waterTotal(cached().days[today()])).toBe(250);
+    expect(screen.queryByRole("region", { name: "Xác nhận uống nước" })).toBeNull();
+  });
+
+  it("03/12: tải lại khi CHƯA trả lời → vẫn còn thanh hỏi, vẫn chưa ghi; ?uong không hợp lệ → không hỏi", async () => {
+    sessionStorage.clear();
+    await mount("/suc-khoe?uong=350", { cfg: { profile } });
+    cleanup(); __resetHealth();
+    await mount("/suc-khoe");
+    expect(within(screen.getByRole("region", { name: "Xác nhận uống nước" })).getByText(/1 ly 350 ml/)).toBeTruthy();
+    expect(waterTotal(cached().days[today()] || {})).toBe(0);
+    sessionStorage.clear(); cleanup(); __resetHealth();
+    await mount("/suc-khoe?uong=5");
+    expect(screen.queryByRole("region", { name: "Xác nhận uống nước" })).toBeNull();
   });
 
   it("Phím tắt iPhone mở ?buoc=8500 → ghi số bước; lần đầu có 4 bước hướng dẫn, bấm Đã hiểu thì ẩn", async () => {
