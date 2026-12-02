@@ -608,7 +608,7 @@ export default function Web() {
 
   useEffect(() => {
     if (!canView || !ownerId) return;
-    CACHE.clear();
+    // 02/12: KHÔNG xoá cache khi mở trang (trước mỗi lần vào là tải lại toàn bộ) — cache ≤10 phút; nút "Làm mới" mới xoá
     let alive = true; setErr("");
     listGoogleProps(tick > 0).then((r) => alive && setRaw(r)).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };

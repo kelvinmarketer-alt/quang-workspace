@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ToastCtx, SyncCtx } from "./storeSignals.jsx";
 import { SEED_TASKS, SEED_FAMILY, SEED_CUSTOMERS, SEED_PROJECTS, SEED_SETTINGS, SEED_EXPENSES, SEED_FUNDS, SEED_FUND_TX, SEED_FUND_SCHEDULES, SEED_SPEND_CATS } from "../data/seed.js";
 import { useAuth } from "./auth.jsx";
 import { supabase, WORKSPACE_TABLE } from "./supabase.js";
@@ -956,7 +957,8 @@ export function DataProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [privAvail, vaultLocked, vaultHasPin, user?.id]);
 
-  const value = useMemo(() => {
+  // Quyền & phạm vi chỉ phụ thuộc người dùng + danh sách thành viên → tính riêng (không tạo mảng/hàm mới mỗi lần sửa dữ liệu)
+  const accessInfo = useMemo(() => {
     const email = (user?.email || "").toLowerCase();
     const isOwner = !!user && !!ownerId && ownerId === user.id;
     const me = (state.members || []).find((m) => (m.email || "").toLowerCase() === email);
@@ -968,6 +970,35 @@ export function DataProvider({ children }) {
     const perms = !ownerId || isOwner ? ALL_KEYS : ALL_KEYS.filter((k) => access[k] && access[k] !== "none"); // gồm cả quyền từng tab Coin
     const editable = !ownerId || isOwner ? ALL_FEATURES : ALL_FEATURES.filter((k) => access[k] === "edit");
     const canEdit = (f) => editable.includes(f);
+    return { email, isOwner, scope, perms, editable, canEdit };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.email, ownerId, state.members]);
+
+  // Kho riêng: settings có openaiKey (chỉ chủ, trong bộ nhớ) + aiReady cho mọi người — giữ nguyên object khi settings không đổi
+  const settingsView = useMemo(() => {
+    const key = privAvail === true ? openaiKey : (state.settings?.openaiKey || "");
+    return { ...state.settings, openaiKey: accessInfo.isOwner || !ownerId ? key : "", aiReady: !!(key || "").trim() || !!state.settings?.aiEnabled };
+  }, [state.settings, privAvail, openaiKey, accessInfo.isOwner, ownerId]);
+
+  // LỌC THEO PHẠM VI ngay tại kho dữ liệu → mọi trang tự chỉ thấy khách / dự án / tài nguyên được giao
+  const scopedView = useMemo(() => {
+    const { scope } = accessInfo;
+    if (!scope) return { scoped: {}, scopeNames: null };
+    const cs = new Set(scope);
+    const custs = (state.customerList || []).filter((c) => cs.has(c.id));
+    return {
+      scopeNames: custs.map((c) => c.name).filter(Boolean),
+      scoped: {
+        customerList: custs,
+        projects: (state.projects || []).filter((p) => cs.has(p.customerId)),
+        resources: (state.resources || []).filter((r) => cs.has(r.customerId)),
+      },
+    };
+  }, [accessInfo, state.customerList, state.projects, state.resources]);
+
+  // 02/12: toast + syncStatus KHÔNG nằm trong value nữa (đã tách sang ToastCtx / SyncCtx) → hiện thông báo / "Đang lưu" không vẽ lại cả app
+  const value = useMemo(() => {
+    const { email, isOwner, scope, perms, editable, canEdit } = accessInfo;
     // CHẶN GHI: thành viên không có quyền Sửa (hoặc cài đặt dữ liệu/bảo mật) → method thành no-op.
     let guarded = api;
     if (ownerId && !isOwner) {
@@ -979,30 +1010,34 @@ export function DataProvider({ children }) {
         if (!editable.includes(feat)) for (const m of methods) if (m in guarded) guarded[m] = noop;
       }
     }
-    // Kho riêng: vault lấy từ bản đã giải mã; settings có openaiKey (chỉ chủ, trong bộ nhớ) + aiReady cho mọi người
-    const usePriv = privAvail === true;
-    const vault = usePriv ? vaultMem || [] : state.vault || [];
-    const key = usePriv ? openaiKey : (state.settings?.openaiKey || "");
-    const settings = { ...state.settings, openaiKey: isOwner || !ownerId ? key : "", aiReady: !!(key || "").trim() || !!state.settings?.aiEnabled };
+    // Kho riêng: vault lấy từ bản đã giải mã
+    const vault = privAvail === true ? vaultMem || [] : state.vault || [];
     const vApi = isOwner ? vaultApi : { vaultLocked: false, vaultHasPin: false, vaultPrivate: false };
-    // LỌC THEO PHẠM VI ngay tại kho dữ liệu → mọi trang tự chỉ thấy khách / dự án / tài nguyên được giao
-    let scoped = {}, scopeNames = null;
+    const { scoped, scopeNames } = scopedView;
     if (scope) {
-      const cs = new Set(scope);
-      const custs = (state.customerList || []).filter((c) => cs.has(c.id));
-      scopeNames = custs.map((c) => c.name).filter(Boolean);
-      scoped = {
-        customerList: custs,
-        projects: (state.projects || []).filter((p) => cs.has(p.customerId)),
-        resources: (state.resources || []).filter((r) => cs.has(r.customerId)),
-      };
       // Không được tạo / xoá khách mới (ngoài phạm vi chủ giao)
       for (const m of ["addCustomer", "addCustomers", "deleteCustomer", "deleteCustomers", "importParsed"]) if (m in guarded) guarded = { ...guarded, [m]: () => setToast({ text: "Bạn chỉ làm việc trong dự án được giao — nhờ chủ thêm khách mới", at: Date.now() }) };
     }
-    return { ...guarded, ...scoped, ...vApi, vault, settings, syncStatus, isOwner, perms, editable, canEdit, scope, scopeNames, myEmail: email, ownerId, toast, setToast, undoLast: api.undoLast };
-  }, [api, vaultApi, vaultMem, openaiKey, privAvail, syncStatus, user?.id, user?.email, ownerId, state.members, toast]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+    return { ...guarded, ...scoped, ...vApi, vault, settings: settingsView, isOwner, perms, editable, canEdit, scope, scopeNames, myEmail: email, ownerId, setToast, undoLast: api.undoLast };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, vaultApi, vaultMem, privAvail, ownerId, accessInfo, settingsView, scopedView]);
+
+  // Hoàn tác ổn định (không đổi theo dữ liệu) cho ToastCtx — luôn gọi bản undoLast mới nhất
+  const undoRefFn = useRef(api.undoLast);
+  undoRefFn.current = api.undoLast;
+  const undoStable = useCallback(() => undoRefFn.current?.(), []);
+  const toastValue = useMemo(() => ({ toast, setToast, undoLast: undoStable }), [toast, undoStable]);
+  return (
+    <SyncCtx.Provider value={syncStatus}>
+      <ToastCtx.Provider value={toastValue}>
+        <Ctx.Provider value={value}>{children}</Ctx.Provider>
+      </ToastCtx.Provider>
+    </SyncCtx.Provider>
+  );
 }
+
+// Toast / trạng thái lưu: dùng useToast() / useSyncStatus() (lib/storeSignals.jsx)
+export { useToast, useSyncStatus } from "./storeSignals.jsx";
 
 export function useData() {
   const ctx = useContext(Ctx);

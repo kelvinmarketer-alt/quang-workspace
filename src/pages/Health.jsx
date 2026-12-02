@@ -7,12 +7,13 @@ import { useHealth, addWater, undoWater, flush, setDayField, setCfg } from "../l
 import { waterTotal, waterGoal, mealTotals, dayTargets, streaks, fastState, dayKeyOf, dowOf, lastKeys, DOW, vnNum, minOfDay, hmToMin } from "../lib/health.js";
 import { WaterTank, CupRow, Tube, FlameMeter, Capsule, Barbell, StepsTrail, Medal, FastDial, Burst, useCountUp } from "../components/health/fx.jsx";
 import { btnGhost, btnPrimary, num } from "../components/health/bits.jsx";
-import { ProfileForm } from "../components/health/HealthSettings.jsx";
 
 // SỨC KHOẺ (20/11/2026, sếp duyệt): uống nước + nhắc, tập gym, ăn uống — 4 tab. Dữ liệu riêng từng tài khoản (bảng qws_health).
 const Gym = lazy(() => import("../components/health/Gym.jsx"));
 const Food = lazy(() => import("../components/health/Food.jsx"));
 const HealthSettings = lazy(() => import("../components/health/HealthSettings.jsx"));
+// 02/12: form chỉ số cơ thể (lần đầu) cũng tải lười — trước nhập thẳng làm cả file Cài đặt dính vào phần tải đầu của trang Sức khoẻ
+const ProfileForm = lazy(() => import("../components/health/HealthSettings.jsx").then((m) => ({ default: m.ProfileForm })));
 
 const TABS = [["today", "Hôm nay", Sun], ["gym", "Tập gym", Dumbbell], ["an", "Ăn uống", Utensils], ["caidat", "Cài đặt", Settings2]];
 const GYM = "#10b981";
@@ -146,7 +147,7 @@ function Today({ cfg, days, todayKey, go }) {
                 <div className="text-[11px] font-bold text-slate-400">{DOW[dowOf(ms)]}</div>
                 <div className="mt-1.5"><Tube pct={g ? w / g : 0} /></div>
                 <div className="mt-1.5 grid h-5 place-items-center">{trained ? <Dumbbell size={14} style={{ color: GYM }} /> : <span className="text-slate-300">·</span>}</div>
-                <div className="text-[10.5px] tabular-nums text-slate-500">{t.kcal ? t.kcal : "–"}</div>
+                <div className="text-[11px] tabular-nums text-slate-500">{t.kcal ? t.kcal : "–"}</div>
               </div>
             );
           })}

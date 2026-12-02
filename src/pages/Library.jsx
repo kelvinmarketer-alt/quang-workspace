@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronRight, FilePlus2, FileText, FolderPlus, Inbox, Layers, Library as LibraryIcon, Lightbulb, Loader2, Pencil, RefreshCw, Search, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { Card } from "../components/ui.jsx";
-import { MAX_FILE_BYTES, buildTree, countDocs, descendantIds, downloadDoc, filterDocs, flattenTree, fmtSize, fold, folderPath, intersectHits, isMissingTable, libAddDoc, libDeleteDoc, libDeleteFolder, libGet, libIdea, libIndex, libLoad, libSearch, libShares, libUpdateDoc, prepareFile, searchWords, shareExpired, sortDocs } from "../lib/library.js";
+import { MAX_FILE_BYTES, buildTree, countDocs, descendantIds, downloadDoc, filterDocs, flattenTree, fmtSize, fold, folderPath, intersectHits, isMissingTable, LIB_LIMIT, libAddDoc, libDeleteDoc, libDeleteFolder, libGet, libIdea, libIndex, libLoad, libSearch, libShares, libUpdateDoc, prepareFile, searchWords, shareExpired, sortDocs } from "../lib/library.js";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { todayISO } from "../lib/format.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +8,8 @@ import { useData } from "../lib/store.jsx";
 import { useSearchParams } from "react-router-dom";
 import { ACCEPT, DocCard, EditDocModal, FolderModal, PasteModal, Reader, SpecialRow, TreeNode, inputCls, labelCls } from "../components/library/LibParts.jsx";
 import { ChatPanel, MeaningSearch, ShareModal } from "../components/library/LibChat.jsx";
+
+const PAGE = 100; // số thẻ tài liệu hiện mỗi lượt
 
 export default function LibraryPage() {
   const data = useData() || {};
@@ -17,6 +19,8 @@ export default function LibraryPage() {
   const say = (text) => data.setToast && data.setToast({ text });
   const [folders, setFolders] = useState([]), [docs, setDocs] = useState([]);
   const [state, setState] = useState("loading"), [errMsg, setErrMsg] = useState("");
+  const [capped, setCapped] = useState(false); // 02/12: chạm trần LIB_LIMIT tài liệu → báo, tài liệu cũ hơn không hiện
+  const [pageN, setPageN] = useState(PAGE); // 02/12: hiện 100 thẻ một lần, "Xem thêm" để hiện tiếp (kho vài nghìn tài liệu vẽ hết thì giật)
   const [folderId, setFolderId] = useState("all"); // all | none | mã thư mục
   const [query, setQuery] = useState(""), [hits, setHits] = useState(null), [sort, setSort] = useState("new"), [searchErr, setSearchErr] = useState("");
   const [reader, setReader] = useState(null), [editing, setEditing] = useState(null);
@@ -31,7 +35,7 @@ export default function LibraryPage() {
   const load = useCallback(async () => {
     const r = await libLoad();
     if (r.error) { setState(isMissingTable(r.error) ? "setup" : "error"); setErrMsg(r.error.message || ""); return; }
-    setFolders(r.folders); setDocs(r.docs); setState("ok");
+    setFolders(r.folders); setDocs(r.docs); setCapped(!!r.capped); setState("ok");
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { // chưa cài bảng chia sẻ thì bỏ qua (nút Chia sẻ sẽ báo cách cài khi bấm)
@@ -76,6 +80,7 @@ export default function LibraryPage() {
   const folderById = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
   const searching = fold(query).trim().length >= 2;
   const visible = useMemo(() => sortDocs(filterDocs(docs, { folderId, folders, query, hits, customerId: customerF }), sort), [docs, folderId, folders, query, hits, sort, customerF]);
+  useEffect(() => { setPageN(PAGE); }, [folderId, query, sort, customerF]); // đổi thư mục / tìm / sắp xếp / lọc khách → về trang đầu
   const current = folderById.get(folderId) || null;
   const path = current ? folderPath(folders, current.id) : [];
   const totalBytes = useMemo(() => docs.reduce((s, d) => s + (d.size_bytes || 0), 0), [docs]);
@@ -377,15 +382,23 @@ export default function LibraryPage() {
                 )}
               </Card>
             ) : (
+              <>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {visible.map((d) => (
+                {visible.slice(0, pageN).map((d) => (
                   <DocCard key={d.id} d={d} snippet={searching ? hits?.get(d.id) : null} query={searching ? query.trim() : ""} customerName={d.customer_id ? custName.get(d.customer_id) || null : null}
                     folderName={folderId === "all" || searching || folderId === "none" ? (d.folder_id ? folderById.get(d.folder_id)?.name : null) : null}
                     readOnly={readOnly} shared={shares.has(d.id) && !shareExpired(shares.get(d.id))} onShare={() => setShareDoc(d)} onOpen={() => setReader(d.id)} onEdit={() => setEditing(d.id)} onDelete={() => removeDoc(d)}
                     onDownload={async () => { const r = await libGet(d.id); if (r.data) downloadDoc(r.data); else say("Không tải được file"); }} />
                 ))}
               </div>
+              {visible.length > pageN && (
+                <div className="flex justify-center">
+                  <button type="button" onClick={() => setPageN((n) => n + PAGE)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-[13px] font-bold text-slate-600 hover:bg-slate-50">Xem thêm ({Math.min(PAGE, visible.length - pageN)} / còn {visible.length - pageN} tài liệu)</button>
+                </div>
+              )}
+              </>
             )}
+            {capped && <div role="status" className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-700"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> Kho có từ {LIB_LIMIT.toLocaleString("vi-VN")} tài liệu trở lên — chỉ tải {LIB_LIMIT.toLocaleString("vi-VN")} tài liệu cập nhật gần nhất, tài liệu cũ hơn chưa hiện ở đây (tìm theo nội dung vẫn tìm được trên máy chủ).</div>}
             {!readOnly && <p className="text-center text-[11px] text-slate-400">Kéo thẻ tài liệu thả vào thư mục bên trái để chuyển nhanh (máy tính). Tối đa {fmtSize(MAX_FILE_BYTES)} mỗi file. PDF sẽ hỗ trợ ở bước sau.</p>}
           </section>
         </div>

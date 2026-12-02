@@ -14,9 +14,10 @@ import { aiMarketAnalysis } from "../lib/ai.js";
 import { cfgOf, finalize, isSW3 } from "../lib/paperBot.js";
 import { fmtNum, fmtPct } from "../lib/format.js";
 import { mergeBar, useLiveKline } from "../lib/liveKline.js";
+import { onResume } from "../lib/wsStream.js";
 import { runSessionAsync } from "../lib/botRunner.js";
 import { useData } from "../lib/store.jsx";
-import { AVAIL, DEFAULT_WATCH, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
+import { AVAIL, DEFAULT_WATCH, MAX_WATCH_EXTRA, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
 import { AiHistory, Group, KnowledgePanel, NOFLOW, NONE, Row, TradeTicket } from "../components/market/MarketPanels.jsx";
 import { AlertPop, FullPortal, Mt5FeedBar, PriceAlerts, SymPicker, usePriceAlerts } from "../components/market/MarketAlerts.jsx";
 // 28/11: Backtest (tua lại nến, theo luật) chỉ tải khi bấm nút Backtest → mở trang Thị trường nhẹ hơn
@@ -93,7 +94,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       }
       if (!got) throw new Error(fx ? `Sàn MT5 (IC Markets) không có mã ${base}` : `Không có cặp ${base}/USDT trên Binance Futures lẫn Spot`);
       if (keyRef.current !== k) return; // đã đổi coin/khung → bỏ kết quả cũ
-      setData({ key: k, ltf: got.ltf, htf: got.htf, market: got.market });
+      setData({ key: k, ltf: got.ltf, htf: got.htf, market: got.market, rev: Date.now() }); // rev: lượt tải REST mới → phân tích lại
       if (got.t) setTick({ sym: base, market: got.market, ...got.t });
       setErr("");
     } catch (e) { if (keyRef.current === k && !silent) { setErr(e.message || String(e)); setData({ key: k, ltf: [], htf: [], market: "" }); } }
@@ -103,7 +104,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     ls.set(K.sym, sym); ls.set(K.tf, tf); if (!fx) ls.set("qws_mkt_market", mkt);
     load(false);
     const t = setInterval(() => { if (!document.hidden && activeRef.current) load(true); }, 60000); // cập nhật nến mỗi phút
-    return () => clearInterval(t); /* eslint-disable-next-line */
+    const offResume = onResume(() => { if (activeRef.current) load(true); }); // 02/12: luồng realtime tạm ngắt khi ẩn tab → hiện lại tải bù nến bị lỡ
+    return () => { clearInterval(t); offResume(); }; /* eslint-disable-next-line */
   }, [sym, tf, mkt]);
 
   // Nến đang chạy realtime (WebSocket) — trước 08/11 chart chỉ nhảy 1 phút/lần theo REST
@@ -111,7 +113,11 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     setData((d) => (d.key === keyRef.current ? { ...d, ltf: mergeBar(d.ltf, bar) } : d));
     setTick((t) => (t && t.sym === sym ? { ...t, price: bar.close } : t));
   });
-  const ta = useMemo(() => (data.ltf.length > 30 ? analyze(data.ltf) : null), [data.ltf]);
+  // 02/12: phân tích (EMA, cấu trúc, tín hiệu…) chỉ chạy lại khi ĐÓNG/MỞ nến mới hoặc tải REST mới — không chạy theo từng nhịp giá WebSocket (~1 lần/giây)
+  const ltfRef = useRef(data.ltf); ltfRef.current = data.ltf;
+  const lastBarT = data.ltf.length ? data.ltf[data.ltf.length - 1].time : 0;
+  const taKey = `${data.key}|${data.rev || 0}|${data.ltf.length}|${lastBarT}`;
+  const ta = useMemo(() => (ltfRef.current.length > 30 ? analyze(ltfRef.current) : null), [taKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = ta?.summary;
   const stale = data.key !== key; // đang hiện nến/giá của coin/khung cũ → làm mờ + hiện đang tải
   const usedMkt = fx ? "mt5" : data.key === key && data.market ? data.market : AVAIL.get(`${mkt}|${sym}`) === false ? otherMkt(mkt) : mkt;
@@ -284,7 +290,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       setQBusy(false);
       if (!found) { setQErr(fx ? `Sàn MT5 (IC Markets) không có mã ${x}` : `Không có cặp ${x}/USDT trên Binance Futures lẫn Spot`); return; }
       if (!fx && found !== mkt) setQNote(`${x} không có trên ${MARKETS[mkt].label} — đang xem ${MARKETS[found].label}`);
-      const nw = [...extraWatch, x].slice(-12); setExtraWatch(nw); ls.set(K.watch, nw);
+      const nw = [...extraWatch, x].slice(-MAX_WATCH_EXTRA); setExtraWatch(nw); ls.set(K.watch, nw);
     }
     setSym(x); setQ("");
   };
@@ -320,7 +326,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const openAnalysis = (r) => {
     const base = (r.symbol || "").replace(/USDT$/, "");
     if (!base) return;
-    if (!watch.includes(base)) { const nw = [...extraWatch, base].slice(-12); setExtraWatch(nw); ls.set(K.watch, nw); }
+    if (!watch.includes(base)) { const nw = [...extraWatch, base].slice(-MAX_WATCH_EXTRA); setExtraWatch(nw); ls.set(K.watch, nw); }
     setSym(base); if (TF[r.tf]) setTf(r.tf); if (!fx && COIN_MARKETS.includes(r.market)) setMkt(r.market);
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* bỏ qua */ }
   };

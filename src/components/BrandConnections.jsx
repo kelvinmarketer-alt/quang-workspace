@@ -4,10 +4,10 @@
 // web/fanpage = settings.reportLinks. Job ADS → TK quảng cáo · Seo/Web/Landing → website · Lương/khác → mọi kênh. Chỉ chủ.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Megaphone, Globe, ThumbsUp, Plus, X, Loader2, Search, Save, KeyRound, Gauge, ExternalLink, ChevronDown, ArrowRight, Check, EyeOff } from "lucide-react";
+import { Megaphone, Globe, ThumbsUp, Plus, X, Loader2, Search, Save, KeyRound, Gauge, ExternalLink, ChevronDown, ArrowRight, Check, EyeOff, AlertTriangle, RefreshCw } from "lucide-react";
 import { Badge } from "./ui.jsx";
 import { useData } from "../lib/store.jsx";
-import { supabase } from "../lib/supabase.js";
+import { invokeFn } from "../lib/fnError.js";
 import { guessCustomer, adsCustomer, siteKey, dropReportCache } from "../lib/reports.js";
 import { listGoogleProps } from "../lib/google.js";
 import { buildSites } from "../lib/webData.js";
@@ -20,7 +20,7 @@ import { saveFoundAccounts } from "../lib/metaAccounts.js";
 import { channelCacheVer } from "../lib/channelCache.js";
 import { jobKind } from "../lib/selectors.js";
 
-const call = async (body) => { const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body }); if (error || data?.error) throw new Error(error?.message || data.error); return data; };
+const call = (body) => invokeFn("qws-meta-ads", body); // 02/12: lỗi → câu báo thật từ máy chủ (lib/fnError.js)
 // [tên nhóm, icon, đơn vị đếm]
 const KINDS = { ads: ["Quảng cáo", Megaphone, "TK quảng cáo"], web: ["Website", Globe, "website"], page: ["Fanpage", ThumbsUp, "fanpage"] };
 const ORDER = ["ads", "web", "page"];
@@ -32,14 +32,17 @@ const label = (kind, x) => (kind === "web" ? x : x.name);
 
 let CACHE = null, LOADING = null; // 1 lần tải / phiên mở app, dùng chung thẻ khách + job
 let CACHE_VER = -1;
+// 02/12: tải lỗi từng nhóm → ghi vào errors (trước nuốt lỗi thành danh sách rỗng → hiện nhầm "Chưa gắn kênh")
 async function loadLists(settings) {
+  const errors = {};
+  const fail = (kind, label) => (e) => { const m = `${label}: ${e?.message || e}`; errors[kind] = errors[kind] ? `${errors[kind]} · ${m}` : m; return []; };
   const [meta, gads, web, pages] = await Promise.all([
-    call({ mode: "config_list" }).then((d) => (d.accounts || []).map((a) => ({ ...a, kind: "meta" }))).catch(() => []),
-    call({ mode: "gads_list" }).then((d) => (d.accounts || []).map((a) => ({ ...a, kind: "gads", id: a.customer_id, cust: a.qws_customer_id || null, group: a.grp }))).catch(() => []),
-    listGoogleProps().then(({ props, conn }) => buildSites(props, conn, { hidden: settings.webHidden || [], gaOverride: settings.webGa || {} }).sites.map((s) => s.domain)).catch(() => []),
-    listPages().then(({ pages: l }) => (l || []).filter((p) => p.enabled !== false && !(settings.fbHidden || []).includes(p.page_id)).map((p) => ({ id: p.page_id, name: p.name }))).catch(() => []),
+    call({ mode: "config_list" }).then((d) => (d.accounts || []).map((a) => ({ ...a, kind: "meta" }))).catch(fail("ads", "Meta")),
+    call({ mode: "gads_list" }).then((d) => (d.accounts || []).map((a) => ({ ...a, kind: "gads", id: a.customer_id, cust: a.qws_customer_id || null, group: a.grp }))).catch(fail("ads", "Google Ads")),
+    listGoogleProps().then(({ props, conn }) => buildSites(props, conn, { hidden: settings.webHidden || [], gaOverride: settings.webGa || {} }).sites.map((s) => s.domain)).catch(fail("web", "Website")),
+    listPages().then(({ pages: l }) => (l || []).filter((p) => p.enabled !== false && !(settings.fbHidden || []).includes(p.page_id)).map((p) => ({ id: p.page_id, name: p.name }))).catch(fail("page", "Fanpage")),
   ]);
-  return { ads: [...meta, ...gads], web, pages };
+  return { ads: [...meta, ...gads], web, pages, errors };
 }
 
 function useChannels() {
@@ -49,7 +52,7 @@ function useChannels() {
     if (!force && CACHE && CACHE_VER === channelCacheVer()) return setLists(CACHE);
     const v = channelCacheVer();
     LOADING = LOADING || loadLists(settings).finally(() => { LOADING = null; });
-    CACHE = await LOADING; CACHE_VER = v; setLists({ ...CACHE });
+    CACHE = await LOADING; CACHE_VER = Object.keys(CACHE.errors || {}).length ? -1 : v; setLists({ ...CACHE }); // lỗi → lần mở sau tải lại
   };
   useEffect(() => { if (isOwner) reload(false); }, [isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
   const links = settings.reportLinks || {};
@@ -60,7 +63,18 @@ function useChannels() {
   };
   const of = (kind) => (kind === "ads" ? lists?.ads || [] : kind === "web" ? lists?.web || [] : lists?.pages || []);
   const mine = (kind, custId) => of(kind).filter((x) => owner[kind](x) === custId);
-  return { lists, reload, owner, of, mine, links };
+  const errors = lists?.errors || {};
+  return { lists, reload, owner, of, mine, links, errors };
+}
+
+// Ô báo tải kênh lỗi + nút Thử lại (02/12)
+function LoadErr({ msg, onRetry, compact }) {
+  return (
+    <div role="alert" className={`flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 text-rose-700 ${compact ? "px-2 py-1 text-[11.5px]" : "px-3 py-2 text-[12px]"}`}>
+      <AlertTriangle size={13} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách kênh — {msg}</span>
+      <button type="button" onClick={onRetry} className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 py-1 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={11} /> Thử lại</button>
+    </div>
+  );
 }
 
 // Đo của 1 job: null = không bắt buộc · [] = đủ · [kind…] = còn thiếu
@@ -80,7 +94,7 @@ function Chip({ kind, x }) {
 // ===== Thẻ khách: quản trị kết nối của cả thương hiệu =====
 export default function BrandConnections({ customer, startOpen = 0 }) {
   const { customerList = [], projects = [], setSettings, setToast, isOwner } = useData();
-  const { lists, reload, owner, of, mine, links } = useChannels();
+  const { lists, reload, owner, of, mine, links, errors } = useChannels();
   const [edit, setEdit] = useState(!!startOpen);
   useEffect(() => { if (startOpen) setEdit(true); }, [startOpen]);
   const [adding, setAdding] = useState(null); // nhóm kênh đang mở ô "gắn thêm"
@@ -101,7 +115,8 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
   const link = (kind, x, on) => (kind === "ads" ? adsUpdate(x, { cust: on ? cid : "none" }) : setLink(kind, keyOf(kind, x), on ? cid : "none"));
   const jobs = projects.filter((p) => p.customerId === cid && (!p.status || p.status === "doing"));
   const gaps = lists ? jobs.map((p) => ({ p, g: jobGap(p, mine, cid) })) : [];
-  const missing = gaps.filter((x) => x.g?.length && !skip[x.p.id]);
+  const missing = gaps.filter((x) => x.g?.length && !skip[x.p.id] && !x.g.some((k) => errors[k])); // nhóm tải lỗi → chưa biết thiếu hay không, không nhắc
+  const errMsg = Object.values(errors).join(" · ");
   const linked = lists ? ORDER.flatMap((k) => mine(k, cid).map((x) => [k, x])) : [];
   const openAdd = (kind) => { setAdding(adding === kind ? null : kind); setQ(""); };
 
@@ -112,9 +127,12 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
         {!lists ? <span className="flex items-center gap-1 text-[11px] text-slate-400"><Loader2 size={12} className="animate-spin" /> Đang tải kênh…</span>
           : edit ? <span className="text-[11.5px] text-slate-400">dùng chung cho {jobs.length} job đang chạy của {customer.name}</span>
           : linked.length ? <>{linked.slice(0, 8).map(([k, x]) => <Chip key={k + keyOf(k, x)} kind={k} x={x} />)}{linked.length > 8 && <span className="text-[11px] font-bold text-slate-400">+{linked.length - 8}</span>}</>
+          : errMsg ? null
           : <span className="text-[11.5px] text-slate-400">Chưa gắn kênh nào</span>}
         <button type="button" onClick={() => { setEdit((v) => !v); setAdding(null); }} className={`ml-auto rounded-lg px-2.5 py-1.5 text-[11.5px] font-bold ${edit ? "text-slate-500 ring-1 ring-slate-200 hover:text-slate-800" : "text-indigo-600 hover:bg-indigo-50"}`}>{edit ? "Xong" : "Quản lý"}</button>
       </div>
+
+      {lists && errMsg && <div className="mt-2"><LoadErr msg={errMsg} onRetry={() => reload(true)} compact /></div>}
 
       {/* Thu gọn: chỉ báo job đang thiếu đo */}
       {!edit && missing.length > 0 && (
@@ -166,7 +184,9 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
                   </div>
                   <ConnHint k={{ ads: "brandAds", web: "brandWeb", page: "brandPage" }[kind]} className="mb-1.5 px-0.5 !text-[11.5px]" />
                   <div className="space-y-1.5">
-                    {!m.length && adding !== kind && <div className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11.5px] text-slate-400">Chưa gắn {KINDS[kind][2]}</div>}
+                    {!m.length && adding !== kind && (errors[kind]
+                      ? <div role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-[11.5px] font-semibold text-rose-700">Không tải được {KINDS[kind][2]} — chưa biết đã gắn hay chưa</div>
+                      : <div className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11.5px] text-slate-400">Chưa gắn {KINDS[kind][2]}</div>)}
                     {m.map((x) => kind === "ads" ? <AdsRow key={x.id} a={x} busy={busy === x.id} onPatch={(p) => adsUpdate(x, p)} onUnlink={() => link(kind, x, false)} />
                       : <div key={keyOf(kind, x)} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[13px]"><I size={14} className="shrink-0 text-slate-400" /><span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{label(kind, x)}</span>
                           <button type="button" onClick={() => link(kind, x, false)} title={`Bỏ gắn khỏi ${customer.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button></div>)}
@@ -198,13 +218,14 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
 // ===== Trong job: tóm tắt kênh job dùng (lấy từ thương hiệu) + sang quản trị =====
 export function JobMeasure({ project }) {
   const { customerList = [], isOwner } = useData();
-  const { lists, mine } = useChannels();
+  const { lists, mine, errors, reload } = useChannels();
   const { skip, hide, unhide } = useMeasureSkip();
   if (!isOwner) return null;
   const cust = customerList.find((c) => c.id === project.customerId);
   if (!cust) return null;
   const used = lists ? kindsOfJob(jobKind(project)).flatMap((k) => mine(k, cust.id).map((x) => [k, x])) : [];
   const g = lists ? jobGap(project, mine, cust.id) : null;
+  const jobErr = lists ? kindsOfJob(jobKind(project)).map((k) => errors[k]).filter(Boolean).join(" · ") : ""; // 02/12: tải lỗi ≠ chưa gắn
   return (
     <div className="rounded-2xl border border-slate-100 bg-white p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -213,7 +234,7 @@ export function JobMeasure({ project }) {
         <span className="order-last w-full text-[11px] text-slate-400 sm:order-none sm:w-auto">dùng kênh của thương hiệu {cust.name}</span>
         <Link to={`/khach-hang?id=${encodeURIComponent(cust.id)}&kenh=1`} className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50">Quản lý kết nối <ArrowRight size={13} /></Link>
       </div>
-      {!lists ? <div className="mt-2 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải kênh…</div> : (
+      {!lists ? <div className="mt-2 flex items-center gap-1.5 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải kênh…</div> : jobErr && !used.length ? <div className="mt-2"><LoadErr msg={jobErr} onRetry={() => reload(true)} /></div> : (
         <div className="mt-2 space-y-2">
           {used.length > 0 && <div className="flex flex-wrap gap-1.5">{used.map(([k, x]) => <Chip key={k + keyOf(k, x)} kind={k} x={x} />)}</div>}
           {g?.length > 0 && (skip[project.id]

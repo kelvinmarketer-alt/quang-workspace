@@ -64,9 +64,10 @@ h1, h2, h3, h4, h5, h6, p, li, label, button, span, small, b, strong, div, dt, d
 pre, code, textarea { text-wrap-style: auto; }
 
 /* 28/11 (sếp "hoàn hảo 10/10"): chuẩn WCAG 2.2 — trên màn hình cảm ứng mọi nút / ô chọn / link đứng riêng tối thiểu 24×24px
-   cho dễ bấm bằng ngón tay. Link nằm trong câu (display inline) không bị ảnh hưởng. Để ở lớp base: class riêng vẫn ghi đè được. */
+   cho dễ bấm bằng ngón tay. Link nằm trong câu (display inline) không bị ảnh hưởng. Để ở lớp base: class riêng vẫn ghi đè được.
+   02/12: áp cả màn HẸP (< 640px) dù không báo cảm ứng — đo ở khổ điện thoại còn ~40 nút < 24px (Thị trường), ~28 (Cài đặt), ~30 (Dòng tiền). */
 @layer base {
-  @media (pointer: coarse) {
+  @media (pointer: coarse), (max-width: 639px) {
     button, [role="button"], select, summary, a[href] { min-height: 24px; min-width: 24px; }
   }
 }

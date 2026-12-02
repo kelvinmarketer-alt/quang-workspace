@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useLocation, useNavigate } from "react-router-dom";
 import { RefreshCw, ArrowLeft, Sparkles, Loader2, AlertTriangle, EyeOff, Eye, ExternalLink, Users, MessageCircle, Heart, PlayCircle, ThumbsUp, Clock } from "lucide-react";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
@@ -32,13 +32,28 @@ const fpSet = (k, v) => { try { localStorage.setItem("qws-swr:fp:" + k, JSON.str
 const avatar = (id) => `https://graph.facebook.com/${id}/picture?type=square&width=64&height=64`;
 const when = (s) => { const d = new Date(s); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
-function PageCard({ p, sum, clk, onOpen }) {
+// 02/12: báo khi thẻ lọt vào màn hình (1 lần) → chỉ khi đó mới tải bài đăng để cộng click (trước tải bài của MỌI page ngay khi mở trang)
+function useSeen(onSeen) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !onSeen) return undefined;
+    if (typeof IntersectionObserver === "undefined") { onSeen(); return undefined; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); onSeen(); } }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onSeen]);
+  return ref;
+}
+
+function PageCard({ p, sum, clk, onOpen, onSeen }) {
+  const seenRef = useSeen(onSeen);
   const c = sum?.cur, v = sum?.prev;
   const M = ({ label, val, d }) => (
     <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{val}</span>{d}</div></div>
   );
   return (
-    <button onClick={onOpen} className="card block w-full p-3 text-left transition hover:bg-indigo-50/30">
+    <button ref={seenRef} onClick={onOpen} className="card block w-full p-3 text-left transition hover:bg-indigo-50/30">
       <div className="flex items-center gap-2">
         <img src={avatar(p.page_id)} alt="" className="h-8 w-8 shrink-0 rounded-full bg-slate-100" />
         <div className="min-w-0 flex-1"><div className="truncate text-[13.5px] font-extrabold text-slate-800">{p.name}</div><div className="truncate text-[10.5px] text-slate-400">{p.category} · {int(c?.followers ?? p.fans)} theo dõi</div></div>
@@ -326,10 +341,17 @@ export default function Fanpage() {
   const [view, setView] = useState(() => loadView("qws_fb_view"));
   const hidden = settings.fbHidden || [];
   const R = useMemo(() => fbRanges(days), [days]);
+  const [want, setWant] = useState(() => new Set()); // page đã hiện thẻ trên màn hình → mới tải bài đăng
+  const clkRef = useRef({ gen: 0, done: new Set(), queue: [], running: 0 });
+  const seenFns = useRef(new Map());
+  const onSeen = useCallback((id) => {
+    if (!seenFns.current.has(id)) seenFns.current.set(id, () => setWant((s) => (s.has(id) ? s : new Set(s).add(id))));
+    return seenFns.current.get(id);
+  }, []);
 
   useEffect(() => {
     if (!canView || !ownerId) return;
-    CACHE.clear();
+    // 02/12: KHÔNG xoá cache khi mở trang nữa (trước mỗi lần vào là tải lại hết ~9,7s) — số trong cache ≤10 phút; nút "Làm mới" mới xoá
     let alive = true; setErr("");
     if (tick === 0 && !member) { const old = fpGet(`${ownerId}:pages`); if (old) { setPages((p) => p || old.pages); setMeta((m) => (m.pages ? m : old)); } }
     listPages(tick > 0).then((r) => { if (!alive) return; setPages(r.pages); setMeta(r); if (!member) fpSet(`${ownerId}:pages`, r); }).catch((e) => alive && setErr(e.message));
@@ -347,18 +369,29 @@ export default function Fanpage() {
     setSums(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "sum"))]).filter(([, v]) => v)) : {});
     shown.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => { if (!alive) return; setSums((o) => ({ ...o, [p.page_id]: v })); if (!member) fpSet(sk(p, "sum"), v); }).catch(() => {}));
     setClicks(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "clk"))]).filter(([, v]) => v != null)) : {});
-    const queue = [...shown];
-    const worker = async () => {
-      while (alive && queue.length) {
-        const p = queue.shift();
-        const v = await cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
-        if (alive) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) fpSet(sk(p, "clk"), c); }
-      }
-    };
-    worker(); worker();
+    const st = clkRef.current; st.gen++; st.done = new Set(); st.queue = []; st.running = 0; // lượt mới: bỏ hàng chờ tải bài cũ
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages, R.key, tick, hidden.join(",")]);
+
+  // 02/12: bài đăng (để cộng click) tải LƯỜI — chỉ page có thẻ đã hiện trên màn hình (want), 2 page một lúc
+  useEffect(() => {
+    if (!pages) return;
+    const st = clkRef.current, gen = st.gen;
+    for (const p of shown) if (want.has(p.page_id) && !st.done.has(p.page_id)) { st.done.add(p.page_id); st.queue.push(p); }
+    const sk = (p) => `${ownerId}:clk:${p.page_id}:${R.key}`;
+    const worker = async () => {
+      st.running++;
+      while (st.gen === gen && st.queue.length) {
+        const p = st.queue.shift();
+        const v = await cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
+        if (st.gen === gen) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) fpSet(sk(p), c); }
+      }
+      if (st.gen === gen) st.running--;
+    };
+    while (st.running < 2 && st.queue.length) worker();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, pages, R.key, tick, hidden.join(",")]);
 
 
   const tot = useMemo(() => {
@@ -414,12 +447,12 @@ export default function Fanpage() {
               onPick={(r) => openPage(r.key)} />
           ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {shown.filter((p) => !isIdle(p)).map((p) => <PageCard key={p.page_id} p={p} sum={sums[p.page_id]} clk={clicks[p.page_id]} onOpen={() => openPage(p.page_id)} />)}
+            {shown.filter((p) => !isIdle(p)).map((p) => <PageCard key={p.page_id} p={p} sum={sums[p.page_id]} clk={clicks[p.page_id]} onSeen={onSeen(p.page_id)} onOpen={() => openPage(p.page_id)} />)}
           </div>)}
           {shown.some(isIdle) && (
             <details className="group px-3 sm:px-0">
               <summary className="cursor-pointer text-[12px] font-bold text-slate-500 hover:text-slate-700"><span className="group-open:hidden">▸</span><span className="hidden group-open:inline">▾</span> {shown.filter(isIdle).length} page không hoạt động trong kỳ này (không có tiếp cận / lượt xem)</summary>
-              <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{shown.filter(isIdle).map((p) => <PageCard key={p.page_id} p={p} sum={sums[p.page_id]} clk={clicks[p.page_id]} onOpen={() => openPage(p.page_id)} />)}</div>
+              <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{shown.filter(isIdle).map((p) => <PageCard key={p.page_id} p={p} sum={sums[p.page_id]} clk={clicks[p.page_id]} onSeen={onSeen(p.page_id)} onOpen={() => openPage(p.page_id)} />)}</div>
             </details>
           )}
           </>

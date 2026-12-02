@@ -8,13 +8,12 @@ import { Card } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import MarketWatch, { Detail } from "../components/market/MarketWatch.jsx";
-import { DEFAULT_WATCH, ls } from "../components/market/marketUtil.jsx";
+import { DEFAULT_WATCH, MAX_WATCH_EXTRA as MAX_EXTRA, ls } from "../components/market/marketUtil.jsx";
 import { FX_DEFAULT, useMt5Feed } from "../lib/mt5Source.js";
 import { fxQuote, useCoinQuotes, useCoinUniverse } from "../lib/marketFeed.js";
 
 const CoinMarket = lazy(() => import("./CoinMarket.jsx"));
 const KEY = { coin: { sym: "qws_mkt_sym", watch: "qws_mkt_watch", def: "BTC" }, forex: { sym: "qws_fx_sym", watch: "qws_fx_watch", def: "XAUUSD" } }; // dùng chung khoá với biểu đồ cũ
-const MAX_EXTRA = 30;
 
 function useWide(q = "(min-width: 1280px)") {
   const [on, setOn] = useState(() => { try { return window.matchMedia(q).matches; } catch { return true; } });

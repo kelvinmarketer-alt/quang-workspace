@@ -63,7 +63,7 @@ export default function BodyTrack({ days, todayKey }) {
             ))}
           </div>
         )}
-        {photos.length > 2 && <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{photos.slice(1, -1).map((p) => <figure key={p.id} className="w-16 shrink-0"><img src={p.data} alt={`Ảnh ngày ${dm(p.day)}`} className="aspect-[3/4] w-full rounded-lg object-cover" /><figcaption className="flex items-center justify-between text-[10.5px] text-slate-500">{dm(p.day)}<button onClick={() => remove(p)} aria-label={`Xoá ảnh ngày ${dm(p.day)}`} className="text-slate-400 hover:text-rose-600"><Trash2 size={11} /></button></figcaption></figure>)}</div>}
+        {photos.length > 2 && <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">{photos.slice(1, -1).map((p) => <figure key={p.id} className="w-16 shrink-0"><img src={p.data} alt={`Ảnh ngày ${dm(p.day)}`} className="aspect-[3/4] w-full rounded-lg object-cover" /><figcaption className="flex items-center justify-between text-[11px] text-slate-500">{dm(p.day)}<button onClick={() => remove(p)} aria-label={`Xoá ảnh ngày ${dm(p.day)}`} className="text-slate-400 hover:text-rose-600"><Trash2 size={11} /></button></figcaption></figure>)}</div>}
         {!a && <p className="mt-2 text-[13px] text-slate-500">Chưa có ảnh. Chụp thẳng trước gương, cùng chỗ, cùng ánh sáng để dễ so sánh.</p>}
       </div>
     </Card>

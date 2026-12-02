@@ -40,7 +40,8 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const month = monthOf(Date.now());
 
   // Giá + biến động 24h cho coin trong ví (30 giây/lần khi đang xem)
-  const assets = (bn?.balances || []).map((b) => b.asset).join(",");
+  // 02/12: nhúng trong tab Tổng quan (noAssets — khối tài sản do Đầu tư vẽ, tự lấy giá) → KHÔNG hỏi giá ở đây (trước gọi trùng mỗi 30s)
+  const assets = noAssets ? "" : (bn?.balances || []).map((b) => b.asset).join(",");
   useEffect(() => {
     if (!active || !assets) return undefined;
     const load = () => fetchTickers(assets.split(",")).then((m) => { if (Object.keys(m).length) setPx((p) => ({ ...p, ...m })); });

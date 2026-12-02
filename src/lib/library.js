@@ -344,12 +344,14 @@ const LIST_COLS = "id,folder_id,title,kind,size_bytes,tags,note,source,excerpt,c
 // Bảng chưa tạo (chưa chạy SETUP-LIBRARY.sql)?
 export const isMissingTable = (error) => !!error && (/PGRST20[0-9]|42P01/.test(String(error.code || "")) || /does not exist|schema cache|Could not find the (table|function)/i.test(String(error.message || "")));
 
+// Số tài liệu tối đa tải 1 lần — chạm trần thì trang Kho báo "chỉ hiện 3.000 tài liệu mới nhất" (02/12)
+export const LIB_LIMIT = 3000;
 export const libLoad = async () => {
   const [f, d] = await Promise.all([
     supabase.from("qws_lib_folders").select("id,parent_id,name,color,created_at").order("name"),
-    supabase.from("qws_lib_docs").select(LIST_COLS).order("updated_at", { ascending: false }).limit(3000),
+    supabase.from("qws_lib_docs").select(LIST_COLS).order("updated_at", { ascending: false }).limit(LIB_LIMIT),
   ]);
-  return { folders: f.data || [], docs: d.data || [], error: f.error || d.error || null };
+  return { folders: f.data || [], docs: d.data || [], capped: (d.data?.length || 0) >= LIB_LIMIT, error: f.error || d.error || null };
 };
 // Tài liệu gắn với 1 khách (hiện ở thẻ khách trong Khách & Dự án)
 export const libByCustomer = (customerId) => supabase.from("qws_lib_docs").select("id,title,kind,updated_at").eq("customer_id", customerId).order("updated_at", { ascending: false }).limit(50);

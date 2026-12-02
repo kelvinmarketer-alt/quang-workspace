@@ -4,6 +4,7 @@
 // - Lệnh lớn + thanh lý: WebSocket realtime (aggTrade / forceOrder) — sàn KHÔNG cho lịch sử, chỉ có từ lúc mở biểu đồ.
 import { useEffect, useRef, useState } from "react";
 import { pairOf } from "./ta.js";
+import { openStream } from "./wsStream.js";
 
 const FAPI = "https://fapi.binance.com";
 const OI_PERIOD = { "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d", "1w": "1d" };
@@ -24,7 +25,7 @@ const getJson = async (url) => { const r = await fetch(url); if (!r.ok) throw ne
 const STORE = new Map(); // pair → { big: [], liq: [] }
 const storeOf = (pair) => { let s = STORE.get(pair); if (!s) STORE.set(pair, (s = { big: [], liq: [] })); return s; };
 
-// Kết nối WebSocket chung: key = sàn|mã → { ws, subs, dead }; ô cuối cùng rời đi thì đóng
+// Kết nối WebSocket chung: key = sàn|mã → { subs, close }; ô cuối cùng rời đi thì đóng
 const WS = new Map();
 function wsJoin(pair, fut, min, cb) {
   const key = `${fut ? "f" : "s"}|${pair}`;
@@ -32,34 +33,31 @@ function wsJoin(pair, fut, min, cb) {
   if (!c) {
     const s = storeOf(pair), lo = pair.toLowerCase();
     const url = fut ? `wss://fstream.binance.com/market/stream?streams=${lo}@aggTrade/${lo}@forceOrder` : `wss://stream.binance.com:9443/stream?streams=${lo}@aggTrade`; // Binance Futures chuyển luồng thị trường sang /market (đường /stream cũ không còn gửi — thử 07/11)
-    c = { subs: new Set(), dead: false, retry: null, ws: null };
-    const ping = () => c.subs.forEach((f) => f());
-    const open = () => {
-      c.ws = new WebSocket(url);
-      c.ws.onmessage = (ev) => {
-        let m; try { m = JSON.parse(ev.data); } catch { return; }
-        const d = m.data || m;
-        if (d.e === "aggTrade") {
-          const usd = +d.p * +d.q; if (usd < min) return;
-          s.big.push({ t: Math.floor(d.T / 1000), price: +d.p, usd, buy: !d.m }); // m = bên mua là maker → lệnh BÁN chủ động
-          if (s.big.length > 400) s.big.splice(0, s.big.length - 400);
-          ping();
-        } else if (d.e === "forceOrder") {
-          const o = d.o, usd = +o.ap * +o.z || +o.p * +o.q;
-          s.liq.push({ t: Math.floor(o.T / 1000), price: +o.ap || +o.p, usd, longLiq: o.S === "SELL" }); // lệnh SELL bắt buộc = long bị thanh lý
-          if (s.liq.length > 400) s.liq.splice(0, s.liq.length - 400);
-          ping();
-        }
-      };
-      c.ws.onclose = () => { if (!c.dead) c.retry = setTimeout(open, 5000); };
-    };
-    open();
+    const subs = new Set();
+    c = { subs, close: null };
+    const ping = () => subs.forEach((f) => f());
+    // 02/12: ẩn tab tạm ngắt, rớt mạng nối lại chờ tăng dần tối đa ~60s (wsStream.js)
+    c.close = openStream(url, (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      const d = m.data || m;
+      if (d.e === "aggTrade") {
+        const usd = +d.p * +d.q; if (usd < min) return;
+        s.big.push({ t: Math.floor(d.T / 1000), price: +d.p, usd, buy: !d.m }); // m = bên mua là maker → lệnh BÁN chủ động
+        if (s.big.length > 400) s.big.splice(0, s.big.length - 400);
+        ping();
+      } else if (d.e === "forceOrder") {
+        const o = d.o, usd = +o.ap * +o.z || +o.p * +o.q;
+        s.liq.push({ t: Math.floor(o.T / 1000), price: +o.ap || +o.p, usd, longLiq: o.S === "SELL" }); // lệnh SELL bắt buộc = long bị thanh lý
+        if (s.liq.length > 400) s.liq.splice(0, s.liq.length - 400);
+        ping();
+      }
+    });
     WS.set(key, c);
   }
   c.subs.add(cb);
   return () => {
     c.subs.delete(cb);
-    if (!c.subs.size) { c.dead = true; clearTimeout(c.retry); try { c.ws?.close(); } catch { /* đã đóng */ } WS.delete(key); }
+    if (!c.subs.size) { c.close(); WS.delete(key); }
   };
 }
 
