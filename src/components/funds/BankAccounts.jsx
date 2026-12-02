@@ -1,6 +1,6 @@
 // 01/12/2026: Quỹ ngân hàng — mỗi tài khoản / quỹ nhóm Techcombank là 1 quỹ; số dư + tiền vào/ra lấy từ tin báo biến động số dư
 // (bộ nghe Zalo trên máy bàn ghi vào qws_bank_tx). Chỉ chủ tài khoản thấy. Xem src/lib/bank.js.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
@@ -88,6 +88,70 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
 
   const groups = ["main", "group", "member"].map((k) => [k, accounts.filter((a) => a.kind === k)]).filter(([, a]) => a.length);
 
+  // 02/12: lịch sử chi tiêu đặt NGAY DƯỚI các TK thanh toán (trước nằm cuối, sau 13 thẻ quỹ → sếp không thấy)
+  const historyCard = (
+      <div id="bank-history" className="scroll-mt-20"><Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-slate-900">Lịch sử chi tiêu {sel ? `· ${nameOf[sel]}` : "· tất cả tài khoản"}</div>
+            <div className="text-[11px] text-slate-400">Giao dịch sếp thêm từ ảnh hiện ở đây · thêm nhầm bấm nút <b className="text-rose-500">Xoá</b> ở cuối dòng</div>
+          </div>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : spendTail })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
+            {sel && <button onClick={() => setSel(null)} className="mr-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Xem tất cả</button>}
+            <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
+            <span className="min-w-24 text-center text-xs font-bold text-slate-700">{monthVi(month)}</span>
+            <button onClick={() => setMonth(shiftM(month, 1))} disabled={month >= vnMonth(new Date().toISOString())} aria-label="Tháng sau" title="Tháng sau" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-emerald-50 p-2.5"><div className="text-[10px] font-bold uppercase text-emerald-700">Tiền vào</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-emerald-700">{formatShort(sum.in)}</div></div>
+          <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Tiền ra</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(sum.out)}</div></div>
+          <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Chênh lệch</div><div className={`mt-0.5 text-base font-extrabold tabular-nums ${sum.in - sum.out < 0 ? "text-rose-700" : "text-slate-900"}`}>{sum.in - sum.out < 0 ? "−" : ""}{formatShort(Math.abs(sum.in - sum.out))}</div></div>
+        </div>
+        {sum.byCat.length > 0 && (
+          <div className="mt-3 space-y-1.5">
+            {sum.byCat.map(([k, v]) => (
+              <div key={k} className="flex items-center gap-2 text-xs">
+                <span className="w-28 shrink-0 truncate text-slate-600">{k}</span>
+                <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${k === "Chưa phân loại" ? "bg-slate-300" : "bg-rose-400"}`} style={{ width: `${Math.max(3, (v / sum.out) * 100)}%` }} /></span>
+                <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(v)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-4 divide-y divide-slate-50">
+          {list.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}. Bấm <b>Thêm giao dịch</b> rồi tải ảnh biên lai, lưu xong sẽ hiện ở đây.</div>}
+          {list.map((t) => {
+            const isInt = internal.has(t.id);
+            const sug = suggestCat(t, txs);
+            return (
+              <div key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.amount > 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{isInt ? <Repeat size={13} /> : t.amount > 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-slate-800">{t.content || (t.amount == null ? "Tin chưa đọc được số tiền" : "—")}</div>
+                  <div className="text-[11px] text-slate-400">{timeVN(t.sent_at)} · {nameOf[t.account_tail] || `••${t.account_tail || "?"}`}{t.balance != null && ` · số dư ${formatShort(t.balance)}`}{isManualTx(t) && (t.msg_id.startsWith("img:") ? " · từ ảnh" : " · nhập tay")}{isInt && <> · <Badge tone="slate">Chuyển nội bộ</Badge></>}</div>
+                </div>
+                <span className={`shrink-0 text-sm font-extrabold tabular-nums ${t.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{t.amount != null ? signed(t.amount) : "?"}</span>
+                {isManualTx(t) && <button onClick={() => delTx(t)} aria-label="Xoá giao dịch sếp thêm" title="Xoá giao dịch này (thêm nhầm)" className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-100 px-1.5 py-1 text-[11px] font-bold text-rose-500 hover:bg-rose-50"><Trash2 size={12} /> Xoá</button>}
+                {t.amount < 0 && !isInt && (
+                  <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
+                    {sug && <button onClick={() => pickCat(t, sug)} className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán danh mục gợi ý">✓ {sug}</button>}
+                    <select id={`bank-cat-${t.id}`} aria-label="Danh mục chi" value={t.cat || ""} onChange={(e) => pickCat(t, e.target.value)} className="max-w-36 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]">
+                      <option value="">— Danh mục —</option>
+                      {cats.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
+                      {t.cat && !cats.some((c) => c.name === t.cat) && <option value={t.cat}>{t.cat}</option>}
+                    </select>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card></div>
+  );
+
   return (
     <section className="space-y-3" aria-label="Quỹ ngân hàng">
       <div className="flex flex-wrap items-end justify-between gap-2 px-3 sm:px-0">
@@ -106,7 +170,8 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
       {err && <div className="mx-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}</div>}
 
       {groups.map(([kind, arr]) => (
-        <div key={kind}>
+        <Fragment key={kind}>
+        <div>
           <div className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">{KIND_LABEL[kind]}</div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {arr.map((a) => {
@@ -163,70 +228,13 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
             })}
           </div>
         </div>
+        {kind === "main" && historyCard}
+        </Fragment>
       ))}
+      {!groups.some(([k]) => k === "main") && historyCard}
 
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm font-extrabold text-slate-900">Dòng tiền {sel ? `· ${nameOf[sel]}` : "· tất cả tài khoản"}</div>
-            <div className="text-[11px] text-slate-400">Tự có giao dịch Techcombank báo · chi tiêu khác (tiền mặt, thẻ, ví) bấm Thêm giao dịch rồi tải ảnh biên lai</div>
-          </div>
-          <div className="flex items-center gap-1">
-            <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : spendTail })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
-            {sel && <button onClick={() => setSel(null)} className="mr-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Xem tất cả</button>}
-            <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
-            <span className="min-w-24 text-center text-xs font-bold text-slate-700">{monthVi(month)}</span>
-            <button onClick={() => setMonth(shiftM(month, 1))} disabled={month >= vnMonth(new Date().toISOString())} aria-label="Tháng sau" title="Tháng sau" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight size={16} /></button>
-          </div>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <div className="rounded-xl bg-emerald-50 p-2.5"><div className="text-[10px] font-bold uppercase text-emerald-700">Tiền vào</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-emerald-700">{formatShort(sum.in)}</div></div>
-          <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Tiền ra</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(sum.out)}</div></div>
-          <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Chênh lệch</div><div className={`mt-0.5 text-base font-extrabold tabular-nums ${sum.in - sum.out < 0 ? "text-rose-700" : "text-slate-900"}`}>{sum.in - sum.out < 0 ? "−" : ""}{formatShort(Math.abs(sum.in - sum.out))}</div></div>
-        </div>
-        {sum.byCat.length > 0 && (
-          <div className="mt-3 space-y-1.5">
-            {sum.byCat.map(([k, v]) => (
-              <div key={k} className="flex items-center gap-2 text-xs">
-                <span className="w-28 shrink-0 truncate text-slate-600">{k}</span>
-                <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${k === "Chưa phân loại" ? "bg-slate-300" : "bg-rose-400"}`} style={{ width: `${Math.max(3, (v / sum.out) * 100)}%` }} /></span>
-                <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(v)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-4 divide-y divide-slate-50">
-          {list.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}. Giao dịch Techcombank mới sẽ tự hiện ở đây sau vài giây.</div>}
-          {list.map((t) => {
-            const isInt = internal.has(t.id);
-            const sug = suggestCat(t, txs);
-            return (
-              <div key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.amount > 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{isInt ? <Repeat size={13} /> : t.amount > 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-bold text-slate-800">{t.content || (t.amount == null ? "Tin chưa đọc được số tiền" : "—")}</div>
-                  <div className="text-[11px] text-slate-400">{timeVN(t.sent_at)} · {nameOf[t.account_tail] || `••${t.account_tail || "?"}`}{t.balance != null && ` · số dư ${formatShort(t.balance)}`}{isManualTx(t) && (t.msg_id.startsWith("img:") ? " · từ ảnh" : " · nhập tay")}{isInt && <> · <Badge tone="slate">Chuyển nội bộ</Badge></>}</div>
-                </div>
-                <span className={`shrink-0 text-sm font-extrabold tabular-nums ${t.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{t.amount != null ? signed(t.amount) : "?"}</span>
-                {isManualTx(t) && <button onClick={() => delTx(t)} aria-label="Xoá giao dịch sếp thêm" title="Xoá (giao dịch sếp thêm)" className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}
-                {t.amount < 0 && !isInt && (
-                  <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
-                    {sug && <button onClick={() => pickCat(t, sug)} className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán danh mục gợi ý">✓ {sug}</button>}
-                    <select id={`bank-cat-${t.id}`} aria-label="Danh mục chi" value={t.cat || ""} onChange={(e) => pickCat(t, e.target.value)} className="max-w-36 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]">
-                      <option value="">— Danh mục —</option>
-                      {cats.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
-                      {t.cat && !cats.some((c) => c.name === t.cat) && <option value={t.cat}>{t.cat}</option>}
-                    </select>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Card>
       {balImg && <BankBalanceImageModal accounts={accounts} settings={settings} setToast={setToast} onSaved={load} onClose={() => setBalImg(false)} />}
-      {txImg && <BankTxImageModal accounts={accounts} txs={txs} tail={txImg.tail} cats={cats} settings={settings} onManageCats={onManageCats} setToast={setToast} onSaved={load} onClose={() => setTxImg(null)} />}
+      {txImg && <BankTxImageModal accounts={accounts} txs={txs} tail={txImg.tail} cats={cats} settings={settings} onManageCats={onManageCats} setToast={setToast} onSaved={() => { load(); setTimeout(() => document.getElementById("bank-history")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }} onClose={() => setTxImg(null)} />}
     </section>
   );
 }
