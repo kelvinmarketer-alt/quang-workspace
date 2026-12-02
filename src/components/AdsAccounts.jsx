@@ -5,6 +5,9 @@ import { supabase } from "../lib/supabase.js";
 import GADS_SCRIPT from "../../supabase/gads-script.js?raw";
 import { ask } from "./ConfirmDialog.jsx";
 import { useData } from "../lib/store.jsx";
+import { dropReportCache } from "../lib/reports.js";
+import { dropChannelCache } from "../lib/channelCache.js";
+import { saveFoundAccounts } from "../lib/metaAccounts.js";
 import { loadHealth, agoVI } from "../lib/adsTokenHealth.js";
 import ConnHint from "./ConnHint.jsx";
 
@@ -47,7 +50,9 @@ function GoogleSection() {
   const [script, setScript] = useState("");
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState("");
-  const refresh = async () => {
+  // changed=true: vừa sửa/xoá → báo cáo + thẻ khách tải lại (02/12: trước giữ số/gắn cũ tới 20 phút hoặc tới khi tải lại app)
+  const refresh = async (changed) => {
+    if (changed) { dropReportCache(); dropChannelCache(); }
     try { setList((await call({ mode: "gads_list" })).accounts || []); } catch (e) { setErr(e.message || String(e)); }
   };
   useEffect(() => { refresh(); }, []);
@@ -58,10 +63,10 @@ function GoogleSection() {
     catch (e) { setErr(e.message || String(e)); }
   };
   const copy = async () => { try { await navigator.clipboard.writeText(script); setCopied(true); } catch { setErr("Không copy được — bôi đen ô script rồi Ctrl/Cmd+C"); } };
-  const update = async (cid, patch) => { try { await call({ mode: "gads_update", cid, patch }); await refresh(); } catch (e) { setErr(e.message || String(e)); } };
+  const update = async (cid, patch) => { try { await call({ mode: "gads_update", cid, patch }); await refresh(true); } catch (e) { setErr(e.message || String(e)); } };
   const remove = async (a) => {
     if (!await ask(`Xoá "${a.name}" và toàn bộ số liệu Google đã lưu của tài khoản này?`)) return;
-    try { await call({ mode: "gads_delete", cid: a.customer_id }); await refresh(); } catch (e) { setErr(e.message || String(e)); }
+    try { await call({ mode: "gads_delete", cid: a.customer_id }); await refresh(true); } catch (e) { setErr(e.message || String(e)); }
   };
   const ago = (t) => { if (!t) return "chưa đồng bộ"; const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 60 ? `${m} phút trước` : `${Math.round(m / 60)} giờ trước`; };
   return (
@@ -126,7 +131,8 @@ export default function AdsAccounts() {
   const [newTok, setNewTok] = useState({}); // id -> token mới
   const [health] = useState(loadHealth); // 11/11: tình trạng token theo lần tải gần nhất ở trang Quảng cáo (trên máy này)
 
-  const refresh = async () => {
+  const refresh = async (changed) => {
+    if (changed) { dropReportCache(); dropChannelCache(); }
     setErr("");
     // 13/11: kèm hạn token (máy chủ hỏi Facebook)
     try { setList((await call({ mode: "config_list", health: true })).accounts || []); } catch (e) { setErr(e.message || String(e)); }
@@ -147,19 +153,19 @@ export default function AdsAccounts() {
     if (!accounts.length) return;
     setBusy(true); setErr("");
     try {
-      await call({ mode: "config_save", token: token.trim(), accounts: accounts.map((a, i) => ({ ...a, sort: list.length + i })) });
-      setMsg(`Đã lưu ${accounts.length} tài khoản.`); setToken(""); setFound(null); await refresh();
+      await saveFoundAccounts(call, token.trim(), accounts.map((a, i) => ({ ...a, sort: list.length + i })));
+      setMsg(`Đã lưu ${accounts.length} tài khoản.`); setToken(""); setFound(null); await refresh(true);
     } catch (e) { setErr(e.message || String(e)); }
     setBusy(false);
   };
   const update = async (id, patch) => {
     setErr("");
-    try { await call({ mode: "config_update", id, patch }); await refresh(); } catch (e) { setErr(e.message || String(e)); }
+    try { await call({ mode: "config_update", id, patch }); await refresh(true); } catch (e) { setErr(e.message || String(e)); }
   };
   const remove = async (a) => {
     if (!await ask(`Xoá "${a.name}" khỏi module Quảng cáo? (Không ảnh hưởng tài khoản trên Facebook)`)) return;
     setErr("");
-    try { await call({ mode: "config_delete", id: a.id }); await refresh(); } catch (e) { setErr(e.message || String(e)); }
+    try { await call({ mode: "config_delete", id: a.id }); await refresh(true); } catch (e) { setErr(e.message || String(e)); }
   };
   const setF = (id, patch) => setFound((f) => f.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 

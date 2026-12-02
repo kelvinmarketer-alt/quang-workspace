@@ -16,6 +16,8 @@ import { OFFICE_URL } from "../lib/office.js";
 import { ask } from "./ConfirmDialog.jsx";
 import { useMeasureSkip } from "./MeasureAlerts.jsx";
 import ConnHint from "./ConnHint.jsx";
+import { saveFoundAccounts } from "../lib/metaAccounts.js";
+import { channelCacheVer } from "../lib/channelCache.js";
 import { jobKind } from "../lib/selectors.js";
 
 const call = async (body) => { const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body }); if (error || data?.error) throw new Error(error?.message || data.error); return data; };
@@ -29,6 +31,7 @@ const keyOf = (kind, x) => (kind === "web" ? x : x.id);
 const label = (kind, x) => (kind === "web" ? x : x.name);
 
 let CACHE = null, LOADING = null; // 1 lần tải / phiên mở app, dùng chung thẻ khách + job
+let CACHE_VER = -1;
 async function loadLists(settings) {
   const [meta, gads, web, pages] = await Promise.all([
     call({ mode: "config_list" }).then((d) => (d.accounts || []).map((a) => ({ ...a, kind: "meta" }))).catch(() => []),
@@ -43,9 +46,10 @@ function useChannels() {
   const { customerList = [], settings = {}, isOwner } = useData();
   const [lists, setLists] = useState(CACHE);
   const reload = async (force) => {
-    if (!force && CACHE) return setLists(CACHE);
+    if (!force && CACHE && CACHE_VER === channelCacheVer()) return setLists(CACHE);
+    const v = channelCacheVer();
     LOADING = LOADING || loadLists(settings).finally(() => { LOADING = null; });
-    CACHE = await LOADING; setLists({ ...CACHE });
+    CACHE = await LOADING; CACHE_VER = v; setLists({ ...CACHE });
   };
   useEffect(() => { if (isOwner) reload(false); }, [isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
   const links = settings.reportLinks || {};
@@ -268,7 +272,7 @@ function NewMetaAccount({ custId, custName, onDone }) {
     const picked = (found || []).filter((a) => a.pick); if (!picked.length) return;
     setBusy(true); setErr("");
     try {
-      await call({ mode: "config_save", token: token.trim(), accounts: picked });
+      await saveFoundAccounts(call, token.trim(), picked);
       for (const a of picked) await call({ mode: "config_update", id: a.id, patch: { cust: custId } });
       dropReportCache(); setToken(""); setFound(null); onDone?.();
     } catch (e) { setErr(e.message || String(e)); }

@@ -11,6 +11,7 @@ import { baselineOf, judge } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort } from "../../lib/format.js";
 import { loadAccountAds, statusOf } from "../../lib/fbAds.js";
 import { useData } from "../../lib/store.jsx";
+import { dropReportCache } from "../../lib/reports.js";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -163,7 +164,7 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
               </ResponsiveContainer>
             </div>
           )}
-          {isOwner && a.group === "conv" && <KpiBox a={a} kpi={kpi} onSave={(v) => setSettings({ adsTargets: { ...(settings.adsTargets || {}), [a.id]: v } })} />}
+          {isOwner && a.group === "conv" && <KpiBox a={a} kpi={kpi} onSave={(v) => { dropReportCache(); setSettings({ adsTargets: { ...(settings.adsTargets || {}), [a.id]: v } }); }} />}
           {isOwner && <BalanceBox a={a} onChanged={onChanged} />}
           {a.group === "conv" && <RealResults acc={a} since={since} until={until} spend={t.spend} />}
           {a.issues?.length > 0 && (

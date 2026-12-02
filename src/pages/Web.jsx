@@ -4,6 +4,8 @@ import { Globe, RefreshCw, ArrowLeft, Sparkles, Loader2, AlertTriangle, Trending
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Card, Badge, DateField } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
+import { dropReportCache } from "../lib/reports.js";
+import { dropChannelCache } from "../lib/channelCache.js";
 import { buildSites, loadSiteSummary, loadSiteDetail, rangesOf, pctChange, expectedCtr, freshText, lagDays, latestOf, lastDataDate } from "../lib/webData.js";
 import { listGoogleProps } from "../lib/google.js";
 import { Star, Bot, CalendarClock } from "lucide-react";
@@ -390,8 +392,8 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
           {sum?.verdict && <Badge tone={sum.verdict.tone}>{sum.verdict.label}</Badge>}
           {owner && <div className="flex w-full items-center gap-1.5 text-[12px] sm:ml-auto sm:w-auto">
             <span className="text-slate-400">GA4:</span>
-            <select value={gaOverride[site.domain] || site.ga || ""} onChange={(e) => onGa(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] sm:max-w-[200px] sm:flex-none">
-              <option value="">— không ghép —</option>
+            <select value={gaOverride[site.domain] || site.ga || "none"} onChange={(e) => onGa(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] sm:max-w-[200px] sm:flex-none">
+              <option value="none">— không ghép —</option>
               {gaProps.map((p) => <option key={p.prop_id} value={p.prop_id}>{p.name}</option>)}
             </select>
             <button onClick={onHide} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-500 hover:text-rose-600"><EyeOff size={13} /> Ẩn web</button>
@@ -669,8 +671,8 @@ export default function Web() {
       {site && (
         <SideDrawer onClose={closeSite} label={site.domain}>
         <Detail owner={isOwner} site={site} sum={sums[sk(site)]} R={R} tick={tick} gaProps={meta.gaProps} gaOverride={gaOverride} apiKey={settings.openaiKey} aiReady={settings.aiReady ?? !!settings.openaiKey}
-          onGa={(v) => { dropSite(site.domain); setSettings({ webGa: { ...gaOverride, [site.domain]: v } }); }}
-          onHide={() => { setHidden([...hidden, site.domain]); closeSite(); }} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
+          onGa={(v) => { dropSite(site.domain); dropReportCache(); dropChannelCache(); setSettings({ webGa: { ...gaOverride, [site.domain]: v } }); }}
+          onHide={() => { dropReportCache(); dropChannelCache(); setHidden([...hidden, site.domain]); closeSite(); }} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
         </SideDrawer>
       )}
       {(<>

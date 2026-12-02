@@ -60,7 +60,7 @@ async function loadAll(P, settings, adsResults) {
     const accounts = (data.accounts || []).filter((a) => !a.error);
     const diag = diagnose(accounts, { targets: settings.adsTargets || {}, adsResults: adsResults || [], since: P.since, until: P.until });
     const v = new Map(diag.accounts.map((d) => [d.id, d]));
-    return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust && a.cust !== "none" ? a.cust : null,
+    return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust || null,
       spend: a.totals?.spend || 0, results: a.totals?.results || 0, prevSpend: a.prev?.spend ?? null, prevResults: a.prev?.results ?? null,
       verdict: v.get(a.id)?.verdict || null }));
   })().catch((e) => { errors.push("Quảng cáo: " + e.message); return []; });

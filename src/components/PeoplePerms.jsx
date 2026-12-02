@@ -216,7 +216,7 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
 }
 
 export default function PeoplePerms() {
-  const { members = [], customerList = [], addMember, removeMember } = useData();
+  const { members = [], customerList = [], addMember, removeMember, setToast } = useData();
   const { user } = useAuth();
   const ownerId = user?.id;
   const [office, setOffice] = useState({ members: [], staff: [], brands: [], err: "", ready: false });
@@ -250,7 +250,7 @@ export default function PeoplePerms() {
     try {
       if (p.om) await deleteOfficeMember(ownerId, p.om.email);
       if (p.os) await deleteOfficeStaff(ownerId, p.os.email);
-    } catch { /* bảng Văn phòng AI lỗi → vẫn gỡ quyền app */ }
+    } catch (e) { setToast?.({ text: `Đã gỡ quyền app, nhưng CHƯA gỡ được khỏi Văn phòng AI: ${e.message || e}. Thử lại sau.` }); } // vẫn gỡ quyền app
     if (p.q) removeMember(p.email);
     setTick((t) => t + 1);
   };

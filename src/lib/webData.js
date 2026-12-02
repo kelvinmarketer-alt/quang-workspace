@@ -145,7 +145,8 @@ export function buildSites(props, conn, { hidden = [], gaOverride = {} } = {}) {
     const free = ga.filter((g) => !used.has(g.prop_id));
     const bare = (x) => x.replace(/\.[a-z.]+$/, "");
     // Ưu tiên trùng ĐÚNG tên miền; không có mới so phần tên (vd property "vtylogistics" ↔ vtylogistics.com) — chỉ khi property không có đuôi tên miền
-    const hit = over ? ga.find((g) => g.prop_id === over)
+    // "none" = sếp chọn "— không ghép —" (02/12: trước lưu "" nên app tự ghép lại property cũ)
+    const hit = over === "none" ? null : over ? ga.find((g) => g.prop_id === over)
       : free.find((g) => domainOf(g.name) === s.domain) || free.find((g) => !/\./.test(domainOf(g.name)) && domainOf(g.name) === bare(s.domain));
     if (hit) { s.ga = hit.prop_id; s.gaName = hit.name; used.add(hit.prop_id); }
   }

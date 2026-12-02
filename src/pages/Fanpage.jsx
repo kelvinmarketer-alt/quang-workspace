@@ -4,6 +4,8 @@ import { RefreshCw, ArrowLeft, Sparkles, Loader2, AlertTriangle, EyeOff, Eye, Ex
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
+import { dropReportCache } from "../lib/reports.js";
+import { dropChannelCache } from "../lib/channelCache.js";
 import { listPages, loadPageSummary, loadPagePosts, fbRanges, pageVerdict, comparePeriods, sumClicks, topEngaged } from "../lib/fbPages.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { aiPageAnalysis } from "../lib/ai.js";
@@ -368,7 +370,7 @@ export default function Fanpage() {
 
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Hiệu quả Fanpage.</div></Card>;
   const page = sel && pages?.find((p) => String(p.page_id) === sel);
-  const setHidden = (l) => setSettings({ fbHidden: l });
+  const setHidden = (l) => { dropReportCache(); dropChannelCache(); setSettings({ fbHidden: l }); };
   const openPage = (id) => { const n = new URLSearchParams(sp); n.set("page", id); setSp(n, { state: { qwsList: true } }); };
   const closePage = () => { if (loc.state?.qwsList) nav(-1); else { const n = new URLSearchParams(sp); n.delete("page"); setSp(n, { replace: true }); } };
 
