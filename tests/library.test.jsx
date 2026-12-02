@@ -318,6 +318,19 @@ describe("trang Kho tài liệu", () => {
     await mount();
     expect(screen.getByText("Kho đang trống")).toBeTruthy();
   });
+
+  it("02/12: kho lớn → hiện 100 thẻ, 'Xem thêm' hiện tiếp; chạm trần 3.000 → cảnh báo", async () => {
+    const many = Array.from({ length: 230 }, (_, i) => ({ id: `m${i}`, folder_id: null, title: `Tài liệu mẫu ${i}`, kind: "md", size_bytes: 10, tags: [], note: "", source: null, excerpt: "", created_at: "2026-11-01T00:00:00Z", updated_at: `2026-11-01T00:${String(i % 60).padStart(2, "0")}:00Z` }));
+    L.libLoad.mockResolvedValue({ folders: [], docs: many, capped: true, error: null });
+    await mount();
+    expect(cardTitles().length).toBe(100);
+    expect(screen.getByText(/chỉ tải 3\.000 tài liệu/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Xem thêm/ })); });
+    expect(cardTitles().length).toBe(200);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Xem thêm \(30/ })); });
+    expect(cardTitles().length).toBe(230);
+    expect(screen.queryByRole("button", { name: /Xem thêm/ })).toBeNull();
+  });
 });
 
 // ───────────── Hàm máy chủ qws-lib (phần thuần) ─────────────
