@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Cpu, Square, Play, Loader2, RefreshCw, Server, ListChecks, BarChart3, GitCompare, ScrollText, ChevronDown, ShieldAlert } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Card } from "../components/ui.jsx";
@@ -78,8 +78,9 @@ export default function CoinMT5({ active }) {
   // 03/12: giờ app đọc lần gần nhất + đang đọc (nút Làm mới quay) · lịch sử lệnh hiện 60 rồi "Xem thêm" (trước cắt im lặng ở 60)
   const [loadedAt, setLoadedAt] = useState(0), [loading, setLoading] = useState(false), [showN, setShowN] = useState(60);
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → bỏ phản hồi cũ về muộn
+  const loadSeq = useRef(0);
   const load = async (ok = () => true) => {
-    setLoading(true);
+    const me = ++loadSeq.current; setLoading(true);
     try {
       const { data, error } = await supabase.from(T).select("id,data,updated_at");
       if (!ok()) return;
@@ -88,7 +89,7 @@ export default function CoinMT5({ active }) {
       const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
       setSt(row("status")); setHist(row("history")); setCmd(row("command")); setLoaded(true); setLoadedAt(Date.now());
     } catch (e) { if (ok()) setErr(e.message || String(e)); }
-    finally { if (ok()) setLoading(false); }
+    finally { if (me === loadSeq.current) setLoading(false); } // 03/12: lượt MỚI NHẤT xong là tắt vòng quay (kể cả khi đã ngừng đọc định kỳ)
   };
   const reload = usePoll(load, 20000, !!active);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 12000); return () => clearTimeout(t); }, [note]);

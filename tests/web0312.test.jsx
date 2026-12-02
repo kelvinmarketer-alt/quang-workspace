@@ -200,7 +200,7 @@ describe("trang Website", () => {
     expect(G.props).toBe(1);
     expect(card("a.vn").textContent).toContain("1.234"); // không nháy về khung xám
     expect(card("a.vn").getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByRole("button", { name: /Đang tải/ }).disabled).toBe(true); // chống bấm Làm mới chồng
+    expect(screen.getByRole("button", { name: /Đang tải/ }).getAttribute("aria-busy")).toBe("true") // 03/12: nút không khoá (lượt treo vẫn bấm lại được), chỉ báo đang tải; // chống bấm Làm mới chồng
     await act(async () => { d.ok(gscRow(2500)); await d.p; });
     await flush();
     expect(card("a.vn").textContent).toContain("2.500");

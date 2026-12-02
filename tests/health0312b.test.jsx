@@ -135,3 +135,21 @@ describe("03/12 Sức khoẻ — tiện ích", () => {
     expect(sameChartProps(mk(70.5), mk(70.6))).toBe(false);
   });
 });
+
+// 03/12 (soát vòng 2): số đơn có dấu giờ sửa → bản sửa SAU thắng khi gộp 2 máy
+import { mergeDay as mergeDay2 } from "../src/lib/healthStore.js";
+describe("mergeDay — số đơn theo dấu giờ sửa", () => {
+  it("máy cầm bản cũ không đè bước / buổi tập máy kia vừa ghi", () => {
+    const stale = { steps: 1000, water: [{ t: 1, ml: 250 }, { t: 9, ml: 250 }], _at: { steps: 100 } };
+    const fresh = { steps: 8000, gym: { ex: [{ id: "a" }] }, water: [{ t: 1, ml: 250 }], _at: { steps: 500, gym: 500 } };
+    const m = mergeDay2(stale, fresh);
+    expect(m.steps).toBe(8000);
+    expect(m.gym).toEqual({ ex: [{ id: "a" }] });
+    expect(m.water).toHaveLength(2);
+    expect(m._at).toEqual({ steps: 500, gym: 500 });
+  });
+  it("bản trong máy sửa sau → giữ bản trong máy; dữ liệu cũ không dấu giờ → như trước (giữ bản trong máy)", () => {
+    expect(mergeDay2({ weight: 70, _at: { weight: 900 } }, { weight: 72, _at: { weight: 100 } }).weight).toBe(70);
+    expect(mergeDay2({ weight: 70 }, { weight: 72 }).weight).toBe(70);
+  });
+});

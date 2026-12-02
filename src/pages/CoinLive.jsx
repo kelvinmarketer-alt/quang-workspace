@@ -71,11 +71,13 @@ function useLivePx(syms, enabled) {
     if (!enabled || !key) { setOn(false); return undefined; }
     const list = key.split(","), buf = {}; let dirty = false, ws = null, stop = false, paused = false, retry = 0, timer = null;
     const connect = () => {
-      ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${list.map((x) => `${x.toLowerCase()}@miniTicker`).join("/")}`);
-      ws.onopen = () => { retry = 0; setOn(true); };
-      ws.onmessage = (m) => { try { const d = JSON.parse(m.data)?.data; if (d?.s && +d.c > 0) { buf[d.s] = +d.c; dirty = true; } } catch { /* bỏ qua gói lỗi */ } };
-      ws.onclose = () => { setOn(false); if (!stop && !paused) timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
-      ws.onerror = () => { try { ws.close(); } catch { /* đã đóng */ } };
+      // 03/12: mỗi luồng tự kiểm "mình còn là luồng hiện tại" — ẩn/hiện tab nhanh, luồng cũ đóng muộn KHÔNG mở thêm luồng thừa
+      const sock = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${list.map((x) => `${x.toLowerCase()}@miniTicker`).join("/")}`);
+      ws = sock;
+      sock.onopen = () => { if (ws !== sock) return; retry = 0; setOn(true); };
+      sock.onmessage = (m) => { try { const d = JSON.parse(m.data)?.data; if (d?.s && +d.c > 0) { buf[d.s] = +d.c; dirty = true; } } catch { /* bỏ qua gói lỗi */ } };
+      sock.onclose = () => { if (ws !== sock) return; setOn(false); if (!stop && !paused) timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
+      sock.onerror = () => { try { sock.close(); } catch { /* đã đóng */ } };
     };
     connect();
     const tick = setInterval(() => {
@@ -86,7 +88,7 @@ function useLivePx(syms, enabled) {
     const vis = () => {
       if (document.hidden) { paused = true; clearTimeout(timer); try { ws?.close(); } catch { /* đã đóng */ } return; }
       paused = false;
-      if (!ws || ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); }
+      if (!ws || ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); } // luồng cũ đang đóng (2) → mở luồng mới; onclose của luồng cũ tự bỏ qua
     };
     document.addEventListener("visibilitychange", vis);
     return () => { stop = true; clearTimeout(timer); clearInterval(tick); document.removeEventListener("visibilitychange", vis); try { ws?.close(); } catch { /* đã đóng */ } };
@@ -105,8 +107,9 @@ export default function CoinLive({ active }) {
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → phản hồi cũ về muộn KHÔNG đè số mới
   // (trước: bấm "Dừng" → đọc nhanh 3 giây/lần, lượt 20 giây cũ về sau có thể hiện lại trạng thái trước khi dừng).
   const [loading, setLoading] = useState(false), [loadedAt, setLoadedAt] = useState(0);
+  const loadSeq = useRef(0);
   const load = async (ok = () => true) => {
-    setLoading(true);
+    const me = ++loadSeq.current; setLoading(true);
     try {
       const { data, error } = await supabase.from("qws_live_bot").select("id,data,updated_at");
       if (!ok()) return;
@@ -115,7 +118,7 @@ export default function CoinLive({ active }) {
       const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
       setSt(row("status")); setCmd(row("command")); setHist(row("history")); setLoadedAt(Date.now());
     } catch (e) { if (ok()) setErr(e.message || String(e)); }
-    finally { if (ok()) setLoading(false); }
+    finally { if (me === loadSeq.current) setLoading(false); } // 03/12: lượt MỚI NHẤT xong là tắt vòng quay (kể cả khi đã ngừng đọc định kỳ)
   };
   // 14/11: vừa bấm Dừng / Chạy lại / Đóng hết / Lưu → đọc trạng thái mỗi 3 giây trong 2 phút (bình thường 20 giây)
   const [fastUntil, setFastUntil] = useState(0);
