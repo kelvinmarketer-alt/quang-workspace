@@ -4,21 +4,38 @@ import { Card, StatCard, Badge, formatShort, MoneyInput, DateField } from "../co
 import { useData } from "../lib/store.jsx";
 import { EXPENSE_CATEGORIES } from "../data/seed.js";
 import { monthlyOperatingCost, expensesInRange } from "../lib/selectors.js";
-import { todayISO, fmtDateVI } from "../lib/format.js";
+import { fmtDateVI } from "../lib/format.js";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
+import { vnToday } from "../lib/vnTime.js";
+import { diffPatch } from "../lib/financeUtil.js";
+
+const todayISO = () => vnToday(); // 03/12: "hôm nay" / tháng này theo giờ VN
 
 const CAT_TONE = { "AI": "violet", "App": "indigo", "Khác": "slate" };
 const REC = { monthly: ["Hằng tháng", "rose"], yearly: ["Hằng năm", "amber"], once: ["1 lần", "slate"], stopped: ["Đã dừng / hết hạn", "slate"] };
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 const num = (v) => Number(String(v ?? "").replace(/[^\d]/g, "")) || 0;
 
+// 03/12: kiểm tra form chi phí — thiếu ngày bắt đầu thì khoản chi KHÔNG BAO GIỜ được tính (trước lưu được, số chi phí âm thầm thiếu);
+// "gia hạn đến" trước ngày bắt đầu cũng vậy. Số tiền quá lớn (gõ thừa số 0) → chặn.
+export const MAX_EXPENSE = 1e12;
+export function expenseFormErrors(f) {
+  const amt = num(f?.amount);
+  return {
+    name: !(f?.name || "").trim(),
+    amount: !amt || amt > MAX_EXPENSE,
+    date: !/^\d{4}-\d{2}-\d{2}$/.test(f?.date || ""),
+    endDate: !!(f?.endDate && f?.recurring !== "once" && f?.date && f.endDate < f.date),
+  };
+}
+
 function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
   const [f, setF] = useState(initial || { name: "", category: EXPENSE_CATEGORIES[0], amount: "", date: todayISO(), recurring: "monthly", note: "", active: true });
   const [plan, setPlan] = useState(null); // đổi gói: null | { date, amount }
   const [tried, setTried] = useState(false); // đã bấm Lưu khi còn thiếu → tô đỏ ô thiếu
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
-  const miss = { name: !(f.name || "").trim(), amount: !num(f.amount) };
-  const ok = !miss.name && !miss.amount;
+  const miss = expenseFormErrors(f);
+  const ok = !miss.name && !miss.amount && !miss.date && !miss.endDate;
   const errCls = (bad) => (tried && bad ? " !border-rose-400 bg-rose-50/40" : "");
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
@@ -36,7 +53,7 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
             <select value={f.category} onChange={(e) => set("category", e.target.value)} className={inputCls}>{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">Số tiền</span>
             <MoneyInput value={f.amount} onChange={(v) => set("amount", v)} className={inputCls + errCls(miss.amount)} placeholder="500.000" />
-            {tried && miss.amount && <span className="mt-1 block text-[11px] font-semibold text-rose-600">Nhập số tiền &gt; 0</span>}</label>
+            {tried && miss.amount && <span className="mt-1 block text-[11px] font-semibold text-rose-600">{num(f.amount) > MAX_EXPENSE ? "Số tiền quá lớn — kiểm tra số 0" : "Nhập số tiền > 0"}</span>}</label>
         </div>
         <div className="mb-3 grid grid-cols-2 gap-3">
           <div><span className="mb-1 block text-sm font-semibold text-slate-600">Chu kỳ</span>
@@ -47,7 +64,8 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
             </div>
           </div>
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">{f.recurring === "once" ? "Ngày chi" : "Bắt đầu từ"}</span>
-            <DateField value={f.date} onChange={(v) => set("date", v)} className={inputCls} /></label>
+            <DateField value={f.date} onChange={(v) => set("date", v)} className={inputCls + errCls(miss.date)} />
+            {tried && miss.date && <span className="mt-1 block text-[11px] font-semibold text-rose-600">Chọn ngày</span>}</label>
         </div>
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="VD: gói năm, dùng cho job VTY…" /></label>
@@ -57,7 +75,8 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
         </button>
         {f.recurring !== "once" && (
           <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Gia hạn đến <span className="font-normal text-slate-400">· để trống nếu còn dùng</span></span>
-            <DateField value={f.endDate || ""} onChange={(v) => set("endDate", v)} className={inputCls} placeholder="—" /></label>
+            <DateField value={f.endDate || ""} onChange={(v) => set("endDate", v)} className={inputCls + errCls(miss.endDate)} placeholder="—" />
+            {miss.endDate && <span className="mt-1 block text-[11px] font-semibold text-rose-600">Ngày gia hạn trước ngày bắt đầu → khoản chi sẽ không được tính</span>}</label>
         )}
         {initial?.id && f.recurring !== "once" && (
           <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3">
@@ -81,7 +100,7 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
           </div>
         )}
         <button onClick={() => { if (!ok) return setTried(true); onSave({ ...f, name: f.name.trim(), amount: num(f.amount) }); onClose(); }} aria-disabled={!ok} className={`w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 ${ok ? "" : "cursor-not-allowed opacity-40 shadow-none"}`}>Lưu chi phí</button>
-        {!ok && <div className={`mt-1.5 text-center text-[11px] font-semibold ${tried ? "text-rose-600" : "text-slate-400"}`}>Còn thiếu: {[miss.name && "tên khoản chi", miss.amount && "số tiền"].filter(Boolean).join(", ")}</div>}
+        {!ok && <div className={`mt-1.5 text-center text-[11px] font-semibold ${tried ? "text-rose-600" : "text-slate-400"}`}>Còn thiếu / sai: {[miss.name && "tên khoản chi", miss.amount && "số tiền", miss.date && "ngày", miss.endDate && "ngày gia hạn"].filter(Boolean).join(", ")}</div>}
       </div>
     </div>
   );
@@ -94,7 +113,9 @@ function ExpenseBatchModal({ onClose, onSave }) {
   const setRow = (key, patch) => setRows((p) => p.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => setRows((p) => [...p, blank()]);
   const delRow = (key) => setRows((p) => (p.length > 1 ? p.filter((r) => r.key !== key) : p));
-  const valid = rows.filter((r) => r.name.trim() && num(r.amount) > 0);
+  const valid = rows.filter((r) => r.name.trim() && num(r.amount) > 0 && num(r.amount) <= MAX_EXPENSE && r.date);
+  // 03/12: dòng gõ dở (có tên mà thiếu số tiền / ngày, hoặc có tiền mà thiếu tên) trước bị BỎ QUA không báo → nói rõ trước khi lưu
+  const partial = rows.filter((r) => (r.name.trim() || num(r.amount) > 0) && !valid.includes(r)).length;
   const save = () => { if (!valid.length) return; onSave(valid.map((r) => ({ name: r.name.trim(), category: r.category, amount: num(r.amount), recurring: r.recurring, date: r.date, active: true }))); onClose(); };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
@@ -122,6 +143,7 @@ function ExpenseBatchModal({ onClose, onSave }) {
           <button onClick={addRow} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 py-2 text-sm font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600"><Plus size={15} /> Thêm dòng</button>
         </div>
         <div className="border-t border-slate-100 p-4">
+          {partial > 0 && <div className="mb-2 text-center text-[11px] font-semibold text-amber-600">{partial} dòng còn thiếu tên / số tiền / ngày — sẽ không được lưu</div>}
           <button onClick={save} disabled={!valid.length} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Lưu {valid.length || ""} chi phí</button>
         </div>
       </div>
@@ -141,11 +163,11 @@ export default function Expenses() {
   const [picked, setPicked] = useState(() => new Set());
   const [selMode, setSelMode] = useState(false); // điện thoại: chỉ hiện ô tick khi bấm "Chọn"
 
-  const now = new Date();
-  const mFrom = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const mTo = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()).padStart(2, "0")}`;
+  const todayVN = todayISO();
+  const mFrom = `${todayVN.slice(0, 7)}-01`;
+  const mTo = `${todayVN.slice(0, 7)}-${String(new Date(Number(todayVN.slice(0, 4)), Number(todayVN.slice(5, 7)), 0).getDate()).padStart(2, "0")}`;
 
-  const burn = monthlyOperatingCost(expenses);
+  const burn = monthlyOperatingCost(expenses, todayVN);
   const thisMonth = useMemo(() => expensesInRange(expenses, mFrom, mTo).total, [expenses, mFrom, mTo]);
   // 01/11: khoản ĐÃ HẾT HẠN (qua "gia hạn đến") không còn tính là đang chi — khớp ô "Chi phí cố định / tháng"
   const todayK = todayISO();
@@ -310,11 +332,11 @@ export default function Expenses() {
         )}
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
           <CalendarClock size={15} className="mt-0.5 shrink-0 text-slate-400" />
-          <span>Các chi phí này được <b>trừ vào lợi nhuận</b> ở mục <b>Kế toán</b> (Lợi nhuận ròng = Lợi nhuận gộp − Chi phí vận hành trong kỳ). Khoản "tạm dừng" không tính.</span>
+          <span>Các chi phí này được <b>trừ vào lợi nhuận</b> ở mục <b>Kế toán</b> (Lợi nhuận ròng = Lợi nhuận gộp − Chi phí vận hành trong kỳ). Khoản "tạm dừng" ngừng tính <b>từ ngày dừng</b> — các tháng đã chi trước đó vẫn giữ.</span>
         </div>
       </Card>
 
-      {modal && <ExpenseModal initial={modal.id ? modal : null} onClose={() => setModal(null)} onSave={(data) => (modal.id ? updateExpense(modal.id, data) : addExpense(data))} onChangePlan={(patch) => changeExpensePlan(modal.id, patch)} />}
+      {modal && <ExpenseModal initial={modal.id ? modal : null} onClose={() => setModal(null)} onSave={(data) => { if (!modal.id) return addExpense(data); const patch = diffPatch(modal, data); if (Object.keys(patch).length) updateExpense(modal.id, patch); }} onChangePlan={(patch) => changeExpensePlan(modal.id, patch)} />}
       {batch && <ExpenseBatchModal onClose={() => setBatch(false)} onSave={addExpensesMany} />}
     </div>
   );

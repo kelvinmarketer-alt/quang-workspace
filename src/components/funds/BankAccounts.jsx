@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
-import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBank, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBankCached, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
@@ -31,11 +31,13 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const [txImg, setTxImg] = useState(null); // 02/12: { tail } — thêm giao dịch từ ảnh / nhập tay
 
   // 02/12: đọc đủ tới tháng đang xem (trước cố định 120 ngày → lùi tháng cũ trống); tự tải lại 5 phút/lần (trước 1 phút)
+  // 03/12: đọc qua bộ nhớ đệm dùng chung (lib/bank.js loadBankCached) — lùi/tiến tháng đã đọc đủ thì không gọi lại; bấm Tải lại / Thử lại = đọc mới
   const need = daysToCover(month);
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     setBusy(true);
-    try { setData(await loadBank(need)); setErr(""); } catch (e) { setErr(e.message || "Không đọc được dữ liệu ngân hàng"); } finally { setBusy(false); }
+    try { setData(await loadBankCached(need, { force })); setErr(""); } catch (e) { setErr(e.message || "Không đọc được dữ liệu ngân hàng"); } finally { setBusy(false); }
   }, [need]);
+  const reload = useCallback(() => load(true), [load]);
   useEffect(() => {
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 5 * 60_000);
@@ -198,10 +200,10 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
             <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600" title="14 ngày qua chưa nhận tin biến động số dư nào từ Zalo — số dư theo ảnh / nhập tay của sếp"><Camera size={12} /> Cập nhật bằng ảnh / nhập tay</span>
           )}
           <button onClick={() => setBalImg(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Camera size={13} /> Cập nhật số dư từ ảnh</button>
-          <button onClick={load} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
+          <button onClick={reload} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
-      {err && <div className="mx-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}</div>}
+      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}{data ? " — đang hiện số lần đọc trước" : ""}<button onClick={reload} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
 
       {groups.map(([kind, arr]) => (
         <Fragment key={kind}>

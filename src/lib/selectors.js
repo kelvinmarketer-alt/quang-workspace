@@ -152,14 +152,16 @@ export function allInstallments(projects) {
   const out = [];
   for (const p of projects) {
     const isAds = p.category === "ADS";
-    for (const inst of p.installments || []) {
+    (p.installments || []).forEach((inst, idx) => {
       out.push({
         ...inst, isAds,
+        // 03/12: khoá ỔN ĐỊNH cho danh sách — đợt cũ thiếu id trước dùng x.id (undefined) làm key → trùng key, React vẽ lẫn dòng
+        key: `${p.id}:${inst.id != null && inst.id !== "" ? inst.id : `#${idx}`}`,
         projectId: p.id, projectName: p.name, customerId: p.customerId, customerName: p.customerName, category: p.category, service: jobKind(p),
         ...installmentMetrics(inst, isAds), // contractValue, revenue, platformDiscount, cost, grossProfit, debt, collected, spend
         serviceFee: isAds ? n(inst.serviceFee) : 0,
       });
-    }
+    });
   }
   return out.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
@@ -168,9 +170,10 @@ export function allInstallments(projects) {
 // → 1 dòng phần chênh (legacy), lấy ngày của đợt. Đợt chưa thu → không có dòng nào.
 export function receiptsOf(x) {
   const pays = Array.isArray(x?.payments) ? x.payments.filter((p) => p && Number(p.amount) > 0) : [];
-  const out = pays.filter((p) => p.date).map((p) => ({ key: `${x.projectId}:${x.id}:${p.id || p.date}`, date: p.date, amount: Number(p.amount) }));
+  const base = x?.key || `${x?.projectId}:${x?.id}`; // 03/12: đợt thiếu id → dùng khoá ổn định của allInstallments
+  const out = pays.map((p, i) => [p, i]).filter(([p]) => p.date).map(([p, i]) => ({ key: `${base}:${p.id || `${p.date}#${i}`}`, date: p.date, amount: Number(p.amount) }));
   const rest = (Number(x?.collected) || 0) - pays.reduce((a, p) => a + Number(p.amount), 0);
-  if (rest > 0 && x.date) out.push({ key: `${x.projectId}:${x.id}:_legacy`, date: x.date, amount: rest, legacy: true });
+  if (rest > 0 && x.date) out.push({ key: `${base}:_legacy`, date: x.date, amount: rest, legacy: true });
   return out;
 }
 
@@ -363,9 +366,7 @@ export function monthlyOpex(expenses, year) {
 }
 
 // "Burn rate" — chi phí cố định quy ra mỗi tháng (monthly=amount, yearly=amount/12, once bỏ qua)
-export function monthlyOperatingCost(expenses) {
-  const t = new Date();
-  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+export function monthlyOperatingCost(expenses, today = vnToday()) { // 03/12: hôm nay theo giờ VN
   return (expenses || []).filter((e) => e.active !== false && (!e.endDate || e.endDate >= today)).reduce((a, e) => {
     const amt = n(e.amount);
     if ((e.recurring || "monthly") === "monthly") return a + amt;

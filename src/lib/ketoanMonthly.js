@@ -1,6 +1,7 @@
 // 11/11: Lãi theo tháng của 1 khách + Đối soát cuối tháng (Dòng tiền).
 // CHỈ ĐỌC số — dùng lại công thức trong selectors.js để khớp Kế toán. Không đổi cách tính quỹ.
 import { installmentMetrics, projectMetrics, grossProfitToDate, expensesInRange, fundSpends } from "./selectors.js";
+import { vnToday } from "./vnTime.js";
 
 const n = (v) => Number(v) || 0;
 const pad = (x) => String(x).padStart(2, "0");
@@ -18,6 +19,31 @@ export function shiftMonth(key, k) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 export const monthKeyOf = (iso) => (iso || "").slice(0, 7);
+
+// 03/12: kỳ báo cáo theo GIỜ VIỆT NAM (trước dùng new Date() của máy → máy để múi giờ khác / trước 7h sáng lệch tháng).
+// Chỉ làm việc với chuỗi "yyyy-mm-dd" → không phụ thuộc múi giờ máy.
+export const addDaysISO = (d, k) => { const [y, m, dd] = d.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1, dd + k)); return t.toISOString().slice(0, 10); };
+export function vnPeriod(preset, cf, ct, today = vnToday()) {
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  const mk = (yy, mm) => `${yy}-${pad(mm)}`;
+  switch (preset) {
+    case "lastMonth": return monthBounds(shiftMonth(mk(y, m), -1));
+    case "thisQuarter": { const q0 = Math.floor((m - 1) / 3) * 3 + 1; return { from: monthBounds(mk(y, q0)).from, to: monthBounds(mk(y, q0 + 2)).to }; }
+    case "thisYear": return { from: `${y}-01-01`, to: `${y}-12-31` };
+    case "lastYear": return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    case "custom": return cf && ct && cf > ct ? { from: ct, to: cf } : { from: cf, to: ct }; // gõ ngược từ/đến → tự đảo
+    default: return monthBounds(mk(y, m));
+  }
+}
+// Kỳ liền trước để so sánh (tháng → tháng trước, quý → quý trước, năm → năm trước, tuỳ chọn → cùng số ngày ngay trước)
+export function vnPrevPeriod(preset, from, to) {
+  if (!from || !to) return { from, to };
+  if (preset === "thisMonth" || preset === "lastMonth") return monthBounds(shiftMonth(from.slice(0, 7), -1));
+  if (preset === "thisQuarter") { const s = shiftMonth(from.slice(0, 7), -3); return { from: monthBounds(s).from, to: monthBounds(shiftMonth(s, 2)).to }; }
+  if (preset === "thisYear" || preset === "lastYear") { const y = Number(from.slice(0, 4)) - 1; return { from: `${y}-01-01`, to: `${y}-12-31` }; }
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  return { from: addDaysISO(from, -days), to: addDaysISO(from, -1) };
+}
 export const monthName = (key) => { const [y, m] = (key || "").split("-"); return m ? `T${Number(m)}/${y}` : key; };
 
 /**
@@ -26,7 +52,7 @@ export const monthName = (key) => { const [y, m] = (key || "").split("-"); retur
  * Trả { rows: [{key, revenue, cost, grossProfit, count}] mới → cũ, đủ `months` tháng; sum: cộng các tháng; all: projectMetrics cộng mọi lúc }
  */
 export function customerMonthly(projects, customerId, { months = 12, today } = {}) {
-  const t = today || isoOf(new Date());
+  const t = today || vnToday();
   const end = monthKeyOf(t);
   const start = shiftMonth(end, -(months - 1));
   const map = new Map();
@@ -80,10 +106,10 @@ export const CLOSE_CHECKS = [
  * Chuyển / phân bổ giữa quỹ là tiền NỘI BỘ → không tính vào vào/ra, chỉ hiện riêng "Đã phân bổ".
  */
 export function monthRecon({ projects = [], expenses = [], funds = [], fundTx = [], month, today }) {
-  const t = today || isoOf(new Date());
+  const t = today || vnToday();
   const { from, to: to0 } = monthBounds(month);
   const to = to0 > t && from <= t ? t : to0; // tháng đang chạy: tính tới hôm nay
-  const dayBefore = isoOf(new Date(new Date(from + "T00:00:00").getTime() - 86400000));
+  const dayBefore = addDaysISO(from, -1);
   const inMonth = (d) => !!d && d.slice(0, 10) >= from && d.slice(0, 10) <= to;
   const fundIds = new Set(funds.map((f) => f.id));
   const company = funds.find((f) => f.role === "company");
@@ -129,6 +155,9 @@ export function monthRecon({ projects = [], expenses = [], funds = [], fundTx = 
   const broken = txs.filter((x) => x.xferId && xferCount[x.xferId] < 2);
   if (broken.length) issues.push({ level: "warn", key: "xfer", text: `${broken.length} phiếu chuyển quỹ chỉ còn 1 chiều` });
   if (cRow && cRow.end >= 0 && allocated > 0 && allocated > net) issues.push({ level: "warn", key: "overAlloc", text: `Chia ra quỹ ${Math.round(allocated).toLocaleString("vi-VN")} đ, nhiều hơn lãi tháng (dùng tiền tồn tháng trước)` });
+  // 03/12: 2 máy cùng bấm "Chuyển ngay" / ghi 1 khoản 2 lần → phiếu giống hệt (cùng quỹ, loại, ngày, số tiền, ghi chú). Chỉ cảnh báo, không tự xoá.
+  const dups = duplicateFundTx(txs);
+  if (dups.length) issues.push({ level: "warn", key: "dup", text: `${dups.length} nhóm phiếu quỹ giống hệt nhau (cùng quỹ, ngày, số tiền, ghi chú) — có thể bị ghi 2 lần: ${dups.slice(0, 3).map((g) => `${Math.round(g.amount).toLocaleString("vi-VN")} đ ngày ${g.date.slice(8, 10)}/${g.date.slice(5, 7)}`).join(", ")}` });
   const noCat = fundSpends(txs).filter((x) => !x.cat);
   if (noCat.length) issues.push({ level: "info", key: "noCat", text: `${noCat.length} khoản chi từ quỹ chưa có danh mục` });
   if (debtCount) issues.push({ level: "info", key: "debt", text: `${debtCount} đợt của tháng còn nợ ${Math.round(debt).toLocaleString("vi-VN")} đ` });
@@ -142,9 +171,22 @@ export function monthRecon({ projects = [], expenses = [], funds = [], fundTx = 
   };
 }
 
+// 03/12: nhóm phiếu quỹ trùng y hệt. Phiếu chuyển (xferId) so theo cặp: 2 cặp chuyển cùng chiều, cùng ngày, cùng số tiền, cùng ghi chú.
+export function duplicateFundTx(txs) {
+  const groups = new Map();
+  for (const x of txs || []) {
+    if (!x || !n(x.amount)) continue;
+    if (x.xferId && x.type !== "out") continue; // cặp chuyển: chỉ xét đầu RÚT (đầu nạp đi cùng)
+    const k = [x.fundId, x.type === "out" ? "out" : "in", (x.date || "").slice(0, 10), n(x.amount), String(x.note || "").trim().toLowerCase(), x.xferId ? "x" : "", x.cat || ""].join("|");
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(x);
+  }
+  return [...groups.values()].filter((g) => g.length > 1).map((g) => ({ ids: g.map((x) => x.id), fundId: g[0].fundId, date: (g[0].date || "").slice(0, 10), amount: n(g[0].amount), count: g.length }));
+}
+
 // Danh sách tháng có thể đối soát (mới → cũ): từ tháng có dữ liệu sớm nhất tới tháng này, tối đa 24
 export function reconMonths(projects, fundTx, today) {
-  const end = monthKeyOf(today || isoOf(new Date()));
+  const end = monthKeyOf(today || vnToday());
   let first = end;
   for (const p of projects || []) for (const i of p.installments || []) if (i.date && monthKeyOf(i.date) < first) first = monthKeyOf(i.date);
   for (const x of fundTx || []) if (x.date && monthKeyOf(x.date) < first) first = monthKeyOf(x.date);
