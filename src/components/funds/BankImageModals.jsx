@@ -13,6 +13,7 @@ import { usePasteImages } from "../../lib/paste.js";
 import { addBankTx, contentKey, matchBalanceRows, saveAccount, toBankTxRow, vnDay } from "../../lib/bank.js";
 
 const rid = () => Math.random().toString(36).slice(2, 9);
+const accLabel = (a) => (String(a.name || "").includes(a.tail) ? a.name : `${a.name} ••${a.tail}`);
 
 function Shell({ title, sub, onClose, children, footer }) {
   return (
@@ -125,7 +126,7 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
   const options = (r) => (
     <>
       <option value="">— Bỏ qua —</option>
-      {(accounts || []).map((a) => <option key={a.tail} value={a.tail}>{a.name} ••{a.tail}</option>)}
+      {(accounts || []).map((a) => <option key={a.tail} value={a.tail}>{accLabel(a)}</option>)}
       {r.tail?.length === 4 && !byTail[r.tail] && <option value={`new:${r.tail}`}>+ Thêm quỹ mới ••{r.tail}</option>}
     </>
   );
@@ -283,7 +284,7 @@ export function BankTxImageModal({ accounts, txs, tail, cats, settings, onManage
                 </div>
                 <MoneyInput value={String(r.amount ?? "")} onChange={(v) => upd(r.id, { amount: num(v) })} placeholder="Số tiền" className="w-28 rounded-lg border border-slate-200 px-2 py-1 text-right text-sm font-bold tabular-nums" />
                 <select id={`btx-a-${r.id}`} aria-label="Tài khoản" value={r.tail} onChange={(e) => upd(r.id, { tail: e.target.value })} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]">
-                  {accs.map((a) => <option key={a.tail} value={a.tail}>{a.name} ••{a.tail}</option>)}
+                  {accs.map((a) => <option key={a.tail} value={a.tail}>{accLabel(a)}</option>)}
                 </select>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
