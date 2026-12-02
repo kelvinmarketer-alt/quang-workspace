@@ -362,6 +362,7 @@ export default function Resources() {
   const [batch, setBatch] = useState(false);
   const [ai, setAi] = useState(false);
   const [openGroups, setOpenGroups] = useState(() => new Set());
+  const [shutF, setShutF] = useState({ key: "", set: new Set() }); // nhóm sếp thu lại trong lúc đang lọc
   const [selMode, setSelMode] = useState(false);
   const [sel, setSel] = useState(() => new Set());
   const toggleSel = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -399,8 +400,12 @@ export default function Resources() {
     return arr;
   }, [list, custName]);
   const filtering = !!(q.trim() || typeF !== "all" || custF !== "all"); // đang lọc → mở hết cho dễ thấy
-  const isOpen = (cid) => filtering || openGroups.has(cid);
-  const toggleGroup = (cid) => setOpenGroups((s) => { const n = new Set(s); n.has(cid) ? n.delete(cid) : n.add(cid); return n; });
+  // 02/12: đang lọc → mặc định mở hết, NHƯNG bấm tiêu đề vẫn thu lại được (trước bấm không ăn mà lại đảo ngầm trạng thái lúc không lọc)
+  const fkey = `${q}|${typeF}|${custF}`;
+  const shut = shutF.key === fkey ? shutF.set : null;
+  const isOpen = (cid) => (filtering ? !shut?.has(cid) : openGroups.has(cid));
+  const flip = (set, cid) => { const n = new Set(set); n.has(cid) ? n.delete(cid) : n.add(cid); return n; };
+  const toggleGroup = (cid) => (filtering ? setShutF((v) => ({ key: fkey, set: flip(v.key === fkey ? v.set : [], cid) })) : setOpenGroups((s) => flip(s, cid)));
 
   return (
     <div className="bento space-y-4 p-3 sm:p-5">

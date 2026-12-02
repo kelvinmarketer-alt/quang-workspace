@@ -94,3 +94,8 @@ export async function saveAccount(tail, patch) {
   const { error } = await supabase.from("qws_bank_accounts").upsert({ tail, ...patch, updated_at: new Date().toISOString() }, { onConflict: "owner_id,tail" });
   if (error) throw new Error(error.message);
 }
+// Đổi tên / xoá danh mục chi → giao dịch ngân hàng đang gắn tên cũ đi theo (null = về chưa phân loại)
+export async function renameBankCat(oldName, newName) {
+  const { error } = await supabase.from("qws_bank_tx").update({ cat: newName || null }).eq("cat", oldName);
+  if (error) throw new Error(error.message);
+}

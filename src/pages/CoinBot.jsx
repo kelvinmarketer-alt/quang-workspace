@@ -99,7 +99,7 @@ export default function CoinBot({ active: visible = true }) {
   const toggleStream = async (c, tf) => {
     const key = `${c}|${tf}`, cur = cfg.offStreams || [], on = cur.includes(key);
     const next = on ? cur.filter((x) => x !== key) : [...cur, key];
-    if (!on && cfg.coins.every((x) => cfg.tfs.every((t) => next.includes(`${x}|${t}`)))) return;
+    if (!on && cfg.coins.every((x) => cfg.tfs.every((t) => next.includes(`${x}|${t}`)))) return setErr("Không tắt được: đây là khung cuối cùng còn chạy — bot cần ít nhất 1 khung."); // 02/12: trước bấm không có phản hồi
     const lbl = `${c} ${TFS[tf].label}`;
     const ans = await ask(on ? `Bật lại ${lbl}?\nDemo chạy lại từ đầu phiên; bot thật áp dụng trong ~5 phút.` : `Tắt riêng ${lbl}?\nBot không quét / không vào lệnh ở khung này nữa (các khung khác của ${c} vẫn chạy). Demo chạy lại từ đầu phiên; bot thật áp dụng trong ~5 phút. Bật lại được ngay tại bảng này.`, { ok: on ? `Bật ${lbl}` : `Tắt ${lbl}`, danger: !on, input: "Lý do (không bắt buộc)…" }); if (!ans) return;
     saveWithLog({ ...session, cfg: { ...(session.cfg || {}), offStreams: next }, createdAt: Date.now() }, `${on ? "Bật lại" : "Tắt khung"} ${lbl}`, ans.text);

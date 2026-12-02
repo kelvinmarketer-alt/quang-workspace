@@ -26,15 +26,20 @@ function trimDays(days) {
 }
 
 // Hai máy cùng sửa 1 ngày: gộp thay vì đè. Nước gộp theo thời điểm uống, bữa ăn gộp theo id; số đơn (cân, eo, bước, buổi tập) lấy bản trong máy nếu có.
+// 02/12: _rm = khoá các mục đã XOÁ (ly nước, bữa ăn) → gộp không hồi sinh mục vừa xoá; gym: null = đã xoá buổi tập (khác "chưa có").
+const wKey = (w) => `w:${w.t}:${w.ml}`, mKey = (m) => `m:${m.id}`;
 export function mergeDay(local, remote) {
   if (!remote) return local; if (!local) return remote;
-  const byKey = (a, b, key) => { const m = new Map(); for (const x of [...(b || []), ...(a || [])]) m.set(key(x), x); return [...m.values()].sort((x, y) => (x.t || 0) - (y.t || 0)); };
+  const rm = new Set([...(local._rm || []), ...(remote._rm || [])]);
+  const byKey = (a, b, key) => { const m = new Map(); for (const x of [...(b || []), ...(a || [])]) if (!rm.has(key(x))) m.set(key(x), x); return [...m.values()].sort((x, y) => (x.t || 0) - (y.t || 0)); };
   const out = { ...remote, ...local };
-  if (local.water || remote.water) out.water = byKey(local.water, remote.water, (w) => `${w.t}:${w.ml}`);
-  if (local.meals || remote.meals) out.meals = byKey(local.meals, remote.meals, (m) => m.id);
-  if (!local.gym && remote.gym) out.gym = remote.gym;
+  if (local.water || remote.water) out.water = byKey(local.water, remote.water, wKey);
+  if (local.meals || remote.meals) out.meals = byKey(local.meals, remote.meals, mKey);
+  if (local.gym === undefined && remote.gym) out.gym = remote.gym;
+  if (rm.size) out._rm = [...rm].slice(-200);
   return out;
 }
+const withRm = (d, k) => [...(d._rm || []), k].slice(-200);
 
 async function pull() {
   const u = S.uid; if (!u) return;
@@ -87,12 +92,12 @@ function touch(k) { return S.dirty.includes(k) ? S.dirty : [...S.dirty, k]; }
 export function setCfg(fn) { set({ cfg: fn(withDefaults(S.cfg)), dirty: touch("cfg") }); queue(); }
 export function setDay(key, fn) { set({ days: { ...S.days, [key]: fn(S.days[key] || {}) }, dirty: touch("d:" + key) }); queue(); }
 export const addWater = (ml, key = dayKeyOf(Date.now())) => setDay(key, (d) => ({ ...d, water: [...(d.water || []), { t: Date.now(), ml }] }));
-export const undoWater = (key = dayKeyOf(Date.now())) => setDay(key, (d) => ({ ...d, water: (d.water || []).slice(0, -1) }));
+export const undoWater = (key = dayKeyOf(Date.now())) => setDay(key, (d) => { const w = (d.water || []).at(-1); return w ? { ...d, water: d.water.slice(0, -1), _rm: withRm(d, wKey(w)) } : d; });
 export const setWeight = (kg, key = dayKeyOf(Date.now())) => setDay(key, (d) => ({ ...d, weight: kg || undefined }));
 export const addMeal = (m, key = dayKeyOf(Date.now())) => setDay(key, (d) => ({ ...d, meals: [...(d.meals || []), { id: "m" + rid(), t: Date.now(), ...m }] }));
-export const removeMeal = (id, key) => setDay(key, (d) => ({ ...d, meals: (d.meals || []).filter((m) => m.id !== id) }));
+export const removeMeal = (id, key) => setDay(key, (d) => ({ ...d, meals: (d.meals || []).filter((m) => m.id !== id), _rm: withRm(d, mKey({ id })) }));
 export const setDayField = (field, value, key = dayKeyOf(Date.now())) => setDay(key, (d) => ({ ...d, [field]: value || undefined })); // waist (cm), steps
-export const setGym = (key, fn) => setDay(key, (d) => ({ ...d, gym: fn(d.gym || null) || undefined }));
+export const setGym = (key, fn) => setDay(key, (d) => ({ ...d, gym: fn(d.gym || null) || null })); // null = đã xoá (lưu được qua JSON, gộp không lấy lại bản máy khác)
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (S.dirty.length) flush(); } else refresh(60000); });

@@ -25,6 +25,7 @@ function PushPrompt() {
   const { user } = useAuth();
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pushErr, setPushErr] = useState("");
   useEffect(() => {
     if (!user) return;
     let alive = true;
@@ -38,7 +39,7 @@ function PushPrompt() {
     return () => { alive = false; };
   }, [user?.id]);
   if (!show) return null;
-  const enable = async () => { setBusy(true); try { await enablePush(user.id); setShow(false); } catch {} setBusy(false); };
+  const enable = async () => { setBusy(true); setPushErr(""); try { await enablePush(user.id); setShow(false); } catch (e) { setPushErr(e?.message || "Không bật được thông báo"); } setBusy(false); }; // 02/12: trước lỗi im lặng
   const later = () => { try { sessionStorage.setItem("qws_push_prompt_off", "1"); } catch {} setShow(false); };
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
@@ -46,6 +47,7 @@ function PushPrompt() {
       <div className="min-w-0 flex-1 text-sm">
         <div className="font-bold text-amber-800">Bật thông báo nhắc việc & sự kiện?</div>
         <div className="text-[12px] text-amber-700">Nhận nhắc quỹ đến hạn, việc, sự kiện & cập nhật thu/chi kể cả khi đóng app.</div>
+        {pushErr && <div role="alert" className="mt-1 text-[12px] font-semibold text-rose-600">{pushErr}</div>}
       </div>
       <div className="flex shrink-0 gap-2">
         <button onClick={later} className="rounded-xl px-3 py-2 text-sm font-bold text-amber-700 hover:bg-amber-100">Để sau</button>

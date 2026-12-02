@@ -5,6 +5,9 @@ import { supabase, WORKSPACE_TABLE } from "./supabase.js";
 import { ALL_FEATURES, ALL_KEYS, FEATURE_WRITES, OWNER_ONLY_WRITES, memberAccess, memberScope, SCOPE_BLOCKED } from "./permissions.js";
 import { merge3, deepEqual } from "./merge.js";
 import { toLuongProject } from "./selectors.js";
+// Trường TÍNH SẴN của dòng khách ở trang Khách (Customers.jsx rows) — không được lưu vào customerList
+const CUST_CALC = ["projects", "debt", "revenue", "grossProfit", "projectCount", "lastIncome", "jobs"];
+const stripCustCalc = (c) => { if (!CUST_CALC.some((k) => k in c)) return c; const o = { ...c }; for (const k of CUST_CALC) delete o[k]; return o; };
 import { deriveKey, encryptJSON, decryptJSON, newSalt, PIN_ITER } from "./crypto.js";
 
 const PRIVATE_TABLE = "qws_private";
@@ -115,6 +118,8 @@ function migrate(s) {
     merged.catsV5 = true;
   }
   merged.settings = { ...SEED_SETTINGS, ...(merged.settings || {}) };
+  // 02/12: "Sửa khách" từng lưu cả số tính sẵn (bản sao dự án, công nợ…) vào khách → khối dữ liệu phình ~140KB. Dọn khi tải.
+  if ((merged.customerList || []).some((c) => CUST_CALC.some((k) => k in c))) merged.customerList = merged.customerList.map(stripCustCalc);
   // 13/11: mọi dự án → loại Lương, số tiền đợt = LN gộp cũ (xem toLuongProject). Lần đầu đổi: giữ bản sao số cũ
   // ở projectsBak1311 (chỉ các dự án bị đổi) để đối chiếu / khôi phục nếu cần.
   if (merged.projects.some((p) => p.category !== "Lương")) {
@@ -211,7 +216,7 @@ export function DataProvider({ children }) {
           if (row?.ok) { baseRef.current = local; baseAtRef.current = row.updated_at; saved = true; break; }
           const rem = await readRemote(owner);
           if (rem.error) throw rem.error;
-          const merged = migrate(merge3(baseRef.current, local, rem.data.data || {}));
+          const merged = migrate(merge3(baseRef.current, outgoing(stateRef.current), rem.data.data || {})); // bản mới nhất (sửa trong lúc chờ mạng không mất)
           baseRef.current = rem.data.data; baseAtRef.current = rem.data.updated_at;
           stateRef.current = merged; skipSave.current = true; setState(stateRef.current);
           continue;
@@ -233,7 +238,8 @@ export function DataProvider({ children }) {
         // XUNG ĐỘT: nơi khác đã lưu trước → gộp
         const rem = await readRemote(owner);
         if (rem.error) throw rem.error;
-        const merged = migrate(merge3(baseRef.current, local, rem.data.data || {}));
+        // 02/12: gộp bằng bản MỚI NHẤT trên máy, không phải bản chụp trước 2 lượt chờ mạng — trước sửa/xoá trong lúc đó bị mất (xoá xong lại hiện)
+        const merged = migrate(merge3(baseRef.current, outgoing(stateRef.current), rem.data.data || {}));
         baseRef.current = rem.data.data; baseAtRef.current = rem.data.updated_at;
         stateRef.current = merged;
         skipSave.current = true;
@@ -414,7 +420,7 @@ export function DataProvider({ children }) {
         setState(owner === user.id ? next : stripSecrets(next));
       } else if (owner === user.id) {
         // CHỈ chủ mới tạo dòng mới (thành viên không có dòng riêng → không tạo, tránh tách dữ liệu)
-        skipSave.current = true;
+        // 02/12: không bật skipSave ở đây (không có setState theo sau → cờ nuốt mất lần sửa đầu tiên của tài khoản mới)
         const ins = await supabase.from(WORKSPACE_TABLE).upsert({ user_id: user.id, data: stateRef.current }).select("updated_at").maybeSingle();
         baseRef.current = stateRef.current; baseAtRef.current = ins.data?.updated_at || null;
       }
@@ -539,7 +545,7 @@ export function DataProvider({ children }) {
       updateCustomer: (id, patch) =>
         setState((s) => ({
           ...s,
-          customerList: s.customerList.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+          customerList: s.customerList.map((c) => (c.id === id ? stripCustCalc({ ...c, ...patch }) : c)),
           // Đổi tên khách → đồng bộ luôn customerName đã lưu trong các dự án (tránh kẹt tên cũ)
           projects: patch.name ? s.projects.map((p) => (p.customerId === id ? { ...p, customerName: patch.name } : p)) : s.projects,
         })),
@@ -642,10 +648,22 @@ export function DataProvider({ children }) {
       // DANH MỤC CHI TIÊU
       addSpendCat: (c) =>
         setState((s) => ({ ...s, spendCats: [...(s.spendCats || []), { id: "sc" + uid(), color: "slate", ...c }] })),
-      updateSpendCat: (id, patch) =>
-        setState((s) => ({ ...s, spendCats: (s.spendCats || []).map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
-      deleteSpendCat: (id) =>
-        setState((s) => ({ ...s, spendCats: (s.spendCats || []).filter((c) => c.id !== id) })),
+      // 02/12: giao dịch lưu TÊN danh mục (t.cat) → đổi tên / xoá danh mục phải sửa theo giao dịch cũ + giao dịch ngân hàng
+      // (trước đổi tên xong thống kê vẫn gom dưới tên cũ; xoá xong giao dịch không về "chưa phân loại" để gắn lại)
+      updateSpendCat: (id, patch) => {
+        const old = (stateRef.current.spendCats || []).find((c) => c.id === id)?.name;
+        const nn = patch.name != null ? String(patch.name).trim() : null;
+        const ren = old && nn && nn !== old;
+        setState((s) => ({ ...s, spendCats: (s.spendCats || []).map((c) => (c.id === id ? { ...c, ...patch } : c)),
+          ...(ren ? { fundTx: (s.fundTx || []).map((t) => (t.cat === old ? { ...t, cat: nn } : t)) } : {}) }));
+        if (ren) import("./bank.js").then((m) => m.renameBankCat(old, nn)).catch(() => {});
+      },
+      deleteSpendCat: (id) => {
+        const old = (stateRef.current.spendCats || []).find((c) => c.id === id)?.name;
+        setState((s) => ({ ...s, spendCats: (s.spendCats || []).filter((c) => c.id !== id),
+          ...(old ? { fundTx: (s.fundTx || []).map((t) => (t.cat === old ? { ...t, cat: "" } : t)) } : {}) }));
+        // giao dịch ngân hàng (bảng riêng) giữ tên cũ: nút "Hoàn tác" chỉ khôi phục khối dữ liệu app, không khôi phục được bảng đó
+      },
       // Chuyển tiền giữa 2 quỹ = 1 phiếu rút (nguồn) + 1 phiếu nạp (đích), liên kết bằng xferId
       transferFund: (fromId, toId, amount, date, note) =>
         setState((s) => {
@@ -746,7 +764,7 @@ export function DataProvider({ children }) {
           const projects = [...s.projects];
           for (const p of parsed.projects || []) {
             const cust = findOrCreate(p.customerName, p.phone);
-            projects.unshift({
+            projects.unshift(toLuongProject({ // 02/12: như addProject — trước để nguyên loại, lần tải sau migrate đổi sang Lương và số tiền nhảy
               id: "p" + uid(), customerId: cust.id, customerName: cust.name,
               name: (p.name || "Dự án").trim(), category: p.category || "Khác", status: p.status || "doing", note: p.note || "",
               installments: (p.installments || []).map((i) => ({
@@ -754,7 +772,7 @@ export function DataProvider({ children }) {
                 amount: n(i.amount), serviceFee: n(i.serviceFee), spend: n(i.spend), refund: n(i.refund),
                 carry: n(i.carry), ctv: n(i.ctv), otherCost: n(i.otherCost), collected: n(i.collected),
               })),
-            });
+            }));
           }
           for (const c of parsed.customers || []) findOrCreate(c.name, c.phone);
           return { ...s, customerList, projects };

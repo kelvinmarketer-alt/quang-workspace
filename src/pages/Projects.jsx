@@ -37,7 +37,7 @@ const monthLabel = (iso) => { const [y, m] = (iso || "").split("-"); return m ? 
 // + 1 tháng (cùng ngày) cho nhân bản đợt định kỳ
 const addMonthISO = (iso) => { const [y, m, dd] = (iso || todayISO()).split("-").map(Number); const d = new Date(y, m, Math.min(dd, new Date(y, m + 1, 0).getDate())); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }; // 31/1 → 28/2 (không trôi sang 3/3)
 // đợt (số) -> form (chuỗi) để nạp vào InstallmentFields
-const instToForm = (x) => ({ ...x, amount: String(x.amount || ""), feeRate: String(x.feeRate ?? 20), serviceFee: String(x.serviceFee || ""), spend: String(x.spend || ""), refund: String(x.refund || ""), carry: String(x.carry || ""), ctv: String(x.ctv || ""), otherCost: String(x.otherCost || ""), collected: String(x.collected || ""),
+const instToForm = (x) => ({ ...x, amount: String(x.amount || ""), feeRate: String(x.feeRate ?? 20), serviceFee: String(x.serviceFee || ""), spend: String(x.spend || ""), refund: String(x.refund || ""), carry: String(x.carry || ""), ctv: String(x.ctv || ""), otherCost: String(x.otherCost || ""), collected: x.collected == null ? "" : String(x.collected), // 02/12: 0 = chưa nhận — trước thành "" rồi lưu lại = đã nhận đủ
   // đợt cũ ghi chi phí ở otherCost (chưa có costs[]) → đưa vào danh sách chi phí để sửa đợt không làm mất chi phí (01/11)
   costs: Array.isArray(x.costs) ? x.costs : num(x.otherCost) ? [{ label: "Chi phí khác", amount: String(x.otherCost) }] : [] });
 function instFromForm(f, isAds, isSalary) {

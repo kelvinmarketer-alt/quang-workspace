@@ -143,7 +143,7 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
     setErr(""); setMsg(tk.kind === "market" ? `Đã vào lệnh ${tk.side === 1 ? "Mua" : "Bán"} ở ${px(r.s.pos.entry)}` : `Đã đặt lệnh chờ ${tk.side === 1 ? "Mua" : "Bán"} ở ${px(r.s.pending.entry)}`);
     setS(r.s); setTk((t) => ({ ...t, entry: "", sl: "", tp: "" })); // phiếu trống cho lệnh sau (giá đã khác)
   };
-  const save = () => { if (!s) return; onSave?.(R.summary(s)); setMsg("Đã lưu phiên lên cloud"); };
+  const save = () => { if (!s || !onSave) return; onSave(R.summary(s)); setMsg("Đã lưu phiên lên cloud"); }; // 02/12: tài khoản phụ không lưu được → ẩn nút, không báo "đã lưu" giả
   const end = () => { setPlaying(false); ls.set(`${key}_cur`, null); setResume(null); setS(null); setMsg(""); setErr(""); };
 
   const btn = "flex items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-bold disabled:opacity-40";
@@ -185,7 +185,7 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
           <button onClick={() => { setPlaying(false); next(10); }} disabled={atEnd && fx} title="Tua 10 nến (dừng khi có lệnh đóng)" className={`${btn} bg-white text-slate-700 shadow-sm`}><FastForward size={14} /> 10</button>
           <button onClick={() => setPlaying((p) => !p)} disabled={atEnd && fx} title="Tự chạy / dừng (Space)" className={`${btn} ${playing ? "bg-amber-500 text-white" : "bg-indigo-600 text-white"}`}>{playing ? <Pause size={14} /> : <Play size={14} />}{playing ? "Dừng" : "Chạy"}</button>
           <div className="flex rounded-lg bg-white p-0.5 shadow-sm">{SPEEDS.map(([ms, l]) => <button key={ms} onClick={() => setSpeed(ms)} aria-pressed={speed === ms} className={`rounded-md px-1.5 py-1 text-[11px] font-extrabold ${speed === ms ? "bg-indigo-100 text-indigo-700" : "text-slate-500"}`}>{l}</button>)}</div>
-          <button onClick={save} disabled={!s.trades.length} title="Lưu kết quả phiên lên cloud" className={`${btn} bg-white text-slate-700 shadow-sm`}><Save size={14} /></button>
+          {onSave && <button onClick={save} disabled={!s.trades.length} title="Lưu kết quả phiên lên cloud" className={`${btn} bg-white text-slate-700 shadow-sm`}><Save size={14} /></button>}
           <button onClick={end} title="Kết thúc phiên (chọn ngày khác)" className={`${btn} bg-white text-slate-500 shadow-sm hover:text-rose-600`}><RotateCcw size={14} /></button>
           <button onClick={() => { setPlaying(false); onExit(); }} title="Thoát chế độ tua (phiên dở vẫn được giữ trên máy)" className={`${btn} bg-white text-slate-500 shadow-sm`}><X size={14} /></button>
         </div>
