@@ -75,20 +75,25 @@ export default function CoinMT5({ active }) {
   const { isOwner } = useData();
   const [st, setSt] = useState(null), [hist, setHist] = useState(null), [cmd, setCmd] = useState(null);
   const [missing, setMissing] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [showLog, setShowLog] = useState(false), [loaded, setLoaded] = useState(false);
+  // 03/12: giờ app đọc lần gần nhất + đang đọc (nút Làm mới quay) · lịch sử lệnh hiện 60 rồi "Xem thêm" (trước cắt im lặng ở 60)
+  const [loadedAt, setLoadedAt] = useState(0), [loading, setLoading] = useState(false), [showN, setShowN] = useState(60);
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → bỏ phản hồi cũ về muộn
   const load = async (ok = () => true) => {
+    setLoading(true);
     try {
       const { data, error } = await supabase.from(T).select("id,data,updated_at");
       if (!ok()) return;
       if (error) { if (/qws_mt5_bot|relation|does not exist|schema cache/i.test(error.message)) setMissing(true); else setErr(error.message); return; }
       setMissing(false); setErr("");
       const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
-      setSt(row("status")); setHist(row("history")); setCmd(row("command")); setLoaded(true);
+      setSt(row("status")); setHist(row("history")); setCmd(row("command")); setLoaded(true); setLoadedAt(Date.now());
     } catch (e) { if (ok()) setErr(e.message || String(e)); }
+    finally { if (ok()) setLoading(false); }
   };
   const reload = usePoll(load, 20000, !!active);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 12000); return () => clearTimeout(t); }, [note]);
-  const trades = useMemo(() => hist?.trades || [], [hist]); // 03/12: giữ cùng mảng giữa các lần vẽ → thống kê/lịch không tính lại vô cớ
+  const trades = useMemo(() => hist?.trades || [], [hist]);
+  const recent = useMemo(() => [...trades].reverse(), [trades]); // 03/12: mới nhất trước, đảo 1 lần (không đảo lại mỗi lần vẽ) // 03/12: giữ cùng mảng giữa các lần vẽ → thống kê/lịch không tính lại vô cớ
   const isV = st?.ea?.ea === "Victor V5";
   const vSlots = isV ? (st.ea.slots || []) : null;
   const vKey = vSlots ? vSlots.map((s) => s.sym).join(",") : "";
@@ -156,11 +161,15 @@ export default function CoinMT5({ active }) {
           {online && st.algo === false && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">Algo Trading đang TẮT</span>}
           {online && !eaFresh && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">EA không báo trạng thái ({st.eaAgeS != null ? `${Math.round(st.eaAgeS / 60)} phút` : "chưa có"}) — EA có thể chưa gắn chart</span>}
           {stopped && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">ĐANG DỪNG từ app</span>}
-          {isOwner && <div className="ml-auto flex gap-1.5">
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="text-[11px] text-slate-400">đọc lúc {loadedAt ? new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}</span>
+            <button onClick={reload} aria-label="Làm mới trạng thái EA" title="Làm mới" className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-200 text-slate-500"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
+          {isOwner && <div className="flex gap-1.5">
             {stopped
               ? <button disabled={busy} onClick={() => setStop(false)} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-extrabold text-white disabled:opacity-50"><Play size={14} /> Chạy lại</button>
               : <button disabled={busy} onClick={() => setStop(true)} className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-extrabold text-white disabled:opacity-50"><Square size={14} /> Dừng EA</button>}
           </div>}
+          </div>
         </div>
         {note && <div className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] font-bold text-emerald-700">{note}</div>}
         {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] font-bold text-rose-700"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện số lần trước</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
@@ -279,13 +288,14 @@ export default function CoinMT5({ active }) {
         <Title icon={ListChecks} right={<span className="text-[11px] text-slate-400">{trades.length} lệnh</span>}>Lịch sử lệnh</Title>
         {!trades.length ? <div className="py-3 text-center text-[12.5px] text-slate-400">Chưa có lệnh nào đóng.</div> : (
           <div className="space-y-1">
-            {[...trades].reverse().slice(0, 60).map((x) => (
+            {recent.slice(0, showN).map((x) => (
               <div key={x.id} className="flex flex-wrap items-center gap-x-2 rounded-lg border border-slate-100 px-2.5 py-1.5 text-[12.5px]">
                 {side(x.side)}<b>{x.sym}</b><span className="text-slate-400">{x.name}</span><span className="tabular-nums text-slate-500">{fmtNum(x.vol, 2)} lot {fmtPx(x.open)} → {fmtPx(x.exit)}</span>
                 <span className={`ml-auto font-extrabold tabular-nums ${tone(x.pnl)}`}>{fmtUsdSigned(x.pnl)} <span className="font-bold">{fmtR(x.R)}</span></span>
                 <span className="w-full text-[11px] text-slate-400">{dt(x.t_in)} → {dt(x.t_out)}{x.partial ? " · có chốt 1 phần" : ""}{x.how ? ` · ${x.how}` : ""}{!x.closed ? " · còn mở một phần" : ""}</span>
               </div>
             ))}
+            {recent.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="flex min-h-[36px] w-full items-center justify-center gap-1 rounded-lg bg-slate-50 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({recent.length - showN} lệnh cũ hơn)</button>}
           </div>
         )}
       </Card>

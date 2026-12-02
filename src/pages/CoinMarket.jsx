@@ -3,7 +3,6 @@ import BotView, { sw3Brief, useSw3Now } from "../components/BotView.jsx";
 import { COIN_MARKETS, MARKETS, TF, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
 import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
-import CoinSignal from "../components/CoinSignal.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
@@ -18,11 +17,18 @@ import { onResume } from "../lib/wsStream.js";
 import { demoFromCache, demoResult, demoRunning, isPhone } from "../lib/coinShared.js";
 import { useData } from "../lib/store.jsx";
 import { AVAIL, DEFAULT_WATCH, MAX_WATCH_EXTRA, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
-import { AiHistory, Group, KnowledgePanel, NOFLOW, NONE, Row, TradeTicket } from "../components/market/MarketPanels.jsx";
-import { AlertPop, FullPortal, Mt5FeedBar, PriceAlerts, SymPicker, usePriceAlerts } from "../components/market/MarketAlerts.jsx";
+import { Group, NOFLOW, NONE, Row, TradeTicket } from "../components/market/MarketPanels.jsx";
+import { AlertPop, FullPortal, Mt5FeedBar, SymPicker, usePriceAlerts } from "../components/market/MarketAlerts.jsx";
 // 28/11: Backtest (tua lại nến, theo luật) chỉ tải khi bấm nút Backtest → mở trang Thị trường nhẹ hơn
 const ReplayTrainer = lazy(() => import("../components/ReplayTrainer.jsx"));
 const RuleBacktest = lazy(() => import("../components/RuleBacktest.jsx"));
+// 03/12: phần nằm DƯỚI biểu đồ tải lười — điểm kỹ thuật nhiều khung, bộ kiến thức AI, lịch sử phân tích AI, cảnh báo giá.
+// Biểu đồ (phần đầu trang) không phải chờ các file này → file Thị trường nhỏ lại, mở nhanh hơn trên điện thoại.
+const CoinSignal = lazy(() => import("../components/CoinSignal.jsx"));
+const KnowledgePanel = lazy(() => import("../components/market/MarketHistory.jsx").then((m) => ({ default: m.KnowledgePanel })));
+const AiHistory = lazy(() => import("../components/market/MarketHistory.jsx").then((m) => ({ default: m.AiHistory })));
+const PriceAlerts = lazy(() => import("../components/market/PriceAlerts.jsx"));
+const PanelLoading = ({ h = 96 }) => <div aria-hidden className="animate-pulse rounded-2xl bg-slate-100/70" style={{ height: h }} />;
 const BtLoading = () => <div className="mt-3 flex items-center justify-center gap-2 py-16 text-[13px] font-bold text-slate-400"><Loader2 size={16} className="animate-spin" /> Đang mở công cụ backtest…</div>;
 
 const BOT_TTL = 5 * 60000;
@@ -404,7 +410,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
 
   // Điểm kỹ thuật + bot đánh giá: trang Thị trường mới đặt DƯỚI biểu đồ (biểu đồ lên đầu như TradingView)
   const signals = (<>
-    <CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} />
+    <Suspense fallback={<PanelLoading h={120} />}><CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} /></Suspense>
     {!fx && <BotView v={bv.v} busy={bv.busy} rec={botRec} price={price} />}
   </>);
 
@@ -435,7 +441,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
 
       {!embedded && signals}
 
-      <div className={embedded ? "grid gap-3" : "grid gap-3 xl:grid-cols-3"}>
+      <div className={embedded ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 xl:grid-cols-3"}>
         {/* Biểu đồ */}
         <FullPortal on={full}>
         <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : `!p-3 min-w-0 ${embedded ? "" : multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
@@ -554,7 +560,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
 
       {embedded && signals}
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      {/* 03/12: grid-cols-1 (= minmax(0,1fr)) — cột ngầm định "auto" bị nội dung dài kéo rộng hơn màn hình ~13px trên điện thoại 390px */}
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         {/* Chỉ báo gọn theo nhóm */}
         {s && (
           <Card className={`!p-3 transition-opacity ${stale ? "opacity-40" : ""}`}>
@@ -598,15 +605,15 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               </div>
             </div>
           )}
-          <KnowledgePanel />
+          <Suspense fallback={null}><KnowledgePanel /></Suspense>
           <div className="mt-2 text-[10.5px] text-slate-400">Kịch bản do AI tổng hợp từ chỉ báo kỹ thuật — chỉ để tham khảo, KHÔNG phải tư vấn đầu tư. Luôn tự kiểm tra & quản lý vốn.</div>
         </Card>
       </div>
 
       {/* Lịch sử phân tích AI (cloud, tự chấm) + cảnh báo giá (chủ) */}
-      <div className="grid items-start gap-3 xl:grid-cols-3">
-        <AiHistory recs={analyses} active={active} sym={sym} symKey={fx ? sym : `${sym}USDT`} onOpen={openAnalysis} className={isOwner ? "xl:col-span-2" : "xl:col-span-3"} />
-        {isOwner && <PriceAlerts store={alertStore} pair={fx ? sym : `${sym}USDT`} market={usedMkt} price={price} fx={fx} />}
+      <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-3">
+        <Suspense fallback={<PanelLoading h={56} />}><AiHistory recs={analyses} active={active} sym={sym} symKey={fx ? sym : `${sym}USDT`} onOpen={openAnalysis} className={isOwner ? "xl:col-span-2" : "xl:col-span-3"} /></Suspense>
+        {isOwner && <Suspense fallback={<PanelLoading />}><PriceAlerts store={alertStore} pair={fx ? sym : `${sym}USDT`} market={usedMkt} price={price} fx={fx} /></Suspense>}
       </div>
     </div>
   );

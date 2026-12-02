@@ -784,3 +784,23 @@ describe("chia sẻ tài liệu bằng link", () => {
     try { await mount(); expect(screen.queryByLabelText(/^Chia sẻ /)).toBeNull(); } finally { delete globalThis.__libOver; }
   });
 });
+
+// 03/12 (lượt 2): giờ cập nhật + nút Tải lại; phím ←/→ chuyển "Duyệt kho" ⇄ "Hỏi đáp AI"
+describe("Kho tài liệu — 03/12 lượt 2", () => {
+  it("hiện 'cập nhật HH:MM'; bấm Tải lại → đọc lại kho", async () => {
+    await mount();
+    expect(screen.getByText(/· cập nhật \d{2}:\d{2}/)).toBeTruthy();
+    const n = L.libLoad.mock.calls.length;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tải lại kho tài liệu" })); });
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 20)); });
+    expect(L.libLoad.mock.calls.length).toBe(n + 1);
+  });
+  it("thanh chế độ: chỉ tab đang chọn trong vòng Tab; phím → chuyển sang Hỏi đáp AI", async () => {
+    await mount();
+    const docsTab = screen.getByRole("tab", { name: /Duyệt kho/ }), chatTab = screen.getByRole("tab", { name: /Hỏi đáp AI/ });
+    expect(docsTab.tabIndex).toBe(0);
+    expect(chatTab.tabIndex).toBe(-1);
+    await act(async () => { fireEvent.keyDown(docsTab, { key: "ArrowRight" }); });
+    expect(screen.getByRole("tab", { name: /Hỏi đáp AI/ }).getAttribute("aria-selected")).toBe("true");
+  });
+});

@@ -1,9 +1,9 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { Plus, X, Search, ChevronLeft, ChevronRight, Star, Scale, Minus, Camera, Loader2, Sparkles, RefreshCw } from "lucide-react";
 import { Card, SectionTitle } from "../ui.jsx";
-import { dayTargets, kcalProposal, mealPlan, dayKeyOf, minOfDay, hmToMin, mealTotals, fastState, searchFoods, MEAL_SLOTS, slotByHour, weightSeries, weightTrend, trendNote, dm, vnNum, uid, GOALS } from "../../lib/health.js";
+import { dayTargets, kcalProposal, mealPlan, dayKeyOf, minOfDay, hmToMin, mealTotals, fastState, searchFoods, MEAL_SLOTS, slotByHour, weightSeries, weightTrend, trendNote, dm, vnNum, uid, GOALS, checkWeight } from "../../lib/health.js";
 import { addMeal, removeMeal, setCfg, setWeight } from "../../lib/healthStore.js";
-import { num, inputCls, btnPrimary, btnGhost, LineChart, Field } from "./bits.jsx";
+import { num, inputCls, btnPrimary, btnGhost, LineChart, Field, FieldErr, useEscape } from "./bits.jsx";
 import { foodFromPhoto } from "../../lib/healthAi.js";
 import { FastDial, FlameMeter, Capsule } from "./fx.jsx";
 const BodyTrack = lazy(() => import("./BodyTrack.jsx"));
@@ -13,6 +13,7 @@ const hourVN = () => new Date(Date.now() + 7 * 3600000).getUTCHours();
 
 // Hộp thêm món: tìm trong danh sách món Việt + món của tôi, hoặc nhập tay
 function AddMeal({ slot, cfg, onAdd, onClose }) {
+  useEscape(onClose);
   const [q, setQ] = useState(""), [sel, setSel] = useState(null), [qty, setQty] = useState(1);
   const [manual, setManual] = useState(false), [m, setM] = useState({ name: "", kcal: "", p: "", c: "", f: "", keep: true });
   const list = useMemo(() => searchFoods(q, cfg.foods), [q, cfg.foods]);
@@ -35,7 +36,7 @@ function AddMeal({ slot, cfg, onAdd, onClose }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-end sm:place-items-center sm:p-4">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5" role="dialog" aria-label="Thêm món ăn">
+      <div className="relative flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5" role="dialog" aria-modal="true" aria-label="Thêm món ăn">
         <div className="mb-3 flex items-center justify-between"><h3 className="text-lg font-extrabold text-slate-900">Thêm món — bữa {MEAL_SLOTS.find(([k]) => k === slot)?.[1].toLowerCase()}</h3><button aria-label="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button></div>
         {ai ? (
           <div>
@@ -251,9 +252,10 @@ export default function Food({ cfg, days, todayKey }) {
         <SectionTitle>Cân nặng</SectionTitle>
         <div className="-mt-1 flex flex-wrap items-end gap-2">
           <label className="w-40 text-[12px] font-semibold text-slate-500">Cân sáng nay (kg)
-            <input id="sk-can" inputMode="decimal" value={wIn} onChange={(e) => setWIn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveW()} className={inputCls + " mt-0.5 text-center text-lg font-bold tabular-nums"} placeholder={days[todayKey]?.weight ? vnNum(days[todayKey].weight) : latestW ? vnNum(latestW) : "70,5"} />
+            <input id="sk-can" inputMode="decimal" aria-invalid={!!checkWeight(wIn)} value={wIn} onChange={(e) => setWIn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && saveW()} className={inputCls + " mt-0.5 text-center text-lg font-bold tabular-nums"} placeholder={days[todayKey]?.weight ? vnNum(days[todayKey].weight) : latestW ? vnNum(latestW) : "70,5"} />
           </label>
           <button onClick={saveW} disabled={!(num(wIn) >= 25 && num(wIn) <= 300)} className={btnPrimary}><Scale size={16} /> Lưu số cân</button>
+          {checkWeight(wIn) && <span className="w-full"><FieldErr text={checkWeight(wIn)} /></span>}
           {days[todayKey]?.weight && <span className="pb-2.5 text-[12.5px] text-slate-500">Hôm nay đã ghi: <b className="text-slate-900">{vnNum(days[todayKey].weight)} kg</b></span>}
         </div>
         {hasW ? (

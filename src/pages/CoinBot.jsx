@@ -11,6 +11,7 @@ import { statsMoney } from "../lib/liveStats.js";
 import { runSessionAsync } from "../lib/botRunner.js";
 import { useData } from "../lib/store.jsx";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { onTabKey } from "../lib/tabKeys.js";
 import { viReason } from "../lib/glossary.js";
 import { BotChart } from "../components/coinbot/BotChart.jsx";
 import { EDIT_TFS, FollowNote, Num, OpenCard, SignalFunnel, Title, TradeWhy, ago, confirmLiveFollow, dt, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
@@ -21,6 +22,8 @@ const BotStatsTab = lazy(() => import("../components/coinbot/BotStatsTab.jsx"));
 const BotOptTab = lazy(() => import("../components/coinbot/BotOptTab.jsx"));
 const setupPart = (k) => lazy(() => import("../components/coinbot/BotSetup.jsx").then((m) => ({ default: m[k] })));
 const SetupForm = setupPart("SetupForm"), CoinsEditor = setupPart("CoinsEditor"), Sw3Rules = setupPart("Sw3Rules");
+// 03/12: thứ tự tab (phím ←/→ chuyển tab)
+const BOT_TABS = ["chart", "history", "stats", "opt"];
 const tabFb = <div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang mở…</div>;
 const setupFb = <Card><div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang mở form cài đặt phiên Demo…</div></Card>;
 
@@ -323,7 +326,8 @@ export default function CoinBot({ active: visible = true }) {
           </div>
         )}
         {toast && <div className={`mt-2 flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] font-bold ${toast.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"}`}><Bell size={14} className="shrink-0" /> {toast.text}{toast.more ? <span className="font-normal opacity-70"> (+{toast.more} sự kiện)</span> : null}<span className="ml-auto text-[11px] font-normal opacity-60">{hm(toast.at)}</span></div>}
-        {err && <div className="mt-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600">{err}</div>}
+        {err && res && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">Tính lại lỗi: {err} · đang hiện kết quả lúc {dt(res.at)}</span><button onClick={() => { setErr(""); run(); }} disabled={!!busy} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200 disabled:opacity-50"><RefreshCw size={12} /> Thử lại</button></div>}
+        {err && !res && busy && <div className="mt-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600">{err}</div>}
       </Card>
 
       {!res ? (err && !busy
@@ -383,7 +387,7 @@ export default function CoinBot({ active: visible = true }) {
         })()}
 
         <div role="tablist" aria-label="Demo tự động" className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none]">
-          {[["chart", "Biểu đồ & lệnh", "Biểu đồ"], ["history", `Lịch sử lệnh (${streamInfo.total})`, `Lịch sử (${streamInfo.total})`], ["stats", "Thống kê", "Thống kê"], ["opt", "Tối ưu & bài học", "Tối ưu"]].map(([k, l, m]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-[36px] flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[12.5px] font-bold sm:px-3 ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}><span className="sm:hidden">{m}</span><span className="hidden sm:inline">{l}</span></button>)}
+          {[["chart", "Biểu đồ & lệnh", "Biểu đồ"], ["history", `Lịch sử lệnh (${streamInfo.total})`, `Lịch sử (${streamInfo.total})`], ["stats", "Thống kê", "Thống kê"], ["opt", "Tối ưu & bài học", "Tối ưu"]].map(([k, l, m]) => <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onKeyDown={(e) => onTabKey(e, BOT_TABS, tab, setTab)} onClick={() => setTab(k)} className={`min-h-[36px] flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[12.5px] font-bold sm:px-3 ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}><span className="sm:hidden">{m}</span><span className="hidden sm:inline">{l}</span></button>)}
         </div>
 
         {tab === "chart" && (<>
@@ -460,7 +464,7 @@ export default function CoinBot({ active: visible = true }) {
                   : <span className="min-w-0 truncate"><span className="font-bold text-slate-600">Đóng</span> <b>{t.coin} {TFS[t.tf].label}</b> <span className="text-slate-500">{viReason(t.reason)}</span>{t.reducedRisk && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-700">rủi ro {fmtNum(cfg.streakRiskPct, 2, 0)}%</span>}</span>}
                 {e.kind === "close" && <span className={`ml-auto shrink-0 font-extrabold tabular-nums ${tone(t.pnl)}`}>{usd(t.pnl)}</span>}
               </div>
-            ); }) : <div className="text-[12px] text-slate-400">Chưa có lệnh.</div>}</div>
+            ); }) : <div className="text-[12px] leading-snug text-slate-500">Chưa có lệnh — bot đang chờ tín hiệu đạt đủ luật (trung bình vài lệnh mỗi tuần). Lệnh mới hiện ở đây và trên biểu đồ; bảng tín hiệu phía trên cho biết cặp nào sắp đạt.</div>}</div>
           </Card>
         </div>
         </>)}

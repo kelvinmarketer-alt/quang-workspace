@@ -3,10 +3,10 @@ import { Camera, Ruler, Trash2, Lock } from "lucide-react";
 import { Card, SectionTitle } from "../ui.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useAuth } from "../../lib/auth.jsx";
-import { lastKeys, dm, vnNum } from "../../lib/health.js";
+import { lastKeys, dm, vnNum, checkWaist } from "../../lib/health.js";
 import { setDayField } from "../../lib/healthStore.js";
 import { addPhoto, listPhotos, delPhoto, photosSupported } from "../../lib/healthPhotos.js";
-import { num, inputCls, btnPrimary, btnGhost, LineChart } from "./bits.jsx";
+import { num, inputCls, btnPrimary, btnGhost, LineChart, FieldErr } from "./bits.jsx";
 
 // SỐ ĐO & ẢNH CƠ THỂ (20/11): giảm mỡ + tăng cơ thì cân hay đứng yên → vòng eo và ảnh mới cho thấy thay đổi.
 // Vòng eo lưu cùng dữ liệu ngày (đồng bộ). Ảnh CHỈ nằm trong máy này (riêng tư, không lên máy chủ).
@@ -19,7 +19,7 @@ export default function BodyTrack({ days, todayKey }) {
   useEffect(() => { let alive = true; if (photosSupported() && user?.id) listPhotos(user.id).then((p) => alive && setPhotos(p)).catch(() => {}); return () => { alive = false; }; }, [user?.id]);
 
   const keys = useMemo(() => lastKeys(90).reverse(), [todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pts = keys.map((k, i) => ({ x: i, y: Number(days[k]?.waist) || null }));
+  const pts = useMemo(() => keys.map((k, i) => ({ x: i, y: Number(days[k]?.waist) || null })), [keys, days]); // 03/12: không dựng lại 90 điểm mỗi lần vẽ
   const have = pts.filter((p) => p.y);
   const first = have[0]?.y, lastV = have[have.length - 1]?.y;
   const save = () => { const v = num(w); if (v < 40 || v > 200) return; setDayField("waist", Math.round(v * 10) / 10, todayKey); setW(""); };
@@ -38,9 +38,10 @@ export default function BodyTrack({ days, todayKey }) {
       <p className="-mt-2 mb-3 text-[13px] text-slate-500">Mỗi tuần đo và chụp một lần, cùng một buổi sáng. Khi vừa giảm mỡ vừa tăng cơ, cân có thể đứng yên nhưng vòng eo nhỏ lại.</p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="w-40 text-[12px] font-semibold text-slate-500">Vòng eo hôm nay (cm)
-          <input id="sk-eo" inputMode="decimal" value={w} onChange={(e) => setW(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} className={inputCls + " mt-0.5 text-center text-lg font-bold tabular-nums"} placeholder={days[todayKey]?.waist ? vnNum(days[todayKey].waist) : lastV ? vnNum(lastV) : "85"} />
+          <input id="sk-eo" inputMode="decimal" aria-invalid={!!checkWaist(w)} value={w} onChange={(e) => setW(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} className={inputCls + " mt-0.5 text-center text-lg font-bold tabular-nums"} placeholder={days[todayKey]?.waist ? vnNum(days[todayKey].waist) : lastV ? vnNum(lastV) : "85"} />
         </label>
         <button onClick={save} disabled={!(num(w) >= 40 && num(w) <= 200)} className={btnPrimary}><Ruler size={16} /> Lưu vòng eo</button>
+        {checkWaist(w) && <span className="w-full"><FieldErr text={checkWaist(w)} /></span>}
         {first && lastV && have.length > 1 && <span className="pb-2.5 text-[12.5px] text-slate-600">Từ {vnNum(first)} → <b className="text-slate-900">{vnNum(lastV)} cm</b> ({lastV - first > 0 ? "+" : ""}{vnNum(lastV - first)} cm)</span>}
       </div>
       <p className="mt-1 text-[12px] text-slate-400">Đo ngang rốn, thở ra bình thường, thước vừa chạm da không siết.</p>
