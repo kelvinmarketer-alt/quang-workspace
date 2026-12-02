@@ -36,6 +36,11 @@ function iso(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 function dayOnly(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+// Ngày dương lịch, ngày lớn hơn số ngày của tháng thì lấy NGÀY CUỐI THÁNG (31 → 30/4, 28 hoặc 29/2) — trước đây new Date(y, 3, 31) trôi sang 1/5
+export function solarDate(y, m0, d) {
+  const last = new Date(y, m0 + 1, 0).getDate();
+  return new Date(y, m0, Math.min(Math.max(1, d), last));
+}
 
 export function parseRemind(s) {
   if (Array.isArray(s)) return s;
@@ -69,7 +74,7 @@ function occurrencesInRange(ev, from, to) {
     if (ev.calendar === "duong") {
       let cur = new Date(from.getFullYear(), from.getMonth(), 1);
       while (cur <= to) {
-        const dt = new Date(cur.getFullYear(), cur.getMonth(), ev.day);
+        const dt = solarDate(cur.getFullYear(), cur.getMonth(), ev.day);
         if (ok(dt)) out.push(dt);
         cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
       }
@@ -77,18 +82,21 @@ function occurrencesInRange(ev, from, to) {
       let cur = new Date(from);
       while (cur <= to) {
         const l = solarToLunar(cur.getDate(), cur.getMonth() + 1, cur.getFullYear());
-        if (l.day === ev.day) out.push(new Date(cur));
-        cur = new Date(cur.getTime() + 86400000);
+        const next = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
+        // ngày 30 âm mà tháng âm chỉ có 29 ngày → lấy ngày cuối tháng âm
+        const lastOfLunarMonth = ev.day > l.day && l.day >= 29 && solarToLunar(next.getDate(), next.getMonth() + 1, next.getFullYear()).day === 1;
+        if (l.day === ev.day || lastOfLunarMonth) out.push(new Date(cur));
+        cur = next;
       }
     }
   } else if (ev.repeat === "once") {
     // 1 lần = ĐÚNG 1 mốc (năm cố định), KHÔNG trôi sang năm sau
     const y = ev.baseYear || from.getFullYear();
-    const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : new Date(y, ev.month - 1, ev.day);
+    const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : solarDate(y, ev.month - 1, ev.day);
     if (ok(dt)) out.push(dt);
   } else { // year
     for (let y = from.getFullYear() - 1; y <= to.getFullYear() + 1; y++) {
-      const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : new Date(y, ev.month - 1, ev.day);
+      const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : solarDate(y, ev.month - 1, ev.day);
       if (ok(dt)) out.push(dt);
     }
   }
@@ -143,7 +151,7 @@ export function upcomingEvents(familyEvents = [], fromDate = new Date(), days = 
     let occ;
     if (ev.repeat === "once") {
       const y = ev.baseYear || start.getFullYear();
-      occ = dayOnly(ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : new Date(y, ev.month - 1, ev.day));
+      occ = dayOnly(ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : solarDate(y, ev.month - 1, ev.day));
       if (occ > to || occ < lookback) continue; // ngoài tầm thì bỏ
     } else {
       occ = occurrencesInRange(ev, start, to).map(dayOnly).sort((a, b) => a - b)[0];
@@ -183,23 +191,41 @@ export function upcomingEvents(familyEvents = [], fromDate = new Date(), days = 
   );
 }
 
-// Parse 1 dòng CSV (hỗ trợ field có dấu phẩy trong ngoặc kép)
-function csvSplit(line) {
+// Parse 1 dòng CSV (hỗ trợ field có dấu phẩy trong ngoặc kép).
+// 02/12: dòng có TAB (copy thẳng từ Google Sheet / Excel) → tách theo tab; không có tab → tách theo dấu phẩy.
+export function csvSplit(line, sep = String(line).includes("\t") ? "\t" : ",") {
   const out = []; let cur = ""; let q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (q) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
-    else { if (c === '"') q = true; else if (c === ",") { out.push(cur); cur = ""; } else cur += c; }
+    else { if (c === '"' && cur === "") q = true; else if (c === sep) { out.push(cur); cur = ""; } else cur += c; }
   }
   out.push(cur); return out;
+}
+
+// Kiểm 1 sự kiện trước khi lưu / nhập. Trả câu lỗi (tiếng Việt) hoặc null nếu hợp lệ.
+// Hằng năm / Một lần BẮT BUỘC có tháng (không có tháng thì lịch âm/dương tính ra ngày sai).
+export function validateEvent(ev) {
+  if (!String(ev?.title || "").trim()) return "Thiếu tên sự kiện";
+  const day = Number(ev.day), month = Number(ev.month);
+  const maxDay = ev.calendar === "am" ? 30 : 31;
+  if (!Number.isInteger(day) || day < 1 || day > maxDay) return `Ngày phải từ 1 đến ${maxDay}`;
+  if ((ev.repeat || "year") !== "month" && !(Number.isInteger(month) && month >= 1 && month <= 12))
+    return ev.repeat === "once" ? "Sự kiện một lần cần có tháng (1–12)" : "Sự kiện hằng năm cần có tháng (1–12)";
+  return null;
 }
 
 // Parse CSV dán từ Google Sheet (lịch âm bot) -> mảng sự kiện chuẩn của app.
 // Cột: Bật,Tên,Phân loại,Lặp,Ngày,Tháng,Âm/Dương,Năm gốc,Nhắc trước,Ghi chú
 export function parseEventsCSV(text) {
+  return parseEventsCSVDetailed(text).events;
+}
+// Như parseEventsCSV nhưng trả thêm các dòng bị bỏ qua (thiếu tháng, ngày sai…) để báo cho người nhập
+export function parseEventsCSVDetailed(text) {
+  const skipped = [];
   const lines = String(text).split(/\r?\n/).filter((l) => l.trim());
-  if (!lines.length) return [];
-  const rows = lines.map(csvSplit);
+  if (!lines.length) return { events: [], skipped };
+  const rows = lines.map((l) => csvSplit(l));
   // bỏ dòng tiêu đề nếu có
   if (rows[0] && /tên/i.test(rows[0][1] || "") && /bật/i.test(rows[0][0] || "")) rows.shift();
   const catMap = { "lễ": "lễ", "le": "lễ", "giỗ": "giỗ", "gio": "giỗ", "sinh nhật": "sinh nhật", "sinh nhat": "sinh nhật", "kỷ niệm": "kỷ niệm", "ky niem": "kỷ niệm", "khác": "khác", "khac": "khác" };
@@ -218,8 +244,10 @@ export function parseEventsCSV(text) {
     const baseYear = Number(r[7]) || null;
     const remindBefore = parseRemind(r[8]);
     const note = (r[9] || "").trim();
-    if (!day) continue;
-    out.push({ title, category: cat, calendar, day, month, repeat, baseYear, remindBefore, note });
+    const ev = { title, category: cat, calendar, day, month: repeat === "month" ? 0 : month, repeat, baseYear, remindBefore, note };
+    const err = validateEvent(ev);
+    if (err) { skipped.push({ title, reason: err }); continue; }
+    out.push(ev);
   }
-  return out;
+  return { events: out, skipped };
 }

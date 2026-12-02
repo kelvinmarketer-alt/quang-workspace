@@ -16,7 +16,8 @@ import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtT
 import { MONTHS_VI, fmtDateVI, todayISO } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
-import { useReportData, buildBrandRows, missingMeasure } from "../lib/reports.js";
+import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, recentReceipts, reportStatus } from "../lib/reports.js";
+import { vnToday } from "../lib/vnTime.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
 import { BrandAvatar } from "../components/ReportKit.jsx";
@@ -88,11 +89,11 @@ export default function Dashboard() {
     [isOwner, customerList, projects, tasks, rep.data, settings.reportLinks, settings.reportLog]);
   const health = rows.filter((r) => r.jobs.length || r.ads.length || r.webs.length || r.pages.length).sort((a, b) => b.score - a.score || b.revenue - a.revenue);
   const attention = health.filter((r) => r.state === "b");
-  const adsSpend = rep.data?.ads ? rep.data.ads.reduce((a, x) => a + x.spend, 0) : null;
-  const adsPrev = rep.data?.ads ? rep.data.ads.reduce((a, x) => a + (x.prevSpend || 0), 0) : null;
+  const { spend: adsSpend, prev: adsPrev, error: adsErr } = adsSpendSummary(rep.data); // kênh quảng cáo lỗi → "?" (không hiện 0)
 
   const topCust = useMemo(() => customerList.map((c) => ({ c, v: customerProjectSummary(projects, c.id).revenue })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6), [customerList, projects]);
-  const recent = useMemo(() => allInstallments(projects).slice(0, 5), [projects]);
+  const vToday = vnToday();
+  const recent = useMemo(() => recentReceipts(allInstallments(projects), { today: vToday }), [projects, vToday]); // chỉ tiền đã thu, ngày ≤ hôm nay (giờ VN)
   const upcoming = useMemo(() => {
     const to = new Date(now.getTime() + 30 * 86400000);
     const ev = generateCalendarEvents(now, to, family).filter((e) => e.date >= today);
@@ -107,7 +108,7 @@ export default function Dashboard() {
     try { const o = JSON.parse(localStorage.getItem("qws_ads_todo") || "null"); if (o && o.u === myEmail && Date.now() - o.at < 86400000 && Array.isArray(o.items)) return [o.items, new Date(o.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })]; } catch { /* bỏ qua */ }
     return [[], ""];
   }, [myEmail]);
-  const repUnsent = health.filter((r) => !(settings.reportLog || {})[r.id]?.[today.slice(0, 7)]).length;
+  const repUnsent = reportStatus(rows, settings.reportLog || {}).unsent; // cùng cách đếm với Trung tâm báo cáo
   const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0, renewN = T.has("ketoan") ? T.renewals.length : 0;
   const headline = [isOwner && attention.length ? `${attention.length} thương hiệu cần chú ý` : null, recvN ? `${recvN} khoản cần thu` : null, taskN ? `${taskN} việc ${T.overdueCount ? `(${T.overdueCount} quá hạn)` : "hôm nay"}` : null].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(", ") || "Hôm nay không có gì gấp";
   const urgent = [
@@ -214,7 +215,7 @@ export default function Dashboard() {
           return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `tới hôm nay · ${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : "chưa có tháng trước"} color="#6366f1" />; })()}
         <Kpi label="Công nợ tới hạn" value={debt} sub={notDue > 0 ? `+ ${formatShort(notDue)} chưa tới hạn` : debt > 0 ? "chưa thu" : "không có nợ"} />
         {isOwner
-          ? <Kpi label="Chi quảng cáo 30 ngày" value={adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub="so 30 ngày trước" />
+          ? <Kpi label="Chi quảng cáo 30 ngày" value={adsErr ? "?" : adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? "chưa lấy được số quảng cáo" : "so 30 ngày trước"} />
           : <Kpi label="Khách hàng" value={String(customerList.length)} sub="đang quản lý" />}
       </div>
     ),
@@ -256,10 +257,10 @@ export default function Dashboard() {
       <div key="receipts" className={`card p-4 ${coinOn ? "" : "md:col-span-2"} lg:col-span-4 ${c}`}>
         <div className="mb-2 flex items-center justify-between"><h3 className="text-[15px] font-extrabold text-slate-800">Phiếu thu gần đây</h3><Link className="text-[12px] font-bold text-indigo-600" to="/ke-toan">Tất cả →</Link></div>
         <div className="space-y-1.5">{recent.map((x) => (
-          <div key={x.projectId + x.id} className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2">
+          <div key={x.key} className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2">
             <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-600">{(x.customerName || "?").slice(0, 2).toUpperCase()}</div>
             <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{x.projectName}{x.label ? ` · ${x.label}` : ""}</div><div className="truncate text-[11px] text-slate-400">{x.customerName} · {x.date ? fmtDateVI(x.date) : ""}</div></div>
-            <b className="shrink-0 text-[13px] tabular-nums text-slate-800">{formatShort(x.grossProfit)}</b>
+            <b className="shrink-0 text-[13px] tabular-nums text-slate-800">{formatShort(x.amount)}</b>
           </div>))}
           {!recent.length && <div className="text-[13px] text-slate-400">Chưa có phiếu thu.</div>}</div>
       </div>
@@ -311,14 +312,25 @@ function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }
   );
 }
 
+// Danh sách cảnh báo lần tải được gần nhất (trong phiên) — mở lại Tổng quan hiện ngay, tải lỗi vẫn còn danh sách cũ
+let ALERTS_LAST = null;
+
 // Thông báo: Cảnh báo (quảng cáo 48 giờ + kênh đi xuống) · Thu tiền gần đây
 function Feed({ rows, recent, isOwner, miss = [] }) {
   const [pick, setTab] = useState(null), tab = pick || (isOwner ? "warn" : "money");
-  const [alerts, setAlerts] = useState(null);
+  const [alerts, setAlerts] = useState(ALERTS_LAST);
+  const [alertErr, setAlertErr] = useState(false), [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!isOwner) return;
-    supabase.functions.invoke("qws-meta-ads", { body: { mode: "alerts_list" } }).then(({ data }) => setAlerts(data?.alerts || [])).catch(() => setAlerts([]));
-  }, [isOwner]);
+    if (!isOwner) return undefined;
+    let on = true;
+    setAlertErr(false);
+    // 02/12: tải lỗi → báo lỗi + nút Thử lại (trước lỗi bị nuốt thành "Không có cảnh báo")
+    supabase.functions.invoke("qws-meta-ads", { body: { mode: "alerts_list" } })
+      .then(({ data, error }) => { if (error || data?.error) throw new Error(error?.message || data.error); return data?.alerts || []; })
+      .then((list) => { if (on) { ALERTS_LAST = list; setAlerts(list); } })
+      .catch(() => { if (on) setAlertErr(true); });
+    return () => { on = false; };
+  }, [isOwner, tries]);
   const down = rows.flatMap((r) => [["web", "Website"], ["fp", "Fanpage"], ["ads", "Quảng cáo"]].filter(([k]) => r.cells[k].t === "b").map(([k, l]) => ({ key: r.id + k, id: r.id, text: `${r.name}: ${l} ${r.cells[k].v || ""}${r.cells[k].d != null ? ` (${Math.round(r.cells[k].d)}%)` : ""}` })));
   const tabs = [...(isOwner ? [["warn", "Cảnh báo"]] : []), ["money", "Thu tiền"]];
   return (
@@ -328,12 +340,14 @@ function Feed({ rows, recent, isOwner, miss = [] }) {
         <div className="space-y-1.5">
           {miss.length > 0 && <MeasureList items={miss} max={2} compact />}
           {down.slice(0, 3).map((x) => <Link key={x.key} to={`/bao-cao/${x.id}`} className="flex gap-2 rounded-xl bg-rose-50/60 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />{x.text}</Link>)}
-          {alerts == null ? <div className="flex items-center gap-2 py-2 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải cảnh báo…</div>
+          {alertErr && <div role="alert" className="flex items-center gap-2 rounded-xl bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">{alerts ? "Không tải được cảnh báo mới (đang hiện lần trước)" : "Không tải được cảnh báo"}</span><button type="button" onClick={() => setTries((n) => n + 1)} className="shrink-0 font-bold text-indigo-600 hover:underline">Thử lại</button></div>}
+          {alerts == null ? (alertErr ? null : <div className="flex items-center gap-2 py-2 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải cảnh báo…</div>)
             : alerts.slice(0, 4).map((x) => <Link key={x.key} to="/quang-cao" className="flex gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" /><span className="min-w-0"><span className="line-clamp-2">{x.text}</span><span className="text-[11px] text-slate-400">{new Date(x.sent_at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span></Link>)}
-          {alerts && !alerts.length && !down.length && !miss.length && <div className="py-2 text-[12.5px] text-emerald-600">Không có cảnh báo 48 giờ qua.</div>}
+          {alerts && !alertErr && !alerts.length && !down.length && !miss.length && <div className="py-2 text-[12.5px] text-emerald-600">Không có cảnh báo 48 giờ qua.</div>}
         </div>
       ) : (
-        <div className="space-y-1.5">{recent.slice(0, 4).map((x) => <div key={x.projectId + x.id} className="flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px]"><span className="min-w-0 flex-1 truncate text-slate-700">{x.customerName} · {x.projectName}</span><b className="tabular-nums">{formatShort(x.revenue)}</b></div>)}</div>
+        <div className="space-y-1.5">{recent.slice(0, 4).map((x) => <div key={x.key} className="flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px]"><span className="min-w-0 flex-1 truncate text-slate-700">{x.customerName} · {x.projectName}</span><b className="tabular-nums">{formatShort(x.amount)}</b></div>)}
+          {!recent.length && <div className="py-2 text-[12.5px] text-slate-400">Chưa có khoản đã thu.</div>}</div>
       )}
     </div>
   );

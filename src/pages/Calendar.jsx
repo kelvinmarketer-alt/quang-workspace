@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, X, Cake, Flame, Heart, Sparkle
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { solarToLunar, canChiDay, canChiYear } from "../lib/lunar.js";
-import { generateCalendarEvents, upcomingEvents, parseEventsCSV, normEvent } from "../lib/events.js";
+import { generateCalendarEvents, upcomingEvents, parseEventsCSVDetailed, normEvent, validateEvent } from "../lib/events.js";
 import { MY_EVENTS } from "../data/myEvents.js";
 import { projectedOccurrences } from "../lib/taskRepeat.js";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
@@ -35,7 +35,8 @@ function EventModal({ initial, onClose, onSave }) {
     const e = normEvent(initial);
     return { ...base, ...e, baseYear: e.baseYear || "", remindBefore: (e.remindBefore || []).join(","), title: e.title || "" };
   });
-  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const [err, setErr] = useState("");
+  const set = (k, v) => { setErr(""); setF((p) => ({ ...p, [k]: v })); };
   const editing = !!initial?.id;
   const monthly = f.repeat === "month";
   return (
@@ -87,15 +88,18 @@ function EventModal({ initial, onClose, onSave }) {
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} /></label>
 
+        {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
         <button onClick={() => {
-          if (!f.title.trim() || !Number(f.day)) return;
-          onSave({
+          const ev = {
             title: f.title.trim(), category: f.category, calendar: f.calendar, repeat: f.repeat,
             day: Number(f.day), month: monthly ? 0 : Number(f.month) || 0,
             baseYear: Number(f.baseYear) || null,
             remindBefore: String(f.remindBefore).split(/[,;\s]+/).map((x) => parseInt(x, 10)).filter((n) => !isNaN(n)),
             note: f.note.trim(),
-          });
+          };
+          const bad = validateEvent(ev); // hằng năm / một lần phải có tháng; ngày trong 1–31 (âm 1–30)
+          if (bad) { setErr(bad); return; }
+          onSave(ev);
           onClose();
         }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu sự kiện</button>
       </div>
@@ -105,7 +109,7 @@ function EventModal({ initial, onClose, onSave }) {
 
 function ImportModal({ onClose, onImport }) {
   const [text, setText] = useState("");
-  const parsed = useMemo(() => { try { return parseEventsCSV(text); } catch { return []; } }, [text]);
+  const { events: parsed, skipped } = useMemo(() => { try { return parseEventsCSVDetailed(text); } catch { return { events: [], skipped: [] }; } }, [text]);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -116,6 +120,11 @@ function ImportModal({ onClose, onImport }) {
         </div>
         <p className="mb-3 text-xs text-slate-400">Mở Sheet lịch âm → bôi đen các dòng (gồm cả tiêu đề) → copy → dán vào đây. Cột: Bật, Tên, Phân loại, Lặp, Ngày, Tháng, Âm/Dương, Năm gốc, Nhắc trước, Ghi chú.</p>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${inputCls} font-mono text-xs`} placeholder={"TRUE\tGiỗ ông nội\tgiỗ\tHằng năm\t9\t4\tÂm\t1992\t7,3,1,0\t"} autoFocus />
+        {skipped.length > 0 && (
+          <div role="alert" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <b>Bỏ qua {skipped.length} dòng:</b> {skipped.slice(0, 4).map((x) => `${x.title || "(không tên)"} — ${x.reason.toLowerCase()}`).join(" · ")}{skipped.length > 4 ? ` · … và ${skipped.length - 4} dòng khác` : ""}
+          </div>
+        )}
         <div className="mt-3 flex items-center justify-between">
           <span className="text-sm font-bold text-slate-500">Nhận diện <span className="text-indigo-600">{parsed.length}</span> sự kiện</span>
           <button onClick={() => { if (parsed.length) { onImport(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Nhập {parsed.length || ""}</button>
@@ -137,8 +146,11 @@ export default function Calendar() {
   const [importOpen, setImportOpen] = useState(false);
   const [win, setWin] = useState(() => (typeof window !== "undefined" && window.innerWidth < 640 ? 30 : 90)); // 11/11: điện thoại mặc định 30 ngày cho danh sách ngắn
   const [gridOpen, setGridOpen] = useState(false);
-  const [catF, setCatF] = useState("all");
+  const [catF, setCatFRaw] = useState("all");
   const [picked, setPicked] = useState(() => new Set());
+  // Đổi bộ lọc (loại / khoảng ngày) → bỏ chọn, tránh xoá nhầm sự kiện đang bị ẩn khỏi danh sách
+  const setCatF = (v) => { setCatFRaw(v); setPicked(new Set()); };
+  const setWinClear = (v) => { setWin(v); setPicked(new Set()); };
 
   const year = cursor.getFullYear();
   const month = cursor.getMonth();
@@ -163,6 +175,7 @@ export default function Calendar() {
   const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleAll = () => setPicked(allPicked ? new Set() : new Set(selectable.map((r) => r.id)));
   const loadMine = () => { addFamilyMany(MY_EVENTS); };
+  const famById = useMemo(() => new Map(family.map((x) => [x.id, x])), [family]); // tra nhanh thay cho family.find mỗi dòng
 
   // grid (Mon-first)
   const first = new Date(year, month, 1);
@@ -172,6 +185,8 @@ export default function Calendar() {
   for (let i = 0; i < startDow; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d));
   while (cells.length % 7 !== 0) cells.push(null);
+  // Âm lịch cả tháng tính 1 lần cho tháng đang xem (trước tính lại ~31 ngày mỗi lần bấm chọn ngày)
+  const lunarOfDay = useMemo(() => Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => solarToLunar(i + 1, month + 1, year)), [year, month]);
 
   const selDate = new Date(selected);
   const selLunar = solarToLunar(selDate.getDate(), selDate.getMonth() + 1, selDate.getFullYear());
@@ -218,7 +233,7 @@ export default function Calendar() {
             {cells.map((d, i) => {
               if (!d) return <div key={i} />;
               const k = isoOf(d);
-              const l = solarToLunar(d.getDate(), d.getMonth() + 1, d.getFullYear());
+              const l = lunarOfDay[d.getDate() - 1];
               const isToday = k === isoOf(today);
               const isSel = k === selected;
               const evs = events[k] || [];
@@ -272,7 +287,7 @@ export default function Calendar() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
               {WINDOWS.map(([v, l]) => (
-                <button key={v} onClick={() => setWin(v)} className={`rounded-lg px-2.5 py-1 text-xs font-bold ${win === v ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{l}</button>
+                <button key={v} onClick={() => setWinClear(v)} className={`rounded-lg px-2.5 py-1 text-xs font-bold ${win === v ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{l}</button>
               ))}
             </div>
             {selectable.length > 0 && (
@@ -316,7 +331,7 @@ export default function Calendar() {
           {filtered.length === 0 && <div className="py-8 text-center text-sm text-slate-400">Không có sự kiện trong khoảng này.</div>}
           {filtered.map((r) => {
             const C = CATS[r.category] || CATS["khác"];
-            const fam = canW && !r.builtin ? family.find((x) => x.id === r.id) : null;
+            const fam = canW && !r.builtin ? famById.get(r.id) : null;
             const isPicked = picked.has(r.id);
             return (
               <div key={r.id + r.date} className={`flex items-start gap-2.5 rounded-xl border p-3 ${r.done ? "opacity-60" : ""} ${isPicked ? "border-indigo-300 bg-indigo-50/60" : r.willRemind && !r.done ? "border-amber-200 bg-amber-50/50" : "border-slate-100"}`}>
@@ -371,7 +386,7 @@ export default function Calendar() {
               {filtered.length === 0 && (<tr><td colSpan={9} className="py-8 text-center text-sm text-slate-400">Không có sự kiện trong khoảng này.</td></tr>)}
               {filtered.map((r) => {
                 const C = CATS[r.category] || CATS["khác"];
-                const fam = canW && !r.builtin ? family.find((x) => x.id === r.id) : null;
+                const fam = canW && !r.builtin ? famById.get(r.id) : null;
                 const isPicked = picked.has(r.id);
                 return (
                   <tr key={r.id + r.date} className={`group border-b border-slate-50 ${r.done ? "opacity-55" : ""} ${isPicked ? "bg-indigo-50/70" : r.willRemind && !r.done ? "bg-amber-50/60" : ""}`}>

@@ -11,6 +11,8 @@ import { installmentsInRange, sumInstallments, projectMetrics } from "./selector
 import { formatShort } from "./format.js";
 import { useData } from "./store.jsx";
 import { jobKind } from "./selectors.js";
+import { fold } from "./text.js";
+import { vnToday } from "./vnTime.js";
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function reportPeriod(days = 30) {
@@ -20,7 +22,7 @@ export function reportPeriod(days = 30) {
 }
 
 // Bỏ dấu + ký tự lạ → so tên (vuadonggoi.vn ↔ "Vua Đóng Gói")
-export const squash = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]/g, "");
+export const squash = (s) => fold(s).replace(/[^a-z0-9]/g, "");
 // TK quảng cáo → khách: gắn tay (cust) > "none" = sếp đã bỏ gắn (KHÔNG đoán lại theo tên, 02/12: trước bấm X xong tự gắn lại) > đoán theo tên
 export const adsCustomer = (a, customers) => (a.cust === "none" ? null : a.cust || guessCustomer(a.name, customers));
 export function guessCustomer(name, customers) {
@@ -33,10 +35,19 @@ export const siteKey = (domain) => String(domain || "").replace(/^www\./, "").sp
 // ---------- tải số liệu ----------
 // 01/12: nhớ trong máy (localStorage, theo tài khoản chủ) thay vì chỉ trong tab — mở tab mới / mở lại app hiện ngay số lần trước
 // (≤36 giờ) rồi tự tải số mới phía sau; số còn mới (<20 phút) thì không tải lại. Trước đây mỗi lần mở app chờ ~6 giây.
-const TTL = 20 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
+// 02/12: lần tải có kênh lỗi chỉ coi là "còn mới" 2 phút (trước nhớ cả 20 phút → mất mạng 1 lần là 20 phút không thử lại).
+const TTL = 20 * 60000, ERR_TTL = 2 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
 let MEM = null;
 const lsKey = (uid) => `${CK}:${uid}`;
-const isFresh = (c, key) => !!c && c.key === key && Date.now() - c.at < TTL;
+export const isFresh = (c, key, now = Date.now()) => !!c && c.key === key && now - (c.errAt || c.at) < (c.errors?.length ? ERR_TTL : TTL);
+// Dấu vân tay ngắn của cài đặt ảnh hưởng tới đánh giá quảng cáo (chỉ tiêu + kết quả nhập tay) → đổi cài đặt là tải lại
+export function settingsSig(adsTargets, adsResults) {
+  const str = JSON.stringify([adsTargets || {}, adsResults || []]);
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+export const reportKey = (P, sig) => `${P.since}_${P.until}_${sig}`;
 const readAny = (uid) => {
   if (!uid) return null;
   if (MEM && MEM.uid === uid && Date.now() - MEM.at < STALE) return MEM;
@@ -101,7 +112,8 @@ export function peekReportData(uid) { return readAny(uid); }
 export function useReportData(days = 30) {
   const { isOwner, ownerId, settings = {}, adsResults } = useData();
   const P = useMemo(() => reportPeriod(days), [days]);
-  const key = `${P.since}_${P.until}`;
+  const sig = useMemo(() => settingsSig(settings.adsTargets, adsResults), [settings.adsTargets, adsResults]);
+  const key = reportKey(P, sig);
   const uid = isOwner ? ownerId : null;
   const [st, setSt] = useState(() => ({ data: readAny(uid), loading: false }));
   const load = useCallback((force) => {
@@ -115,8 +127,10 @@ export function useReportData(days = 30) {
       const v = { key, uid, at: Date.now(), ...d };
       const old = readAny(uid);
       if (!d.errors?.length) writeCache(v);
-      else if (old) { setSt({ data: { ...old, errors: d.errors }, loading: false }); return; } // lỗi tạm → giữ số cũ, báo lỗi
-      else MEM = v;
+      else if (old) { // lỗi tạm → giữ số cũ, báo lỗi; chỉ nhớ trong RAM 2 phút rồi thử lại
+        const keep = { ...old, key, errors: d.errors, errAt: Date.now() };
+        MEM = keep; setSt({ data: keep, loading: false }); return;
+      } else MEM = v; // không có số cũ: nhớ bản lỗi 2 phút (ERR_TTL) để không gọi dồn
       setSt({ data: v, loading: false });
     }).catch((e) => setSt((s) => ({ ...s, loading: false, data: s.data || { errors: [e.message] } })));
   }, [uid, key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -144,7 +158,47 @@ export function linkChannels(data, customers, links = {}) {
   return { web, page, ads };
 }
 
-export function buildBrandRows({ customers = [], projects = [], tasks = [], data, links, reportLog = {}, today = iso(new Date()) }) {
+// Việc trễ của 1 khách: chưa xong, có ngày < hôm nay, gắn khách đó HOẶC tên việc chứa tên khách (≥4 ký tự).
+// Dùng chung cho bảng tổng, Tổng quan và trang Thương hiệu 360 → cùng 1 con số.
+export function lateTasksFor(tasks, cust, today = vnToday()) {
+  if (!cust) return [];
+  const nm = squash(cust.name);
+  return (tasks || []).filter((t) => t.status !== "done" && t.date && t.date < today && (t.customerId === cust.id || (nm.length >= 4 && squash(t.title).includes(nm))));
+}
+
+// Báo cáo tháng: thương hiệu CẦN gửi = đang có job chạy. Dùng chung cho Tổng quan (nhắc từ ngày 25) và Trung tâm báo cáo.
+export function reportStatus(rows, reportLog = {}, mk = monthKey()) {
+  const due = (rows || []).filter((r) => r.jobs?.length);
+  const sent = due.filter((r) => reportLog[r.id]?.[mk]).length;
+  return { due: due.length, sent, unsent: due.length - sent };
+}
+
+// Kênh có lỗi lấy số không (theo nhãn lỗi "Quảng cáo: …" / "Website: …" / "Fanpage: …")
+const CH_ERR = { ads: "Quảng cáo", web: "Website", fp: "Fanpage" };
+export const channelError = (data, ch) => (data?.errors || []).some((e) => String(e).startsWith(CH_ERR[ch]));
+// Chi quảng cáo kỳ báo cáo: { spend, prev, error } — error = kênh quảng cáo lỗi → hiện "?" chứ không hiện 0
+export function adsSpendSummary(data) {
+  if (!data) return { spend: null, prev: null, error: false };
+  if (channelError(data, "ads") || (!data.ads && data.errors?.length)) return { spend: null, prev: null, error: true };
+  if (!data.ads) return { spend: null, prev: null, error: false };
+  return { spend: data.ads.reduce((a, x) => a + (Number(x.spend) || 0), 0), prev: data.ads.reduce((a, x) => a + (Number(x.prevSpend) || 0), 0), error: false };
+}
+
+// Phiếu thu gần đây = TIỀN ĐÃ THU THẬT, ngày ≤ hôm nay (giờ VN): mỗi lần thu trong đợt (payments[]) là 1 dòng;
+// đợt cũ chưa có payments mà "Đã thu" > tổng các lần thu → 1 dòng phần chênh, lấy ngày của đợt. Đợt ghi ngày tương lai / chưa thu → không hiện.
+export function recentReceipts(installments, { today = vnToday(), limit = 5, customerId = null } = {}) {
+  const out = [];
+  for (const x of installments || []) {
+    if (customerId && x.customerId !== customerId) continue;
+    const pays = Array.isArray(x.payments) ? x.payments.filter((p) => p && Number(p.amount) > 0) : [];
+    for (const p of pays) if (p.date && p.date <= today) out.push({ ...x, key: `${x.projectId}:${x.id}:${p.id || p.date}`, date: p.date, amount: Number(p.amount) });
+    const rest = (Number(x.collected) || 0) - pays.reduce((a, p) => a + Number(p.amount), 0);
+    if (rest > 0 && x.date && x.date <= today) out.push({ ...x, key: `${x.projectId}:${x.id}:_legacy`, amount: rest });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
+export function buildBrandRows({ customers = [], projects = [], tasks = [], data, links, reportLog = {}, today = vnToday() }) {
   const L = linkChannels(data, customers, links);
   const [m0, m1] = monthRange(), [p0, p1] = monthRange(new Date(), 1), mk = monthKey();
   return customers.filter((c) => c.active !== false).map((c) => {
@@ -155,8 +209,7 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     const ads = (data?.ads || []).filter((a) => L.ads[a.id] === c.id);
     const webs = (data?.web || []).filter((s) => L.web[s.domain] === c.id);
     const pages = (data?.pages || []).filter((p) => L.page[p.id] === c.id);
-    const nm = squash(c.name);
-    const late = tasks.filter((t) => t.status !== "done" && t.date && t.date < today && (t.customerId === c.id || (nm.length >= 4 && squash(t.title).includes(nm)))).length;
+    const late = lateTasksFor(tasks, c, today).length;
 
     const spend = sum(ads, "spend"), results = sum(ads, "results"), conv = ads.filter((a) => a.group !== "brand" && a.spend > 0);
     const adsCell = !ads.length || !spend ? { v: ads.length ? "Không chạy" : null, t: "n" }
@@ -212,7 +265,7 @@ export function reportCompleteness(row, data, P = {}) {
   };
   // Doanh thu: kỳ chưa hết mà chưa có đợt thu là bình thường (đầu tháng) → chỉ nhắc nhẹ, không tính thiếu
   if (row.jobs.length) {
-    const ended = P.until && P.until < new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const ended = P.until && P.until < vnToday();
     if (row.revenue > 0) add("rev", "Doanh thu", "ok");
     else if (ended) add("rev", "Doanh thu", "missing", "chưa ghi đợt thu trong kỳ");
   }
