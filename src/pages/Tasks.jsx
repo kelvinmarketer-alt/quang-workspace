@@ -186,7 +186,7 @@ function TaskBoard() {
     let list = [...tasks];
     // Hôm nay = việc hôm nay + việc QUÁ HẠN chưa xong (không bị lọt khỏi mọi tab)
     if (filter === "today") list = list.filter((t) => t.date === today || isOverdue(t));
-    if (filter === "upcoming") list = list.filter((t) => t.date >= today && !isDone(t));
+    if (filter === "upcoming") list = list.filter((t) => t.date > today && !isDone(t)); // việc hôm nay đã nằm ở tab "Hôm nay"
     if (filter === "done") list = list.filter(isDone);
     if (filter === "all") list = list.filter((t) => !isDone(t)); // việc xong xem ở tab "Đã xong"
     // Đã xong: mới nhất trước. Còn lại: chưa xong trước → ngày tăng dần (quá hạn/hôm nay lên đầu, không ngày cuối) → giờ → ưu tiên

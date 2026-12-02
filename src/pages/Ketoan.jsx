@@ -3,7 +3,8 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { Gem, Sprout, Wallet, TrendingUp, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
-import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, fundSpends } from "../lib/selectors.js";
+import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, fundSpends, collectedInRange } from "../lib/selectors.js";
+import { vnDaysAgo } from "../lib/vnTime.js";
 import { fmtDateVI, todayISO } from "../lib/format.js";
 import Expenses from "./Expenses.jsx";
 import { AnswerCard } from "../components/ReportKit.jsx";
@@ -72,7 +73,7 @@ function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
 }
 
 function Waterfall({ rev, gp, op, opN, net, prevNet }) {
-  const max = Math.max(rev, 1);
+  const max = Math.max(rev, gp, op, 1); // chi vận hành > thu nhập (lỗ) → thang theo số lớn nhất, thanh không tràn khung
   const rows = [
     // 13/11: dự án đã thành Lương (doanh thu = LN gộp) → chỉ còn Thu nhập → chi vận hành → lãi ròng
     ...(Math.round(rev - gp) !== 0 ? [
@@ -86,14 +87,14 @@ function Waterfall({ rev, gp, op, opN, net, prevNet }) {
   return (
     <Card>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Từ thu nhập đến lãi ròng</h3>{prevNet ? <span className="text-[12px] text-slate-400">lãi ròng kỳ trước {formatShort(prevNet)}</span> : null}</div>
-      <div className="space-y-2">
-        {rows.map((r) => (
+      <div className="space-y-2 overflow-x-auto">
+        {rows.map((r) => { const left = Math.min(100, Math.max(0, (r.left / max) * 100)), width = Math.min(100 - left, Math.max(0.8, (r.w / max) * 100)); return (
           <div key={r.l} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_7.5rem]">
             <span className={`truncate text-[13px] ${r.end ? "font-extrabold" : "font-semibold"} text-slate-700`}>{r.l}</span>
-            <span className="relative col-span-2 row-start-2 h-3.5 rounded-full bg-slate-100 sm:col-span-1 sm:col-start-2 sm:row-start-1"><span className={`bar-x absolute inset-y-0 rounded-full bg-gradient-to-r ${r.c}`} style={{ left: `${(r.left / max) * 100}%`, width: `${Math.max(0.8, (r.w / max) * 100)}%` }} /></span>
-            <span className={`text-right text-[13.5px] font-extrabold tabular-nums ${r.t}`}>{r.v < 0 ? "−" + formatShort(-r.v) : formatShort(r.v)}</span>
+            <span className="relative col-span-2 row-start-2 h-3.5 min-w-0 overflow-hidden rounded-full bg-slate-100 sm:col-span-1 sm:col-start-2 sm:row-start-1"><span className={`bar-x absolute inset-y-0 rounded-full bg-gradient-to-r ${r.c}`} style={{ left: `${left}%`, width: `${width}%` }} /></span>
+            <span className={`whitespace-nowrap text-right text-[13.5px] font-extrabold tabular-nums ${r.t}`}>{r.v < 0 ? "−" + formatShort(-r.v) : formatShort(r.v)}</span>
           </div>
-        ))}
+        ); })}
       </div>
     </Card>
   );
@@ -138,6 +139,10 @@ function KetoanReport() {
   const prevOpCost = useMemo(() => expensesInRange(expenses, prev.from, prev.to).total, [expenses, prev.from, prev.to]);
   const netProfit = cur.grossProfit - opCost.total;
   const prevNet = prevSum.grossProfit - prevOpCost;
+  // 02/12: Thực thu = tiền thu THẬT có ngày thu trong kỳ (payments[].date), không phải "Đã thu" của các đợt ghi ngày trong kỳ
+  const allInst = useMemo(() => allInstallments(projects), [projects]);
+  const cashIn = useMemo(() => collectedInRange(allInst, from, to), [allInst, from, to]);
+  const prevCashIn = useMemo(() => collectedInRange(allInst, prev.from, prev.to), [allInst, prev.from, prev.to]);
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -184,7 +189,7 @@ function KetoanReport() {
         {/* 13/11: gộp Doanh thu + LN gộp (đã bằng nhau) thành Thu nhập; thêm Lãi ròng sau chi vận hành */}
         <CompareCard icon={Wallet} label="Thu nhập" value={cur.grossProfit} prev={prevSum.grossProfit} tone="emerald" compare={compare} />
         <CompareCard icon={TrendingUp} label="Lãi ròng" value={netProfit} prev={prevNet} tone="indigo" compare={compare} />
-        <CompareCard icon={HandCoins} label="Đã thu" value={cur.collected} prev={prevSum.collected} tone="sky" compare={compare} />
+        <CompareCard icon={HandCoins} label="Thực thu trong kỳ" value={cashIn} prev={prevCashIn} tone="sky" compare={compare} />
         <CompareCard icon={Receipt} label="Công nợ" value={cur.debt} prev={prevSum.debt} tone="rose" compare={compare} />
       </div>
 
@@ -439,8 +444,12 @@ function DebtPanel() {
   }, [filtered]);
   // 01/11: "Công nợ" toàn app = đợt TỚI HẠN (ngày ≤ hôm nay); đợt ghi ngày tương lai tách riêng "chưa tới hạn"
   const todayK = todayISO();
-  const totalDebt = outstanding.filter((x) => !x.date || x.date <= todayK).reduce((a, x) => a + num(x.debt), 0);
-  const notDue = outstanding.filter((x) => x.date > todayK).reduce((a, x) => a + num(x.debt), 0);
+  const dueItems = outstanding.filter((x) => !x.date || x.date <= todayK);
+  const notDueItems = outstanding.filter((x) => x.date > todayK);
+  const totalDebt = dueItems.reduce((a, x) => a + num(x.debt), 0);
+  const notDue = notDueItems.reduce((a, x) => a + num(x.debt), 0);
+  // 02/12: số khách / số đợt đếm theo CÙNG cách với "Nợ tới hạn" (đợt chưa tới hạn ghi riêng)
+  const dueCusts = new Set(dueItems.map((x) => x.customerId || x.customerName || "—")).size;
   const toggle = (k) => setClosed((prev) => { const n = new Set(prev); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
   const allInst = useMemo(() => allInstallments(projects), [projects]);
@@ -471,8 +480,8 @@ function DebtPanel() {
           <div className="mt-1 text-lg font-extrabold text-rose-600 sm:text-2xl"><span className="sm:hidden">{formatShort(totalDebt)}</span><span className="hidden sm:inline">{formatVND(totalDebt)}</span></div>
           {notDue > 0 && <div className="mt-0.5 text-[11px] font-semibold leading-tight text-slate-400">+ {formatShort(notDue)} chưa tới hạn</div>}
         </div>
-        <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Khách nợ</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{groups.length}</div></div>
-        <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Đợt chưa thu</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{outstanding.length}</div></div>
+        <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Khách nợ tới hạn</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{dueCusts}</div></div>
+        <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Đợt tới hạn chưa thu</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{dueItems.length}</div>{notDueItems.length > 0 && <div className="mt-0.5 text-[11px] font-semibold leading-tight text-slate-400">+ {notDueItems.length} đợt chưa tới hạn</div>}</div>
       </div>
 
       <div className="mx-3 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-[12px] text-indigo-700 sm:mx-0">💡 Thu nợ chỉ cập nhật <b>Đã thu</b> / giảm <b>công nợ</b>. Quỹ công ty không đổi vì lợi nhuận đã được ghi nhận từ khi có job.</div>
@@ -551,7 +560,7 @@ function DebtPanel() {
 // 90 ngày không có khoản chi nào từ quỹ → ẩn phần dưới (trống); /quy-thong-ke vẫn mở được và cuộn tới phần này.
 function ExpensesAll({ focus }) {
   const { fundTx } = useData();
-  const hasSpend = useMemo(() => { const d = new Date(); d.setDate(d.getDate() - 90); const from = d.toISOString().slice(0, 10); return fundSpends(fundTx || []).some((t) => t.date >= from); }, [fundTx]);
+  const hasSpend = useMemo(() => { const from = vnDaysAgo(90); return fundSpends(fundTx || []).some((t) => t.date >= from); }, [fundTx]);
   useEffect(() => { if (focus) setTimeout(() => document.getElementById("chi-tu-quy")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }, [focus]);
   return (
     <div className="space-y-6">

@@ -23,6 +23,7 @@ const ROLES = [
 ];
 const TP = "00-truong-phong";
 const AI_AGENTS = OFFICE_AGENTS.filter((a) => a.id !== TP);
+const ids = (a) => [...(a || [])].sort().join(","); // so 2 danh sách id không theo thứ tự
 const roleOf = (om, os) => (om ? om.perms?.role || (om.perms?.see_all && om.perms?.approve ? "lead" : "agents") : os ? "staff" : "none");
 const Seg = ({ value, opts, onChange }) => (
   <div className="flex shrink-0 rounded-lg bg-slate-100 p-0.5">
@@ -93,6 +94,24 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
   useEffect(() => { setRole(roleOf(p.om, p.os)); }, [p.om, p.os]);
   const mapped = useMemo(() => (scope ? mapBrands(scopeCusts, office.brands) : { ids: office.brands.map((b) => b.id), miss: [] }), [scope, scopeCusts, office.brands]);  
+  // 02/12: "Chưa lưu" khi phần C (hoặc phạm vi B kéo theo thương hiệu bên Văn phòng AI) khác bản đã lưu — trước chỉ so vai trò
+  const dirty = useMemo(() => {
+    if (role !== initRole) return true;
+    if (role === "staff" && p.os) {
+      const savedView = !!(!p.os.brands?.length && p.os.view_brands?.length);
+      const savedBrands = p.os.brands?.length ? p.os.brands : p.os.view_brands || [];
+      return (p.os.title || "") !== title || savedView !== staffView || ids(savedBrands) !== ids(mapped.ids)
+        || STAFF_FLAGS.some((f) => !!(p.os.perms?.[f.k] ?? f.def) !== !!sflags[f.k]);
+    }
+    if ((role === "agents" || role === "lead") && p.om) {
+      const pm = p.om.perms || {};
+      if (!!pm.view_costs !== flags.view_costs) return true;
+      if (role === "lead") return false;
+      const savedAgents = pm.agents?.length ? pm.agents.filter((a) => a !== TP) : AI_AGENTS.map((a) => a.id);
+      return ids(savedAgents) !== ids(agents) || (pm.chat !== false) !== flags.chat || ids(pm.brands) !== ids(scope ? mapped.ids : []);
+    }
+    return false;
+  }, [role, initRole, p.os, p.om, title, staffView, mapped.ids, sflags, flags, agents, scope]);
 
   const saveOffice = async () => {
     setBusy(true); setMsg(null);
@@ -202,7 +221,7 @@ function PersonCard({ p, customers, office, ownerId, onOfficeSaved, onRemove }) 
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <button disabled={busy} onClick={saveOffice} className="flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">{busy && <Loader2 size={13} className="animate-spin" />} Lưu vai trò Văn phòng AI</button>
-                  {role !== initRole && <span className="text-[11px] font-bold text-amber-600">Chưa lưu</span>}
+                  {dirty && <span role="status" className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-600">Chưa lưu</span>}
                   {msg && <span className={`text-[11.5px] font-bold ${msg.ok ? "text-emerald-600" : "text-rose-600"}`}>{msg.t}</span>}
                   {role !== "none" && <span className="text-[11px] text-slate-400">Người này vào {location.host}{OFFICE_URL} bằng chính email trên.</span>}
                 </div>

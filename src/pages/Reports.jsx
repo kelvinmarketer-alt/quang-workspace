@@ -7,14 +7,15 @@ import { RefreshCw, Printer, Sparkles, Loader2, ChevronDown, ArrowLeft, Check, C
 import { Badge, FitMoney, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import BrandJump from "../components/BrandJump.jsx";
-import { useReportData, buildBrandRows, linkChannels, monthKey, squash, missingMeasure, reportCompleteness, completenessText } from "../lib/reports.js";
+import { useReportData, buildBrandRows, linkChannels, monthKey, missingMeasure, reportCompleteness, completenessText, lateTasksFor, reportStatus } from "../lib/reports.js";
 import { MeasurePanel } from "../components/MeasureAlerts.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { AnswerCard, BrandAvatar } from "../components/ReportKit.jsx";
 export { BrandAvatar };
-import { allInstallments } from "../lib/selectors.js";
+import { allInstallments, recentReceipts } from "../lib/selectors.js";
 import { aiBrandReport } from "../lib/ai.js";
-import { fmtDateVI, todayISO } from "../lib/format.js";
+import { fmtDateVI } from "../lib/format.js";
+import { vnToday } from "../lib/vnTime.js";
 import { jobKind } from "../lib/selectors.js";
 
 const TONE = { g: "bg-emerald-50 text-emerald-700", w: "bg-amber-50 text-amber-700", b: "bg-rose-50 text-rose-700", n: "bg-slate-100 text-slate-400" };
@@ -104,7 +105,7 @@ function ReportMatrix() {
     return [...L].sort(f === "att" ? (a, b) => b.score - a.score || b.revenue - a.revenue : (a, b) => b.revenue - a.revenue);
   }, [rows, f]);
   const active = rows.filter((r) => r.jobs.length);
-  const sent = rows.filter((r) => r.rep.t === "g").length;
+  const repSt = reportStatus(rows, settings.reportLog || {}); // cùng cách đếm với Tổng quan
   const comps = useMemo(() => Object.fromEntries(rows.map((r) => [r.id, reportCompleteness(r, rep.data, rep.period)])), [rows, rep.data, rep.period]);
   const lacking = loading ? [] : list.filter((r) => comps[r.id]?.bad.length);
   const printPdf = async () => {
@@ -140,7 +141,7 @@ function ReportMatrix() {
         <Tile label="Thương hiệu · job đang chạy" value={`${active.length} · ${active.reduce((a, r) => a + r.jobs.length, 0)}`} sub={`${rows.length} khách đang hoạt động`} />
         <Tile label="Đạt chỉ tiêu" value={list.filter((r) => r.state === "g").length} sub="không kênh nào dưới chỉ tiêu" tone="text-emerald-600" />
         <Tile label="Cần chú ý" value={list.filter((r) => r.state === "b").length} sub="có kênh đi xuống / đắt" tone="text-rose-600" />
-        <Tile label={`Báo cáo tháng ${Number(monthKey().slice(5))} đã gửi`} value={`${sent}/${active.length || rows.length}`} sub="bấm thương hiệu để soạn & đánh dấu" />
+        <Tile label={`Báo cáo tháng ${Number(monthKey().slice(5))} đã gửi`} value={`${repSt.sent}/${repSt.due}`} sub="bấm thương hiệu để soạn & đánh dấu" />
       </div>
 
       <TodoCard list={list} miss={miss} loading={loading} />
@@ -251,6 +252,17 @@ function Tile({ label, value, sub, tone = "text-slate-900" }) {
   );
 }
 
+// Ô chọn khách cho 1 website / fanpage — để ngoài LinkEditor (khai báo trong thân hàm thì mỗi lần vẽ lại React gắn lại ô, mất focus)
+function LinkSel({ kind, k, cur, manual, custs, onPick }) {
+  return (
+    <select value={manual || cur || ""} onChange={(e) => onPick(kind, k, e.target.value)} className={`max-w-[12rem] rounded-lg border px-2 py-1 text-[12.5px] ${manual ? "border-indigo-200 bg-indigo-50 font-bold text-indigo-700" : "border-slate-200 bg-white text-slate-600"}`}>
+      <option value="">{cur ? "Tự đoán theo tên" : "Chưa gắn"}</option>
+      <option value="none">Không thuộc khách nào</option>
+      {custs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+    </select>
+  );
+}
+
 // Gắn website / fanpage ↔ khách (tài khoản quảng cáo gắn ở Cài đặt → Quảng cáo). Chưa gắn tay thì app đoán theo tên.
 function LinkEditor({ data }) {
   const { customerList = [], settings = {}, setSettings } = useData();
@@ -259,13 +271,6 @@ function LinkEditor({ data }) {
   const L = linkChannels(data, customerList, links);
   const custs = [...customerList].filter((c) => c.active !== false).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const set = (kind, key, v) => setSettings({ reportLinks: { ...links, [kind]: { ...(links[kind] || {}), [key]: v || undefined } } });
-  const Sel = ({ kind, k, cur, manual }) => (
-    <select value={manual || cur || ""} onChange={(e) => set(kind, k, e.target.value)} className={`max-w-[12rem] rounded-lg border px-2 py-1 text-[12.5px] ${manual ? "border-indigo-200 bg-indigo-50 font-bold text-indigo-700" : "border-slate-200 bg-white text-slate-600"}`}>
-      <option value="">{cur ? "Tự đoán theo tên" : "Chưa gắn"}</option>
-      <option value="none">Không thuộc khách nào</option>
-      {custs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-    </select>
-  );
   const unl = (data?.web || []).filter((s) => !L.web[s.domain] && links.web?.[s.domain] !== "none").length + (data?.pages || []).filter((p) => !L.page[p.id] && links.page?.[p.id] !== "none").length; // "Không thuộc khách nào" = đã xử lý
   return (
     <div className="card no-print p-0">
@@ -278,10 +283,10 @@ function LinkEditor({ data }) {
       {open && (
         <div className="grid gap-4 border-t border-slate-100 p-4 md:grid-cols-2">
           <div><div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Website</div>
-            <div className="space-y-1.5">{(data?.web || []).map((s) => <div key={s.domain} className="flex items-center justify-between gap-2 text-[13px]"><span className="truncate font-semibold text-slate-700">{s.domain}</span><Sel kind="web" k={s.domain} cur={L.web[s.domain]} manual={links.web?.[s.domain]} /></div>)}
+            <div className="space-y-1.5">{(data?.web || []).map((s) => <div key={s.domain} className="flex items-center justify-between gap-2 text-[13px]"><span className="truncate font-semibold text-slate-700">{s.domain}</span><LinkSel kind="web" k={s.domain} cur={L.web[s.domain]} manual={links.web?.[s.domain]} custs={custs} onPick={set} /></div>)}
               {!data?.web?.length && <div className="text-[12.5px] text-slate-400">Chưa có số website (bấm Làm mới).</div>}</div></div>
           <div><div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Fanpage</div>
-            <div className="space-y-1.5">{(data?.pages || []).map((p) => <div key={p.id} className="flex items-center justify-between gap-2 text-[13px]"><span className="truncate font-semibold text-slate-700">{p.name}</span><Sel kind="page" k={p.id} cur={L.page[p.id]} manual={links.page?.[p.id]} /></div>)}
+            <div className="space-y-1.5">{(data?.pages || []).map((p) => <div key={p.id} className="flex items-center justify-between gap-2 text-[13px]"><span className="truncate font-semibold text-slate-700">{p.name}</span><LinkSel kind="page" k={p.id} cur={L.page[p.id]} manual={links.page?.[p.id]} custs={custs} onPick={set} /></div>)}
               {!data?.pages?.length && <div className="text-[12.5px] text-slate-400">Chưa có số fanpage (bấm Làm mới).</div>}</div></div>
         </div>
       )}
@@ -295,8 +300,8 @@ function Brand360({ id }) {
   const { projects = [], tasks = [], resources = [], settings = {}, setSettings, setToast } = useData();
   const r = rows.find((x) => x.id === id);
   const [ai, setAi] = useState(null), [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const today = todayISO(), mk = monthKey();
-  const recent = useMemo(() => allInstallments(projects).filter((x) => x.customerId === id).slice(0, 5), [projects, id]);
+  const today = vnToday(), mk = monthKey();
+  const recent = useMemo(() => recentReceipts(allInstallments(projects), { today, customerId: id }), [projects, id, today]); // chỉ tiền đã thu, ngày ≤ hôm nay
   const daily = useMemo(() => {
     const m = new Map(); for (const s of r?.webs || []) for (const [d, c] of s.daily || []) m.set(d, (m.get(d) || 0) + c);
     return [...m.entries()].sort().map(([d, c]) => ({ d: `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`, c }));
@@ -304,7 +309,7 @@ function Brand360({ id }) {
   if (!r) return <div className="card m-3 p-8 text-center text-sm text-slate-500 sm:m-5">Không tìm thấy khách này. <Link to="/bao-cao" className="font-bold text-indigo-600">Về Trung tâm báo cáo</Link></div>;
   const loading = rep.loading && !rep.data?.at;
   const res = resources.filter((x) => x.customerId === id).slice(0, 6);
-  const nm = squash(r.name), late = tasks.filter((t) => t.status !== "done" && t.date && t.date < today && (t.customerId === id || (nm.length >= 4 && squash(t.title).includes(nm)))).slice(0, 3);
+  const late = lateTasksFor(tasks, r.c, today).slice(0, 3); // cùng cách tính với cột "Việc trễ"
   const sent = (settings.reportLog || {})[id]?.[mk];
   const [stTone, stLabel] = STATE[r.state];
   const comp = reportCompleteness(r, rep.data, rep.period);
@@ -403,7 +408,7 @@ function Brand360({ id }) {
           <h3 className="mb-2 text-[15px] font-extrabold text-slate-800">Hoạt động gần đây</h3>
           <div className="space-y-2 text-[13px]">
             {late.map((t) => <div key={t.id} className="flex gap-2"><span className="w-14 shrink-0 text-[12px] font-bold text-rose-500">{t.date.slice(8)}/{t.date.slice(5, 7)}</span><span className="text-slate-700">Việc trễ: {t.title}</span></div>)}
-            {recent.map((x) => <div key={x.projectId + x.id} className="flex gap-2"><span className="w-14 shrink-0 text-[12px] text-slate-400">{x.date ? `${x.date.slice(8)}/${x.date.slice(5, 7)}` : ""}</span><span className="text-slate-700">Thu {x.projectName}{x.label ? ` · ${x.label}` : ""} · <b>{formatShort(x.revenue)}</b>{x.debt > 0 ? <span className="text-rose-500"> (còn nợ {formatShort(x.debt)})</span> : ""}</span></div>)}
+            {recent.map((x) => <div key={x.key} className="flex gap-2"><span className="w-14 shrink-0 text-[12px] text-slate-400">{x.date ? `${x.date.slice(8)}/${x.date.slice(5, 7)}` : ""}</span><span className="text-slate-700">Thu {x.projectName}{x.label ? ` · ${x.label}` : ""} · <b>{formatShort(x.amount)}</b>{x.debt > 0 ? <span className="text-rose-500"> (còn nợ {formatShort(x.debt)})</span> : ""}</span></div>)}
             {!recent.length && !late.length && <div className="text-slate-400">Chưa có hoạt động.</div>}
           </div>
         </div>

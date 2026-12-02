@@ -112,7 +112,15 @@ export function TxModal({ fund, type, cats, onManage, onClose, onSave }) {
   const delRow = (key) => setRows((p) => (p.length > 1 ? p.filter((r) => r.key !== key) : p));
   const valid = rows.filter((r) => num(r.amount) > 0);
   const total = valid.reduce((a, r) => a + num(r.amount), 0);
-  const save = () => { if (!valid.length) return; onSave(valid.map((r) => ({ fundId: fund.id, amount: num(r.amount), date: r.date, type, note: r.note.trim() || (isIn ? "Nạp tiền" : "Khoản chi"), ...(isIn ? {} : { cat: r.cat || "" }) }))); onClose(); };
+  // 02/12: chi vượt số dư quỹ → cảnh báo, phải bấm xác nhận mới lưu (quỹ sẽ âm)
+  const hasBal = !isIn && typeof fund.balance === "number";
+  const over = hasBal && total > fund.balance;
+  const save = async () => {
+    if (!valid.length) return;
+    if (over && !(await ask(`Chi vượt số dư quỹ ${fund.name}\nSố dư ${formatVND(fund.balance)}, chi ${formatVND(total)} → quỹ âm ${formatVND(total - fund.balance)}.\nVẫn ghi khoản chi?`, { title: "Vượt số dư quỹ", ok: "Vẫn ghi", danger: true }))) return;
+    onSave(valid.map((r) => ({ fundId: fund.id, amount: num(r.amount), date: r.date, type, note: r.note.trim() || (isIn ? "Nạp tiền" : "Khoản chi"), ...(isIn ? {} : { cat: r.cat || "" }) })));
+    onClose();
+  };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -144,7 +152,7 @@ export function TxModal({ fund, type, cats, onManage, onClose, onSave }) {
           {!isIn && <button type="button" onClick={onManage} className="mt-1 flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Pencil size={11} /> Sửa danh mục</button>}
         </div>
         <div className="border-t border-slate-100 p-4">
-          {valid.length > 0 && <div className="mb-2 text-center text-xs font-bold text-slate-500">{valid.length} khoản · tổng <span className={isIn ? "text-emerald-600" : "text-rose-600"}>{isIn ? "+" : "−"}{formatShort(total)}</span></div>}
+          {valid.length > 0 && <div className="mb-2 text-center text-xs font-bold text-slate-500">{valid.length} khoản · tổng <span className={isIn ? "text-emerald-600" : "text-rose-600"}>{isIn ? "+" : "−"}{formatShort(total)}</span>{hasBal && <span className={over ? "text-rose-600" : ""}> · {over ? `⚠ vượt số dư ${formatShort(total - fund.balance)}` : `còn ${formatShort(fund.balance - total)}`}</span>}</div>}
           <button onClick={save} disabled={!valid.length} className={`w-full rounded-xl py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40 ${isIn ? "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/30" : "bg-gradient-to-r from-rose-500 to-pink-500 shadow-rose-500/30"}`}>Lưu {valid.length || ""} khoản {isIn ? "nạp" : "chi"}</button>
         </div>
       </div>
@@ -215,7 +223,13 @@ export function TransferModal({ funds, initialFrom, onClose, onSave }) {
   const total = valid.reduce((a, r) => a + num(r.amount), 0);
   const balance = fromFund?.balance || 0;
   const over = total > balance;
-  const save = () => { if (!valid.length) return; onSave(from, valid.map((r) => ({ toId: r.to, amount: num(r.amount), note: r.note.trim() })), date); onClose(); };
+  const save = async () => {
+    if (!valid.length) return;
+    // 02/12: chuyển vượt số dư quỹ nguồn → phải xác nhận rõ (trước chỉ hiện chữ đỏ, bấm là chuyển)
+    if (over && !(await ask(`Chuyển vượt số dư quỹ ${fromFund?.name || "nguồn"}\nSố dư ${formatVND(balance)}, chuyển ${formatVND(total)} → quỹ nguồn âm ${formatVND(total - balance)}.\nVẫn chuyển?`, { title: "Vượt số dư quỹ", ok: "Vẫn chuyển", danger: true }))) return;
+    onSave(from, valid.map((r) => ({ toId: r.to, amount: num(r.amount), note: r.note.trim() })), date);
+    onClose();
+  };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -307,10 +321,12 @@ export function ScheduleModal({ initial, funds, onClose, onSave }) {
 }
 
 /* ---- Modal phân bổ từ Quỹ công ty vào các quỹ theo % ---- */
-export function AllocateModal({ funds, defaultAmount, onClose, onSave }) {
-  const cap = Math.max(0, defaultAmount || 0); // số dư quỹ công ty — không được chia vượt
+// defaultAmount = số gợi ý (tiền đã THỰC VỀ, không âm) · maxAmount = số dư quỹ công ty (trần, không chia vượt)
+export function AllocateModal({ funds, defaultAmount, maxAmount, onClose, onSave }) {
+  const cap = Math.max(0, (maxAmount ?? defaultAmount) || 0); // số dư quỹ công ty — không được chia vượt
+  const start = Math.min(cap, Math.max(0, defaultAmount || 0));
   const [date, setDate] = useState(todayISO());
-  const [amount, setAmount] = useState(String(cap || ""));
+  const [amount, setAmount] = useState(String(start || ""));
   // Chia theo %: các quỹ đầu làm tròn, quỹ CUỐI nhận phần dư → tổng luôn KHỚP total (hết lệch làm tròn)
   const splitByPct = (total) => {
     const out = {}; let acc = 0;
@@ -320,7 +336,7 @@ export function AllocateModal({ funds, defaultAmount, onClose, onSave }) {
     });
     return out;
   };
-  const [rows, setRows] = useState(() => splitByPct(cap));
+  const [rows, setRows] = useState(() => splitByPct(start));
   const setTotal = (v) => { const t = num(v); setAmount(v); setRows(splitByPct(t)); };
   const allocated = Object.values(rows).reduce((a, b) => a + (Number(b) || 0), 0);
   const total = num(amount);
@@ -333,7 +349,7 @@ export function AllocateModal({ funds, defaultAmount, onClose, onSave }) {
           <h3 className="text-lg font-extrabold">Phân bổ từ Quỹ công ty</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
         </div>
-        <p className="mb-4 text-xs text-slate-400">Chia lợi nhuận gộp trong <b>Quỹ công ty</b> ra các quỹ. Quỹ công ty còn lại: <b className="text-indigo-600">{formatShort(defaultAmount || 0)}</b></p>
+        <p className="mb-4 text-xs text-slate-400">Chia lợi nhuận gộp trong <b>Quỹ công ty</b> ra các quỹ. Quỹ công ty còn lại: <b className="text-indigo-600">{formatShort(cap)}</b>{maxAmount != null && start < cap ? <> · tiền đã thực về: <b className="text-emerald-600">{formatShort(start)}</b></> : null}</p>
         <div className="mb-4 grid grid-cols-2 gap-3">
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">Tổng tiền chia</span>
             <MoneyInput value={amount} onChange={setTotal} className={inputCls} placeholder="10.000.000" /></label>

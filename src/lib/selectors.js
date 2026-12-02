@@ -1,3 +1,4 @@
+import { vnToday } from "./vnTime.js";
 const n = (v) => Number(v) || 0;
 
 /**
@@ -161,6 +162,33 @@ export function allInstallments(projects) {
     }
   }
   return out.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+
+// Các lần thu THẬT của 1 đợt: mỗi lần thu trong payments[] là 1 dòng; đợt cũ chưa có payments mà "Đã thu" > tổng các lần thu
+// → 1 dòng phần chênh (legacy), lấy ngày của đợt. Đợt chưa thu → không có dòng nào.
+export function receiptsOf(x) {
+  const pays = Array.isArray(x?.payments) ? x.payments.filter((p) => p && Number(p.amount) > 0) : [];
+  const out = pays.filter((p) => p.date).map((p) => ({ key: `${x.projectId}:${x.id}:${p.id || p.date}`, date: p.date, amount: Number(p.amount) }));
+  const rest = (Number(x?.collected) || 0) - pays.reduce((a, p) => a + Number(p.amount), 0);
+  if (rest > 0 && x.date) out.push({ key: `${x.projectId}:${x.id}:_legacy`, date: x.date, amount: rest, legacy: true });
+  return out;
+}
+
+// Phiếu thu gần đây = TIỀN ĐÃ THU THẬT, ngày ≤ hôm nay (giờ VN). Đợt ghi ngày tương lai / chưa thu → không hiện.
+export function recentReceipts(installments, { today = vnToday(), limit = 5, customerId = null } = {}) {
+  const out = [];
+  for (const x of installments || []) {
+    if (customerId && x.customerId !== customerId) continue;
+    for (const r of receiptsOf(x)) if (r.date <= today) out.push({ ...x, ...r });
+  }
+  return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}
+
+// Thực thu trong kỳ [from, to] = tổng các lần thu có NGÀY THU trong kỳ (không theo ngày của đợt)
+export function collectedInRange(installments, from, to) {
+  let sum = 0;
+  for (const x of installments || []) for (const r of receiptsOf(x)) if ((!from || r.date >= from) && (!to || r.date <= to)) sum += r.amount;
+  return sum;
 }
 
 // Lọc đợt theo khoảng [from, to] (ISO yyyy-mm-dd, bao gồm 2 đầu)

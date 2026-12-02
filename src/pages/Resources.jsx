@@ -7,6 +7,7 @@ import { aiReadResources, imageToDataUrl } from "../lib/ai.js";
 import { usePasteImages } from "../lib/paste.js";
 import { RES_TYPES, RES_TYPE_KEYS, detectResType, guessTitle, hostOf } from "../lib/resources.js";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
+import { fold } from "../lib/text.js";
 
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 const TONE_GRAD = {
@@ -72,7 +73,8 @@ export function ResRow({ r, subLabel, canW, onEdit, onDelete, select, checked, o
         <button onClick={() => (select ? onCheck && onCheck(r.id) : go())} className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br ${TONE_GRAD[t.tone] || TONE_GRAD.slate} text-white`} title={hasUrl ? "Mở link" : "Xem tài khoản"}>
           <t.icon size={16} />
         </button>
-        <button onClick={go} className="min-w-0 flex-1 text-left">
+        {/* 02/12: đang chọn nhiều → bấm dòng = chọn / bỏ chọn (trước bấm tên là mở link) */}
+        <button onClick={select ? () => onCheck && onCheck(r.id) : go} aria-pressed={select ? !!checked : undefined} className="min-w-0 flex-1 text-left">
           <div className="flex items-center gap-1.5"><span className="truncate text-sm font-bold text-slate-800">{r.title || t.label}</span>{hasCred && <KeyRound size={12} className="shrink-0 text-amber-500" />}</div>
           <div className="truncate text-[11px] text-slate-400">{subLabel ? subLabel + " · " : ""}{hasUrl ? hostOf(r.url) || r.url : r.username || "Không có link"}</div>
         </button>
@@ -384,10 +386,10 @@ export default function Resources() {
   const typesPresent = RES_TYPE_KEYS.filter((k) => typeCounts[k]);
 
   const list = useMemo(() => {
-    const lq = q.trim().toLowerCase();
+    const lq = fold(q.trim()); // tìm không cần gõ dấu
     return resources
       .filter((r) => (typeF === "all" || r.type === typeF) && (custF === "all" || r.customerId === custF)
-        && (!lq || [r.title, r.url, r.username, r.note, custName[r.customerId], projName[r.projectId]].filter(Boolean).join(" ").toLowerCase().includes(lq)))
+        && (!lq || [r.title, r.url, r.username, r.note, custName[r.customerId], projName[r.projectId]].filter(Boolean).map(fold).join(" ").includes(lq)))
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [resources, q, typeF, custF, custName, projName]);
 
