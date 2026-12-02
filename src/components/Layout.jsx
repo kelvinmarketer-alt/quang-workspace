@@ -436,7 +436,8 @@ function Notifications() {
     const t = setTimeout(() => {
       Promise.all([import("../lib/passive.js"), import("../lib/bank.js")]).then(async ([P, B]) => {
         let txs = [], internal = new Set();
-        try { const b = await B.loadBank(60); txs = b.txs; internal = B.internalIds(txs, b.accounts.map((a) => a.tail)); } catch { /* không đọc được ngân hàng: chỉ tính khoản ghi tay */ }
+        try { const b = await B.loadBankCached(60); txs = b.txs; // 03/12: dùng chung bộ nhớ đệm với trang Quỹ/Thụ động
+        internal = B.internalIds(txs, b.accounts.map((a) => a.tail)); } catch { /* không đọc được ngân hàng: chỉ tính khoản ghi tay */ }
         setPLib({ P, txs, internal });
       }).catch(() => {});
     }, open ? 0 : 5000);
