@@ -405,3 +405,25 @@ export function streaks(cfg, days, nowMs = Date.now()) {
   ];
   return { water, log, weeks, sessions, badges };
 }
+
+// ===== 03/12: LINK THÔNG BÁO "?uong=250" — HỎI TRƯỚC, KHÔNG TỰ GHI =====
+// Trước: mở link là ghi luôn 1 ly → bấm thông báo 2 lần / mở lại tab cũ / quay lại trang là ghi trùng.
+// Giờ: link chỉ tạo LỜI MỜI (thanh xác nhận 1 chạm). Lời mời giữ trong sessionStorage 10 phút → tải lại trang vẫn còn
+// nhưng KHÔNG BAO GIỜ tự ghi; bấm "Ghi" hoặc "Bỏ qua" là xoá. Vừa ghi từ link < 3 phút mà lại mở link → nhắc "vừa ghi lúc…".
+export const DRINK_KEY = "qws-sk-uong", DRINK_TTL = 10 * 60000, DRINK_RECENT = 3 * 60000;
+export const drinkMl = (raw) => { const ml = Math.round(Number(raw)); return raw != null && raw !== "" && ml >= 50 && ml <= 1500 ? ml : null; };
+const rdDrink = (store) => { try { return JSON.parse(store?.getItem(DRINK_KEY) || "null") || {}; } catch { return {}; } };
+const wrDrink = (store, v) => { try { store?.setItem(DRINK_KEY, JSON.stringify(v)); } catch { /* chế độ riêng tư → chỉ giữ trong trang */ } };
+// Lời mời đang chờ (còn hạn) + lần ghi gần nhất từ link (để nhắc khi mở link lần nữa)
+export function drinkState(store, nowMs = Date.now()) {
+  const v = rdDrink(store);
+  const ask = v.ask && drinkMl(v.ask.ml) && nowMs - v.ask.at < DRINK_TTL ? v.ask : null;
+  const last = v.last && nowMs - v.last.at < DRINK_RECENT ? v.last : null;
+  return { ask, last };
+}
+export function drinkInvite(store, ml, nowMs = Date.now()) { const v = rdDrink(store), ask = { ml, at: nowMs }; wrDrink(store, { ...v, ask }); return ask; }
+// Trả lời lời mời: logged = đã ghi (nhớ "vừa ghi lúc…"), false = bỏ qua. Lời mời bị xoá ở cả 2 trường hợp.
+export function drinkAnswer(store, logged, nowMs = Date.now()) {
+  const v = rdDrink(store);
+  wrDrink(store, logged && v.ask ? { last: { ml: v.ask.ml, at: nowMs } } : v.last ? { last: v.last } : {});
+}

@@ -283,6 +283,27 @@ describe("trang Kho tài liệu", () => {
     expect(cardTitles()).not.toContain("Hướng dẫn SEO");
   });
 
+  it("03/12: tải lại kho lỗi (mất mạng) sau khi đã có danh sách → GIỮ danh sách, báo lỗi + Thử lại; lần đầu lỗi ném ra → hiện lỗi, không kẹt đang tải", async () => {
+    const { container } = await mount();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    L.libDeleteFolder.mockResolvedValue({ error: null });
+    L.libLoad.mockRejectedValueOnce(new Error("mất mạng"));
+    await act(async () => { fireEvent.click(within(container.querySelector("aside")).getByText("Quản lý nhà hàng")); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Xoá$/ })); });
+    await sleep(30);
+    const bar = screen.getByRole("alert");
+    expect(bar.textContent).toMatch(/Chưa tải lại được kho \(mất mạng\)/);
+    expect(cardTitles().length).toBeGreaterThan(0); // danh sách lần trước vẫn còn
+    await act(async () => { fireEvent.click(within(bar).getByRole("button", { name: /Thử lại/ })); });
+    await sleep(30);
+    expect(screen.queryByText(/Chưa tải lại được kho/)).toBeNull();
+    cleanup();
+    L.libLoad.mockRejectedValueOnce(new Error("mất mạng"));
+    await mount();
+    expect(screen.getByText("Không tải được kho tài liệu")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Thử lại/ })).toBeTruthy();
+  });
+
   it("tạo thư mục mới → được chọn ngay", async () => {
     await mount();
     L.libAddFolder.mockImplementation(async (row) => ({ data: { id: "f9", created_at: "x", ...row }, error: null }));

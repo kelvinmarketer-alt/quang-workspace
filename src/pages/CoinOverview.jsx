@@ -1,13 +1,14 @@
 // Tab "Tổng quan" của module Coin (chỉ chủ): mở ra là nắm hết — tài sản, bot thật, demo, cảnh báo giá, tiến độ lệnh tháng này.
 import { statsMoney } from "../lib/liveStats.js";
-import { useEffect, useMemo, useState } from "react";
-import { Coins, Radio, Bot, BellRing, ChevronRight, TrendingUp, TrendingDown, Target, Loader2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Coins, Radio, Bot, BellRing, ChevronRight, TrendingUp, TrendingDown, Target, Loader2, RefreshCw } from "lucide-react";
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { supabase } from "../lib/supabase.js";
 import { fmtUsd, fmtUsdSigned, fmtNum, fmtPct, fmtPx, formatVND } from "../lib/format.js";
-import { useBinance, useUsdVnd, depositInfo, fetchTickers, STABLES, demoResult, monthOf, monthLabel, MONTH_TARGET, weakStreams, demoCacheGet } from "../lib/coinShared.js";
-import { cfgOf, TFS, finalize } from "../lib/paperBot.js";
+import { useBinance, useUsdVnd, depositInfo, fetchTickers, STABLES, monthOf, monthLabel, MONTH_TARGET, weakStreams, useDemoSummary } from "../lib/coinShared.js";
+import { cfgOf, TFS } from "../lib/paperBot.js";
+import { usePoll } from "../lib/usePoll.js";
 
 const APP_RULES_HASH = typeof __RULES_HASH__ !== "undefined" ? __RULES_HASH__ : null;  
 const tone = (v) => (v == null || !isFinite(v) ? "text-slate-800" : v >= 0 ? "text-emerald-600" : "text-rose-600");
@@ -24,6 +25,20 @@ function MonthBar({ n, label }) {
     </div>
   );
 }
+// 03/12: dòng lỗi có nút Thử lại (stale = đang hiện số lần trước)
+const ErrLine = ({ text, onRetry, stale }) => (
+  <div role="alert" className="mb-2 flex items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-700">
+    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}{stale ? " · đang hiện số lần trước" : ""}</span>
+    <button onClick={onRetry} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button>
+  </div>
+);
+// Kết quả Demo tính lúc nào + nút Cập nhật (Tổng quan không tự chạy lại phiên lúc mở)
+const DemoFresh = ({ at, busy, err, onRefresh }) => (
+  <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-400">
+    <span className="min-w-0 flex-1 truncate">{busy ? "Đang tính lại…" : err ? <span className="text-rose-600">Tính lại lỗi — đang hiện kết quả lần trước</span> : at ? `Kết quả lúc ${dm(at)}` : ""}</span>
+    <button onClick={onRefresh} disabled={busy} aria-label="Tính lại kết quả Demo" className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md px-1.5 font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"><RefreshCw size={12} className={busy ? "animate-spin" : ""} /> Cập nhật</button>
+  </div>
+);
 const Row = ({ k, v, t }) => <div className="flex items-baseline justify-between gap-2 py-1 text-[12.5px]"><span className="text-slate-500">{k}</span><span className={`text-right font-bold tabular-nums ${t || "text-slate-800"}`}>{v}</span></div>;
 const Head = ({ icon: I, title, badge, onOpen }) => (
   <div className="mb-2 flex items-center gap-2">
@@ -36,32 +51,22 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   const { settings = {}, isOwner } = useData();
   const { bn, err } = useBinance(isOwner, active);
   const session = settings.paperBot || null;
-  const [px, setPx] = useState({}), [rows, setRows] = useState(null), [demo, setDemo] = useState(null), [demoErr, setDemoErr] = useState("");
+  const [px, setPx] = useState({}), [rows, setRows] = useState(null), [rowsErr, setRowsErr] = useState("");
   const month = monthOf(Date.now());
 
   // Giá + biến động 24h cho coin trong ví (30 giây/lần khi đang xem)
   // 02/12: nhúng trong tab Tổng quan (noAssets — khối tài sản do Đầu tư vẽ, tự lấy giá) → KHÔNG hỏi giá ở đây (trước gọi trùng mỗi 30s)
+  // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; phản hồi về muộn (lượt cũ) bị bỏ
   const assets = noAssets ? "" : (bn?.balances || []).map((b) => b.asset).join(",");
-  useEffect(() => {
-    if (!active || !assets) return undefined;
-    const load = () => fetchTickers(assets.split(",")).then((m) => { if (Object.keys(m).length) setPx((p) => ({ ...p, ...m })); });
-    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(t);
-  }, [active, assets]);
-  // Bot thật (bảng qws_live_bot) — 30 giây/lần
-  useEffect(() => {
-    if (!active || !isOwner) return undefined;
-    const load = () => supabase.from("qws_live_bot").select("id,data").then(({ data }) => { if (data) setRows(Object.fromEntries(data.map((r) => [r.id, r.data]))); });
-    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(t);
-  }, [active, isOwner]);
-  // Demo: chạy lại phiên trong Web Worker (nhớ 5 phút, dùng chung)
-  useEffect(() => {
-    if (!active || !session) return undefined;
-    let off = false;
-    demoCacheGet(session).then((c) => { if (c && !off) setDemo((d) => d || finalize(c, null)); }); // hiện ngay kết quả lần trước
-    const load = () => demoResult(session).then((f) => { if (!off) { setDemo(f); setDemoErr(""); } }, (e) => { if (!off) setDemoErr(e.message || String(e)); });
-    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 300000);
-    return () => { off = true; clearInterval(t); };
-  }, [active, session]);
+  usePoll((ok) => fetchTickers(assets.split(",")).then((m) => { if (ok() && Object.keys(m).length) setPx((p) => ({ ...p, ...m })); }), 30000, active && !!assets, [assets]);
+  // Bot thật (bảng qws_live_bot) — 30 giây/lần. 03/12: lỗi mạng trước đây để "Đang tải…" quay mãi → giờ hiện lỗi + Thử lại
+  const reloadRows = usePoll((ok) => supabase.from("qws_live_bot").select("id,data").then(({ data, error }) => {
+    if (!ok()) return;
+    if (error) { setRowsErr(error.message || "Không đọc được trạng thái bot"); return; }
+    setRowsErr(""); setRows(Object.fromEntries((data || []).map((r) => [r.id, r.data])));
+  }, (e) => { if (ok()) setRowsErr(e?.message || "Mất mạng"); }), 30000, active && isOwner);
+  // Demo: hiện ngay kết quả lần trước, tính lại ngầm khi cũ (xem useDemoSummary)
+  const { fin: demo, at: demoAt, err: demoErr, busy: demoBusy, manual: demoManual, refresh: demoRefresh } = useDemoSummary(session, active);
 
   // Tài sản
   const assetSum = useMemo(() => {
@@ -134,7 +139,8 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         {/* Bot thật */}
         <Card className="!p-3 sm:!p-4">
           <Head icon={Radio} title="Bot thật" onOpen={() => go("live")} badge={st ? <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.mode === "live" ? "TIỀN THẬT" : "TESTNET"}</Badge> : null} />
-          {!rows ? <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải…</div> : !st ? <div className="py-6 text-[12px] text-slate-400">Bot chưa báo trạng thái.</div> : (
+          {rowsErr && <ErrLine text={`Chưa đọc được bot: ${rowsErr}`} onRetry={reloadRows} stale={!!rows} />}
+          {!rows ? (rowsErr ? null : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải…</div>) : !st ? <div className="py-6 text-[12px] text-slate-400">Bot chưa báo trạng thái.</div> : (
             <>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {online ? <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Đang chạy</span>
@@ -153,12 +159,15 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         {/* Demo */}
         <Card className="!p-3 sm:!p-4">
           <Head icon={Bot} title="Demo tự động" onOpen={() => go("bot")} badge={cfg ? <Badge tone="slate">luật v{cfg.cfgVer}</Badge> : null} />
-          {!session ? <div className="py-6 text-[12px] text-slate-400">Chưa có phiên Demo.</div> : !demo ? <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400">{demoErr ? <span className="text-rose-600">{demoErr}</span> : <><Loader2 size={14} className="animate-spin" /> Đang chạy lại phiên Demo…</>}</div> : (
+          {!session ? <div className="py-6 text-[12px] text-slate-400">Chưa có phiên Demo.</div> : !demo ? (demoErr ? <ErrLine text={`Chưa tính được Demo: ${demoErr}`} onRetry={demoRefresh} />
+            : demoManual && !demoBusy ? <div className="py-4 text-[12px] leading-snug text-slate-500">Điện thoại không tự tính lại Demo cho đỡ nặng máy. <button onClick={demoRefresh} className="mt-1.5 flex min-h-[32px] items-center gap-1 rounded-lg bg-indigo-600 px-3 text-[12px] font-bold text-white"><RefreshCw size={13} /> Tính kết quả Demo</button></div>
+            : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> {demoBusy ? "Đang tính lại phiên Demo…" : "Đang mở kết quả Demo…"}</div>) : (
             <>
               <Row k="Vốn" v={<>{fmtUsd(dEq)} <span className={tone(dEq - cfg.capital)}>({sPct(((dEq - cfg.capital) / cfg.capital) * 100)})</span></>} />
               <Row k="Tỉ lệ thắng · R TB" v={dStats?.n ? `${fmtNum(dStats.winRate, 1, 1)}% · ${dStats.avgR >= 0 ? "+" : ""}${fmtNum(dStats.avgR, 2, 2)}R` : "—"} />
               <Row k={dOpen.length ? "Đang mở" : "Lệnh gần nhất"} v={dOpen.length ? `${dOpen.length} lệnh` : dLast ? `${dLast.coin} ${TFS[dLast.tf]?.label} · ${dm(dLast.entryAt)}` : "chưa có"} />
               <div className="mt-2"><MonthBar n={dMonth.length} label={`${monthLabel(month)} · lệnh vào`} /></div>
+              <DemoFresh at={demoAt} busy={demoBusy} err={demoErr} onRefresh={demoRefresh} />
               {(() => { const w = weakStreams(demo.portfolio?.trades, cfg); if (!w.tfs.length && !w.pairs.length) return null; return (
                 <button onClick={() => go("bot")} className="mt-2 w-full rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-left text-[11.5px] leading-snug text-amber-800">
                   ⚠ 30 ngày qua đang âm: {[...w.tfs.map((x) => `${TFS[x.tf]?.label} (${x.n} lệnh, ${fmtNum(x.avgR, 2, 2)}R)`), ...w.pairs.slice(0, 3).map((x) => `${x.coin} ${TFS[x.tf]?.label} ${fmtNum(x.avgR, 2, 2)}R`)].join(" · ")} — xem Demo → Thống kê

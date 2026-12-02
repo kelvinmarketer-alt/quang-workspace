@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Search, X } from "lucide-react";
 import { fmtNum, fmtShort } from "../../lib/format.js";
-import { px } from "../CoinCharts.jsx";
-import { symbolExists } from "../../lib/ta.js";
+import { px } from "./marketUtil.jsx";
+// 03/12: kiểm tra mã (ta.js ~30KB) chỉ tải khi gõ mã lạ → khung danh sách theo dõi mở nhanh, không chờ file biểu đồ
+const symbolExists = (...a) => import("../../lib/ta.js").then((m) => m.symbolExists(...a));
 import { nameOf, suggest } from "../../lib/marketFeed.js";
 
 const fmtP = (v, digits) => (v == null || !isFinite(v) ? "—" : digits != null ? fmtNum(v, digits, digits) : px(v));

@@ -152,7 +152,7 @@ function VaultCard({ item, canW, onEdit, onDelete }) {
             {canW && (
               <>
                 <button aria-label="Sửa" title="Sửa" onClick={() => onEdit(item)} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:text-indigo-600"><Pencil size={14} /></button>
-                <button aria-label="Xoá" title="Xoá" onClick={async () => { if (await ask(`Xoá "${item.title || t.label}"?`)) onDelete(item.id); }} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:text-rose-600"><Trash2 size={14} /></button>
+                <button aria-label="Xoá" title="Xoá" onClick={async () => { if (await ask(`Xoá "${item.title || t.label}"?\nMọi trường của mục này (tài khoản, mật khẩu, số thẻ…) sẽ mất — không khôi phục được. Nên copy ra chỗ khác trước nếu còn cần.`, { ok: "Xoá mục", danger: true })) onDelete(item.id); }} className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:text-rose-600"><Trash2 size={14} /></button>
               </>
             )}
           </div>
@@ -595,7 +595,8 @@ export default function Vault() {
           <div className="py-12 text-center">
             <KeyRound size={28} className="mx-auto text-slate-300" />
             <div className="mt-2 text-sm font-bold text-slate-600">{vault.length === 0 ? "Chưa có mục nào" : "Không tìm thấy"}</div>
-            <div className="mt-1 text-xs text-slate-400">Lưu tài khoản app, thẻ, tài khoản ngân hàng để copy & gửi nhanh.</div>
+            <div className="mt-1 text-xs text-slate-400">{vault.length === 0 ? "Lưu tài khoản app, thẻ, tài khoản ngân hàng để copy & gửi nhanh." : `Không có mục nào khớp${q ? ` “${q}”` : ""}${tab !== "all" ? " trong loại đang chọn" : ""}.`}</div>
+            {vault.length > 0 && (q || tab !== "all") && <button type="button" onClick={() => { setQ(""); setTab("all"); }} className="mt-3 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">Xoá bộ lọc, xem tất cả</button>}
           </div>
         </Card>
       ) : (

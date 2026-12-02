@@ -158,6 +158,7 @@ export function StatTable({ title, rows }) {
 }
 
 // Thêm / sửa / xoá cặp cho bot (Demo + bot thật dùng chung danh sách). Cặp mới phải có trên Binance USDⓈ-M Futures.
+export const EDIT_TFS = ["5m", "15m", "1h", "4h"];
 export const SUGGEST = ["BTC", "ETH", "XAU", "SOL", "BNB", "XRP", "DOGE", "LINK"];
 export const normCoin = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/USDT$/, "");
 export async function futuresHas(c) {
@@ -174,6 +175,7 @@ export function useLive(active, coins, tfs, onClose) {
     const sym2coin = Object.fromEntries(coins.map((c) => [symOf(c), c]));
     const streams = coins.flatMap((c) => tfs.map((tf) => `${symOf(c).toLowerCase()}@kline_${tf}`)).join("/");
     const connect = () => {
+      if (stop || document.hidden) return; // 03/12: ẩn tab → không nối (đỡ pin/mạng), hiện lại mới nối
       setStatus(retry ? "reconnect" : "connecting");
       ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${streams}`);
       ws.onopen = () => { retry = 0; setStatus("live"); };
@@ -187,7 +189,7 @@ export function useLive(active, coins, tfs, onClose) {
           if (k.x) cb.current?.();
         } catch { /* bỏ qua gói lỗi */ }
       };
-      ws.onclose = () => { if (stop) return; setStatus("reconnect"); timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
+      ws.onclose = () => { if (stop) return; if (document.hidden) { setStatus("off"); return; } setStatus("reconnect"); timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
       ws.onerror = () => { try { ws.close(); } catch { /* bỏ qua */ } };
     };
     connect();
@@ -197,7 +199,12 @@ export function useLive(active, coins, tfs, onClose) {
       for (const c of coins) { const p = live.current[`px|${c}`]; if (p == null) continue; const o = shown.current[c]; shown.current[c] = { c: p, dir: o && p !== o.c ? (p > o.c ? 1 : -1) : o?.dir || 0, at: o && p !== o.c ? Date.now() : o?.at || 0 }; }
       setVer((v) => v + 1);
     }, 1000);
-    const vis = () => { if (!document.hidden && ws && ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); } };
+    // 03/12: ẨN TAB → đóng luồng giá (trước vẫn mở suốt, nhận ~38 mã × khung mỗi giây dù không ai xem);
+    // HIỆN LẠI → nối lại + báo "có thể đã lỡ nến đóng" để Demo xét lại ngay
+    const vis = () => {
+      if (document.hidden) { clearTimeout(timer); const s = ws; ws = null; if (s) { s.onclose = null; try { s.close(); } catch { /* bỏ qua */ } } setStatus("off"); return; }
+      if (!ws || ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); cb.current?.(); }
+    };
     document.addEventListener("visibilitychange", vis);
     return () => { stop = true; clearTimeout(timer); clearInterval(tick); document.removeEventListener("visibilitychange", vis); try { ws?.close(); } catch { /* bỏ qua */ } };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,23 +1,28 @@
-import { Activity, AlertTriangle, Bell, Bot, Brain, ChevronDown, History, Info, Loader2, Play, Radio, RefreshCw, ShieldAlert, Square, Trash2 } from "lucide-react";
+import { Activity, AlertTriangle, Bell, Bot, Brain, History, Info, Loader2, Play, Radio, RefreshCw, ShieldAlert, Square, Trash2 } from "lucide-react";
 import { Badge, Card } from "../components/ui.jsx";
-import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import BotSignalBoard from "../components/BotSignalBoard.jsx";
 import InfoTip from "../components/InfoTip.jsx";
-import { LEVELS, MIN_RR, TFS, cfgOf, finalize } from "../lib/paperBot.js";
-import { MONTH_TARGET, demoCacheGet, demoCacheSet, monthLabel, monthOf, useUsdVnd, weakStreams } from "../lib/coinShared.js";
-import PairReview from "../components/PairReview.jsx";
-import PnlCalendar from "../components/PnlCalendar.jsx";
+import { MIN_RR, TFS, cfgOf, finalize } from "../lib/paperBot.js";
+import { MONTH_TARGET, demoCacheGet, monthLabel, monthOf, shareDemoRun, useUsdVnd, weakStreams } from "../lib/coinShared.js";
 import { Term } from "../components/Term.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { fmtNum, timeLeft } from "../lib/format.js";
-import { outcomeOf, statsMoney } from "../lib/liveStats.js";
+import { statsMoney } from "../lib/liveStats.js";
 import { runSessionAsync } from "../lib/botRunner.js";
 import { useData } from "../lib/store.jsx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { viReason } from "../lib/glossary.js";
 import { BotChart } from "../components/coinbot/BotChart.jsx";
-import { CoinsEditor, EDIT_TFS, SetupForm, Sw3Rules } from "../components/coinbot/BotSetup.jsx";
-import { FollowNote, Num, OpenCard, RulesLog, SignalFunnel, StatTable, Title, TradeWhy, ago, confirmLiveFollow, dt, f2, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
+import { EDIT_TFS, FollowNote, Num, OpenCard, SignalFunnel, Title, TradeWhy, ago, confirmLiveFollow, dt, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
+// 03/12: Demo tải nhanh hơn — phần chỉ cần khi bấm (tab Lịch sử / Thống kê / Tối ưu, biểu đồ vốn recharts, form cài đặt) tách file tải lười
+const BotEquity = lazy(() => import("../components/coinbot/BotEquity.jsx"));
+const BotHistoryTab = lazy(() => import("../components/coinbot/BotHistoryTab.jsx"));
+const BotStatsTab = lazy(() => import("../components/coinbot/BotStatsTab.jsx"));
+const BotOptTab = lazy(() => import("../components/coinbot/BotOptTab.jsx"));
+const setupPart = (k) => lazy(() => import("../components/coinbot/BotSetup.jsx").then((m) => ({ default: m[k] })));
+const SetupForm = setupPart("SetupForm"), CoinsEditor = setupPart("CoinsEditor"), Sw3Rules = setupPart("Sw3Rules");
+const tabFb = <div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang mở…</div>;
+const setupFb = <Card><div className="flex items-center justify-center gap-2 py-12 text-[12.5px] text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang mở form cài đặt phiên Demo…</div></Card>;
 
 // Tab "Demo tự động": bot giao dịch GIẢ LẬP Futures theo bộ kiến thức — chạy từ ngày bắt đầu tới nay và tiếp tục theo
 // từng nến mới cho tới khi chủ bấm Dừng. Phiên lưu ở settings.paperBot; kết quả tính lại từ nến Binance (luật cố định
@@ -55,7 +60,6 @@ export default function CoinBot({ active: visible = true }) {
   const histScroll = useRef(0);
   const [showN, setShowN] = useState(40);
   const [view, setView] = useState("auto");
-  const [optAll, setOptAll] = useState(false);
   const [tab, setTab] = useState("chart");
   const [showRules, setShowRules] = useState(false), [editCoins, setEditCoins] = useState(null), [editTfs, setEditTfs] = useState([]);
   const tfName = (l) => l.map((x) => TFS[x]?.label || x).join(", ");
@@ -130,8 +134,9 @@ export default function CoinBot({ active: visible = true }) {
     running.current = true; setErr("");
     const ss = sessRef.current, same = () => sessRef.current?.createdAt === ss.createdAt && sessRef.current?.stoppedAt === ss.stoppedAt;
     try {
-      const r = await runSessionAsync(ss, (m) => setBusy(m));
-      if (same()) { setRaw(r); lastRun.current = Date.now(); setRawOld(null); demoCacheSet(ss, r); }
+      // 03/12: shareDemoRun — thanh so sánh / Tổng quan / Thị trường dùng chung lượt này (trước mỗi nơi tự chạy thêm 1 lượt) + tự lưu bản nhớ
+      const r = await shareDemoRun(ss, runSessionAsync(ss, (m) => setBusy(m)));
+      if (same()) { setRaw(r); lastRun.current = Date.now(); setRawOld(null); }
     }
     catch (e) { setErr(e.message || String(e)); }
     running.current = false; setBusy("");
@@ -197,10 +202,14 @@ export default function CoinBot({ active: visible = true }) {
   useEffect(() => { if (!toast) return undefined; const t = setTimeout(() => setToast(null), 9000); return () => clearTimeout(t); }, [toast]);
 
   const all = useMemo(() => statsMoney(list), [list]);
-  const sAuto = useMemo(() => (res ? statsMoney(res.trades) : null), [res]), sBase = useMemo(() => (res ? statsMoney(res.baseTrades) : null), [res]), sRej = useMemo(() => (res ? statsMoney(res.rejected) : null), [res]);
-  const by = (key, vals, label = (x) => x) => vals.map((v) => [label(v), statsMoney(list.filter((t) => t[key] === v))]);
-  const curveA = useMemo(() => (res ? res.portfolio.curve.map((p) => ({ t: p.t, eq: Math.round(p.eq * 100) / 100 })) : []), [res]);
-  const curveB = useMemo(() => (res ? res.basePortfolio.curve.map((p) => ({ t: p.t, eq: Math.round(p.eq * 100) / 100 })) : []), [res]);
+  // 03/12: biểu đồ vốn (recharts) vẽ lại tối đa ~5 giây/lần thay vì mỗi nhịp giá 1 giây — lệnh mở vẫn nhảy từng giây ở thẻ Lệnh đang mở
+  const eqTick = Math.floor(ver / 5);
+  const eqData = useMemo(() => {
+    if (!res) return null;
+    const pick = isBase ? res.basePortfolio : res.portfolio, pnlNow = pick.equity + pick.unrealized - cfg.capital;
+    return { curveA: res.portfolio.curve.map((p) => ({ t: p.t, eq: Math.round(p.eq * 100) / 100 })), curveB: res.basePortfolio.curve.map((p) => ({ t: p.t, eq: Math.round(p.eq * 100) / 100 })), P: pick, pnl: pnlNow };
+  }, [raw, eqTick, isBase, active, res?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { curveA = [], curveB = [], P: eqP = null, pnl: eqPnl = null } = eqData || {};
   // mở biểu đồ đúng luồng của lệnh được chọn
   const showOnChart = (t) => { if (tab === "history") histScroll.current = window.scrollY; setSel({ coin: t.coin, tf: t.tf }); setFocus(t); setTab("chart"); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* bỏ qua */ } };
   const backToHistory = () => { setTab("history"); setTimeout(() => { try { window.scrollTo({ top: histScroll.current }); } catch { /* bỏ qua */ } }, 60); };
@@ -212,34 +221,12 @@ export default function CoinBot({ active: visible = true }) {
   }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
   const chartTrades = useMemo(() => (P ? P.trades.filter((x) => x.coin === sel.coin && x.tf === sel.tf && x.status !== "skip") : []), [P, sel]);
   const chartPending = useMemo(() => (res && active ? res.pending || [] : []).filter((x) => x.coin === sel.coin && x.tf === sel.tf), [res?.pending, active, sel]); // eslint-disable-line react-hooks/exhaustive-deps
-  const taken = useMemo(() => {
-    if (!P) return [];
-    const src = filter === "reject" ? res.rejected.map((t) => ({ ...t, status: "reject" })) : P.trades;
-    return src.filter((t) => hStream === "all" || `${t.coin}|${t.tf}` === hStream || t.coin === hStream).filter((t) => hMonth === "all" || monthOf(t.entryAt) === hMonth).filter((t) => (filter === "all" ? t.status !== "skip" : filter === "open" ? t.status === "open" : filter === "skip" ? t.status === "skip" : filter === "reject" ? true : t.status === "done" && outcomeOf(t) === (filter === "win" ? 1 : -1))).sort((a, b) => b.entryAt - a.entryAt);
-  }, [P, res, filter, hStream, hMonth]);
-  // 13/11: lịch lãi/lỗ theo ngày đóng lệnh (kiểu Binance), tách theo setup
-  const calItems = useMemo(() => (P ? P.trades.filter((t) => t.status === "done" && t.exitAt != null && t.pnl != null).map((t) => ({ t: t.exitAt, v: t.pnl, src: t.setup, label: `${t.side === 1 ? "LONG" : "SHORT"} ${t.coin} ${TFS[t.tf]?.label || t.tf} · ${setupName(t.setup)}` })) : []), [P]);
-  const calSources = useMemo(() => [...new Set(calItems.map((x) => x.src))].map((k) => ({ k, l: setupName(k) })), [calItems]);
-  // Tổng theo tháng (lệnh đã vào, theo cặp đang lọc): số lệnh · thắng · lãi/lỗ $
-  const months = useMemo(() => {
-    if (!P) return [];
-    const m = new Map();
-    for (const t of P.trades) {
-      if (t.status === "skip" || !(hStream === "all" || `${t.coin}|${t.tf}` === hStream || t.coin === hStream)) continue;
-      const k = monthOf(t.entryAt), x = m.get(k) || { k, n: 0, win: 0, done: 0, pnl: 0 };
-      x.n++; if (t.status === "done") { x.done++; if (outcomeOf(t) === 1) x.win++; x.pnl += t.pnl || 0; }
-      m.set(k, x);
-    }
-    return [...m.values()].sort((a, b) => (a.k < b.k ? 1 : -1));
-  }, [P, hStream]);
-  // Xuất lịch sử đang lọc ra CSV (mở được bằng Excel, giữ tiếng Việt)
-  const exportCsv = () => {
-    const head = ["Vào lúc", "Cặp", "Khung", "Hướng", "Setup", "Giá vào", "SL", "TP", "Kết thúc", "Giá thoát", "Lúc thoát", "R", "Lãi/lỗ $", "Trạng thái"];
-    const iso = (t) => (t ? new Date(t + 7 * 3600000).toISOString().slice(0, 16).replace("T", " ") : "");
-    const rows = taken.map((t) => [iso(t.entryAt), t.coin, TFS[t.tf].label, t.side === 1 ? "LONG" : "SHORT", setupName(t.setup), t.entry, t.sl, t.tp, t.reason || "", t.exit ?? "", iso(t.exitAt), (t.r ?? t.uR)?.toFixed(2) ?? "", t.pnl != null ? t.pnl.toFixed(2) : "", t.status]);
-    const csv = "\ufeff" + [head, ...rows].map((r) => r.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `lich-su-lenh-demo-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  };
+  // 03/12: đếm lệnh theo luồng 1 lần (trước mỗi nút cặp × khung tự lọc cả danh sách lệnh, ~76 nút × 2 lần lọc mỗi giây)
+  const streamInfo = useMemo(() => {
+    const n = new Map(), op = new Set();
+    for (const x of P ? P.trades : []) { if (x.status === "skip") continue; const k = `${x.coin}|${x.tf}`; n.set(k, (n.get(k) || 0) + 1); if (x.status === "open") op.add(k); }
+    return { n, op, total: [...n.values()].reduce((a, b) => a + b, 0), skip: P ? P.trades.length - [...n.values()].reduce((a, b) => a + b, 0) : 0 };
+  }, [P]);
   const feed = useMemo(() => {
     if (!P) return [];
     const ev = [];
@@ -252,7 +239,7 @@ export default function CoinBot({ active: visible = true }) {
   // 06/11: xoá lịch sử Demo (sếp yêu cầu, làm lại phương pháp mới) — giữ 1 bản dự phòng ẩn settings.paperBotArchive để khôi phục nếu bấm nhầm
   const archive = isOwner && !session ? settings.paperBotArchive : null;
   const restore = async () => { if (await ask(`Khôi phục phiên Demo đã xoá lúc ${dt(archive.removedAt)}?`, { ok: "Khôi phục" })) { saveWithLog(archive.session, "Khôi phục lịch sử Demo"); setSettings({ paperBotArchive: null }); } };
-  if (!session || (config && isOwner)) return <>{archive?.session && <Card className="!p-3 mb-3"><div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500"><History size={14} className="text-slate-400" /> Đã xoá lịch sử Demo lúc <b className="text-slate-700">{dt(archive.removedAt)}</b> — app còn giữ 1 bản dự phòng. <button onClick={restore} className="font-bold text-indigo-600">Khôi phục</button></div></Card>}<SetupForm initial={session?.cfg} follow={follow} onStart={async (s) => { if (!(await confirmLiveFollow(session?.cfg, s.cfg))) return; if (session && isOwner) setSettings({ paperBotArchive: { session, removedAt: Date.now() } }); /* 06/11: phiên mới không xoá mất phiên cũ — giữ bản dự phòng */ saveWithLog(s, `Phiên mới: ${(s.cfg?.coins || []).join("/")} · ${(s.cfg?.tfs || []).map((x) => TFS[x]?.label || x).join(" ")} · rủi ro ${s.cfg?.riskPct ?? "?"}%`); setConfig(false); }} onCancel={session ? () => setConfig(false) : null} /></>;
+  if (!session || (config && isOwner)) return <>{archive?.session && <Card className="!p-3 mb-3"><div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500"><History size={14} className="text-slate-400" /> Đã xoá lịch sử Demo lúc <b className="text-slate-700">{dt(archive.removedAt)}</b> — app còn giữ 1 bản dự phòng. <button onClick={restore} className="font-bold text-indigo-600">Khôi phục</button></div></Card>}<Suspense fallback={setupFb}><SetupForm initial={session?.cfg} follow={follow} onStart={async (s) => { if (!(await confirmLiveFollow(session?.cfg, s.cfg))) return; if (session && isOwner) setSettings({ paperBotArchive: { session, removedAt: Date.now() } }); /* 06/11: phiên mới không xoá mất phiên cũ — giữ bản dự phòng */ saveWithLog(s, `Phiên mới: ${(s.cfg?.coins || []).join("/")} · ${(s.cfg?.tfs || []).map((x) => TFS[x]?.label || x).join(" ")} · rủi ro ${s.cfg?.riskPct ?? "?"}%`); setConfig(false); }} onCancel={session ? () => setConfig(false) : null} /></Suspense></>;
 
   const wipe = async () => {
     const n = P ? P.trades.filter((t) => t.status !== "skip").length : null;
@@ -263,12 +250,7 @@ export default function CoinBot({ active: visible = true }) {
   const stop = async () => { const ans = await ask("Dừng phiên demo?\nBot ngừng mở lệnh mới; lệnh đang mở được tính lãi/lỗ theo giá lúc dừng. Kết quả giữ lại để xem, bấm “Phiên mới” để chạy lại.\nBot thật KHÔNG dừng theo — muốn dừng bot thật vào tab Bot thật.", { ok: "Dừng phiên", danger: true, input: "Lý do (không bắt buộc)…" }); if (ans) saveWithLog({ ...session, stoppedAt: Date.now() }, "Dừng phiên Demo", ans.text); };
   const eqNow = P ? P.equity + P.unrealized : null, pnl = eqNow != null ? eqNow - cfg.capital : null;
   const open = P ? P.trades.filter((t) => t.status === "open") : [];
-  const done = P ? P.trades.filter((t) => t.status === "done") : [];
-  const expUsd = done.length ? done.reduce((s, t) => s + t.pnl, 0) / done.length : null;
-  const longS = statsMoney(list.filter((t) => t.side === 1)), shortS = statsMoney(list.filter((t) => t.side === -1));
-  const net = P ? P.equity - cfg.capital : 0, recovery = P && P.maxDDUsd > 0 ? net / P.maxDDUsd : null;
   const st = { live: ["bg-emerald-500 animate-pulse", "Realtime"], connecting: ["bg-amber-400", "Đang nối giá…"], reconnect: ["bg-amber-500 animate-pulse", "Mất kết nối, đang nối lại…"], off: ["bg-slate-300", "Không realtime"] }[status];
-  const optOn = res?.optState.filter((o) => o.take && o.level >= 0).length || 0, optOff = res?.optState.filter((o) => !o.take).length || 0;
 
   return (
     <div className="space-y-3">
@@ -313,7 +295,7 @@ export default function CoinBot({ active: visible = true }) {
           {editCoins && (
             <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
               <div className="mb-1.5 text-[12.5px] font-extrabold text-slate-800">Cặp bot giao dịch (Demo + bot thật)</div>
-              <CoinsEditor coins={editCoins} onChange={setEditCoins} />
+              <Suspense fallback={tabFb}><CoinsEditor coins={editCoins} onChange={setEditCoins} /></Suspense>
               <div className="mb-1.5 mt-3 text-[12.5px] font-extrabold text-slate-800">Khung giờ vào lệnh</div>
               <div className="flex flex-wrap gap-1.5">{EDIT_TFS.map((k) => { const on = editTfs.includes(k); return <button key={k} onClick={() => setEditTfs((l) => (on ? l.filter((x) => x !== k) : [...l, k]))} className={`rounded-lg px-3 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-white text-slate-500 ring-1 ring-slate-200"}`}>{TFS[k].label}</button>; })}</div>
               <div className="mt-1 text-[11px] leading-snug text-slate-500">Khung lớn (H1, H4) ít tín hiệu hơn nhiều; bài kiểm thử gần nhất xem ở thẻ Phễu tín hiệu. Tắt riêng 1 khung của 1 cặp: Thống kê → "Tắt khung".</div>
@@ -324,7 +306,7 @@ export default function CoinBot({ active: visible = true }) {
               <div className="mt-1 text-[11px] leading-snug text-slate-500">Lưu xong Demo chạy lại từ {dt(session.startAt)} với danh sách cặp mới (cặp xoá → lệnh demo của cặp đó biến mất). Bot thật nhận trong ~5 phút; lệnh/vị thế đang mở của cặp vừa xoá vẫn được bot quản lý (SL/TP) tới khi đóng.</div>
             </div>
           )}
-          {showRules && cfg.strategy === "sw3" && <div className="mt-1 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3"><Sw3Rules cfg={cfg} /></div>}
+          {showRules && cfg.strategy === "sw3" && <div className="mt-1 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3"><Suspense fallback={tabFb}><Sw3Rules cfg={cfg} /></Suspense></div>}
           {showRules && cfg.strategy !== "sw3" && <div className="mt-1 rounded-lg bg-slate-50 p-2 leading-relaxed">Luật đang áp dụng (v{cfg.cfgVer}){cfg.maxFeeR > 0 ? ` · bỏ lệnh phí > ${cfg.maxFeeR}R` : ""} · vào lệnh chờ{cfg.maxExtAtr > 0 ? ` · không đuổi >${cfg.maxExtAtr} ATR` : ""}{cfg.minSlAtr > 0 ? ` · SL ≥${cfg.minSlAtr} ATR` : ""}{cfg.streakN > 0 ? ` · thua ${cfg.streakN} lệnh liền → rủi ro ${fmtNum(cfg.streakRiskPct, 2, 0)}% tới khi thắng lại` : ""}{cfg.keyVolume > 0 ? ` · tại Key Volume${cfg.keyVolume > 1 ? ` top ${cfg.keyVolume}` : ""}` : ""}{cfg.sigVol ? " · nến tín hiệu vol > TB20" : ""}{cfg.noEngulf ? " · không đuổi sau engulfing" : ""}{cfg.htfFilter ? ` · thuận khung lớn ${cfg.tfs.map((x) => `${TFS[x].label}→${TFS[TFS[x].htf].label}`).join(", ")}` : ""}{cfg.d1Bias ? " · bias D1 (chỉ thuận xu hướng D1)" : ""}{cfg.sigVol ? " · vol nến tín hiệu > TB20" : ""} · rủi ro {cfg.streakN > 0 ? "" : "cố định "}{fmtNum(cfg.riskPct, 2, 0)}%/lệnh{Object.keys(cfg.riskBySetup || {}).length ? ` (${Object.entries(cfg.riskBySetup).map(([k, v]) => `${k} ${fmtNum(Math.min(v, cfg.riskPct), 2, 0)}%`).join(", ")})` : ""} · R:R ≥ 1:{String(MIN_RR).replace(".", ",")}{cfg.adaptive ? ` · tối ưu ${cfg.lookback} lệnh/thận trọng ${cfg.confK}${cfg.tfGate ? "/nghỉ khung lỗ" : ""}` : ""}</div>}
           {busy && <span className="ml-1 inline-flex items-center gap-1 text-indigo-600"><Loader2 size={11} className="animate-spin" />{busy}</span>}
           {res && !busy && <span className="text-slate-400"> · bot xét nến lúc {dt(res.at)}</span>}
@@ -334,7 +316,7 @@ export default function CoinBot({ active: visible = true }) {
           <div className="mt-2 grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-slate-100 pt-2 sm:flex sm:flex-wrap sm:gap-x-4">
             <span className="col-span-3 flex items-center gap-1.5 text-[11px] font-bold text-slate-500"><span className={`h-2 w-2 rounded-full ${st[0]}`} /><Radio size={12} /> {st[1]}</span>
             {cfg.coins.map((c) => { const s = shown.current[c], fresh = s && Date.now() - s.at < 1500; return (
-              <span key={c} className={`whitespace-nowrap rounded-md px-1 py-0.5 text-[11.5px] font-extrabold tabular-nums sm:px-1.5 sm:text-[12.5px] transition-colors duration-500 ${fresh ? (s.dir > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700") : "text-slate-800"}`}>
+              <span key={c} title={s ? `${c} ${px(s.c)}` : c} className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-md px-1 py-0.5 text-[11.5px] font-extrabold tabular-nums sm:px-1.5 sm:text-[12.5px] transition-colors duration-500 ${fresh ? (s.dir > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700") : "text-slate-800"}`}>
                 <span className="mr-1 text-[10px] font-bold text-slate-400 sm:text-[10.5px]">{c}</span>{s ? px(s.c) : "…"}{s?.dir ? <span className={`hidden sm:inline ${s.dir > 0 ? "text-emerald-500" : "text-rose-500"}`}>{s.dir > 0 ? " ▲" : " ▼"}</span> : null}
               </span>
             ); })}
@@ -381,7 +363,7 @@ export default function CoinBot({ active: visible = true }) {
           <Num label="Vốn hiện tại" v={usd(eqNow)} sub={`vốn đầu ${usd(cfg.capital, 0)}${open.length ? ` · ${open.length} lệnh mở` : ""}`} />
           <Num label="Lãi / lỗ" v={usd(pnl)} sub={`${pct((pnl / cfg.capital) * 100)}${P.unrealized ? ` · tạm tính ${usd(P.unrealized)}` : ""}`} tone={tone(pnl)} />
           <Num label="Tỉ lệ thắng" v={all.winRate != null ? `${fmtNum(all.winRate, 1, 1)}%` : "—"} sub={`${all.wins} thắng · ${all.losses} thua · ${all.bes} hoà`} />
-          <Num label="Lệnh đã đóng" v={all.n} sub={`${P.trades.filter((t) => t.status === "skip").length} bị danh mục bỏ`} className="hidden sm:block" />
+          <Num label="Lệnh đã đóng" v={all.n} sub={`${streamInfo.skip} bị danh mục bỏ`} className="hidden sm:block" />
           <Num label={<Term k="avgR" />} v={rr(all.avgR)} sub="kỳ vọng, đã trừ phí" tone={tone(all.avgR)} className="hidden sm:block" />
           <Num label={<Term k="pf" />} v={all.pf == null ? "—" : all.pf === Infinity ? "∞" : fmtNum(all.pf, 2, 2)} sub=">1 là có lãi" tone={all.pf >= 1 ? "text-emerald-600" : "text-rose-600"} className="hidden sm:block" />
           <Num label={<Term k="dd" />} v={`${fmtNum(P.maxDD, 1, 1)}%`} sub={usd(-P.maxDDUsd)} tone={P.maxDD > 20 ? "text-rose-600" : "text-slate-900"} />
@@ -400,8 +382,8 @@ export default function CoinBot({ active: visible = true }) {
           );
         })()}
 
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
-          {[["chart", "Biểu đồ & lệnh", "Biểu đồ"], ["history", `Lịch sử lệnh (${P.trades.filter((t) => t.status !== "skip").length})`, `Lịch sử (${P.trades.filter((t) => t.status !== "skip").length})`], ["stats", "Thống kê", "Thống kê"], ["opt", "Tối ưu & bài học", "Tối ưu"]].map(([k, l, m]) => <button key={k} onClick={() => setTab(k)} className={`flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[12.5px] font-bold sm:px-3 ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}><span className="sm:hidden">{m}</span><span className="hidden sm:inline">{l}</span></button>)}
+        <div role="tablist" aria-label="Demo tự động" className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none]">
+          {[["chart", "Biểu đồ & lệnh", "Biểu đồ"], ["history", `Lịch sử lệnh (${streamInfo.total})`, `Lịch sử (${streamInfo.total})`], ["stats", "Thống kê", "Thống kê"], ["opt", "Tối ưu & bài học", "Tối ưu"]].map(([k, l, m]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-[36px] flex-1 whitespace-nowrap rounded-lg px-2 py-2 text-[12.5px] font-bold sm:px-3 ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}><span className="sm:hidden">{m}</span><span className="hidden sm:inline">{l}</span></button>)}
         </div>
 
         {tab === "chart" && (<>
@@ -430,12 +412,14 @@ export default function CoinBot({ active: visible = true }) {
         })()}
         <div id="bot-chart" className="scroll-mt-20" />
         <Card className="!p-0 overflow-hidden">
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-3 py-2">
-            {cfg.coins.flatMap((c) => cfg.tfs.map((t) => [c, t])).map(([c, t]) => { const on = sel.coin === c && sel.tf === t, n = P.trades.filter((x) => x.coin === c && x.tf === t && x.status !== "skip").length, op = P.trades.some((x) => x.coin === c && x.tf === t && x.status === "open"); return (
-              <button key={c + t} onClick={() => { setSel({ coin: c, tf: t }); setFocus(null); }} className={`rounded-lg px-2.5 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{c} {TFS[t].label} <span className={on ? "text-white/60" : "text-slate-400"}>{n}</span>{op && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />}</button>
+          {/* 03/12: điện thoại — 38 mã × khung = ~76 nút trước xếp thành ~15 hàng đẩy biểu đồ xuống tận dưới; giờ 1 hàng vuốt ngang (trong khung, trang không tràn) */}
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-100 px-3 py-2 [scrollbar-width:thin] sm:flex-wrap">
+            {cfg.coins.flatMap((c) => cfg.tfs.map((t) => [c, t])).map(([c, t]) => { const on = sel.coin === c && sel.tf === t, k = `${c}|${t}`, n = streamInfo.n.get(k) || 0, op = streamInfo.op.has(k); return (
+              <button key={c + t} aria-pressed={on} onClick={() => { setSel({ coin: c, tf: t }); setFocus(null); }} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{c} {TFS[t].label} <span className={on ? "text-white/60" : "text-slate-400"}>{n}</span>{op && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />}</button>
             ); })}
-            <span className="ml-auto text-[11px] text-slate-400">▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</span>
+            <span className="ml-auto hidden text-[11px] text-slate-400 sm:inline">▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</span>
           </div>
+          <div className="px-3 pt-1 text-[11px] text-slate-400 sm:hidden">{sel.coin} {TFS[sel.tf]?.label} · ▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</div>
           <BotChart coin={sel.coin} tf={sel.tf} startAt={session.startAt} rawAt={res.at} trades={chartTrades} pending={chartPending} live={live} ver={ver} focus={focus && focus.coin === sel.coin && focus.tf === sel.tf ? focus : null} trail={raw?.sw3Levels} />
           {focus && <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-100 bg-indigo-50/50 px-3 py-2 text-[12px]">{side(focus.side)}<b>{focus.coin} {TFS[focus.tf].label}</b><span className="text-slate-500">{setupName(focus.setup)}</span><span className="tabular-nums">vào {px(focus.entry)} · cắt lỗ {px(focus.sl)} · {tpLbl(focus)} {px(focus.tp)}</span><span className={`font-extrabold ${tone(focus.r ?? focus.uR)}`}>{focus.exitAt ? `${viReason(focus.reason)} ${rr(focus.r)}` : `đang mở ${rr(focus.uR)}`}</span><button onClick={() => setFocus(null)} className="ml-auto text-[11px] font-bold text-indigo-600">Bỏ chọn</button>{histScroll.current > 0 && <button onClick={backToHistory} className="rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-indigo-600 ring-1 ring-indigo-100">← Về lịch sử</button>}</div>}
           {focus && focus.setup === "SW3" && <div className="border-t border-slate-100 bg-indigo-50/30 px-3 py-2"><TradeWhy t={focus} lv={focus.exitAt ? null : raw?.sw3Levels?.[focus.coin]} wide /></div>}
@@ -466,36 +450,7 @@ export default function CoinBot({ active: visible = true }) {
         )}
 
         <div className="grid gap-3 xl:grid-cols-3">
-          <Card className="!p-3 xl:col-span-2">
-            <Title right={<span className="text-[11px] text-slate-400">vốn đầu {usd(cfg.capital, 0)}</span>}>Đường vốn{active ? " · nhảy theo giá realtime" : ""}</Title>
-            <div className="h-60">
-              <ResponsiveContainer>
-                <LineChart>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
-                  <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(t) => dt(t).slice(0, 5)} tick={{ fontSize: 10 }} minTickGap={30} allowDuplicatedCategory={false} />
-                  <YAxis tick={{ fontSize: 10 }} domain={["auto", "auto"]} width={50} />
-                  <Tooltip formatter={(v) => usd(v)} labelFormatter={(t) => dt(t)} />
-                  <ReferenceLine y={cfg.capital} stroke="#94a3b8" strokeDasharray="4 4" />
-                  {cfg.adaptive && <Legend wrapperStyle={{ fontSize: 11 }} />}
-                  {cfg.adaptive && <Line data={curveB} dataKey="eq" name="Luật gốc" stroke="#94a3b8" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
-                  <Line data={cfg.adaptive ? curveA : curveB} dataKey="eq" name={cfg.adaptive ? "Tự tối ưu" : "Vốn"} stroke={cfg.adaptive ? "#8b5cf6" : pnl >= 0 ? "#10b981" : "#f43f5e"} strokeWidth={2} dot={false} isAnimationActive={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-            {P.days.length > 1 && (<>
-              <div className="mt-2 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Lãi/lỗ theo ngày · {P.days.filter((d) => d.v > 0).length}/{P.days.length} ngày lãi</div>
-              <div className="h-24">
-                <ResponsiveContainer>
-                  <BarChart data={P.days}>
-                    <XAxis dataKey="d" tickFormatter={(d) => d.slice(8, 10) + "/" + d.slice(5, 7)} tick={{ fontSize: 10 }} minTickGap={20} />
-                    <Tooltip formatter={(v) => usd(v)} />
-                    <ReferenceLine y={0} stroke="#cbd5e1" />
-                    <Bar dataKey="v" name="Lãi/lỗ" isAnimationActive={false}>{P.days.map((d) => <Cell key={d.d} fill={d.v >= 0 ? "#10b981" : "#f43f5e"} />)}</Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </>)}
-          </Card>
+          <Suspense fallback={<Card className="!p-3 xl:col-span-2"><div className="h-60 animate-pulse rounded-lg bg-slate-50" /></Card>}><BotEquity cfg={cfg} curveA={curveA} curveB={curveB} P={eqP} pnl={eqPnl} active={active} /></Suspense>
           <Card className="!p-3">
             <Title icon={Activity}>Hoạt động gần đây</Title>
             <div className="space-y-1">{feed.length ? feed.map((e, i) => { const t = e.tr, fresh = Date.now() - e.t < 15 * 60000; return (
@@ -511,237 +466,15 @@ export default function CoinBot({ active: visible = true }) {
         </>)}
 
         {tab === "history" && (<>
-        {open.length > 0 && (
-          <Card className="!p-3">
-            <Title right={active && status === "live" ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh đang mở ({open.length})</Title>
-            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{open.map((t) => <OpenCard key={t.id} t={t} lv={raw?.sw3Levels?.[t.coin]} />)}</div>
-          </Card>
-        )}
-
-        <PnlCalendar title="Lịch lãi/lỗ bot demo" items={calItems} sources={calSources} rate={vnd} note="Tính theo ngày ĐÓNG lệnh (giờ VN), đã trừ phí. Bấm 1 ngày để xem từng lệnh." />
-
-        <Card className="!p-3">
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Lịch sử lệnh</span>
-            {[["all", "Tất cả"], ["win", "Thắng"], ["loss", "Thua"], ["open", "Đang mở"], ["skip", "Bị bỏ (danh mục)"], ...(cfg.adaptive && !isBase ? [["reject", "Bị loại"]] : [])].map(([k, l]) => <button key={k} onClick={() => { setFilter(k); setShowN(40); }} className={`rounded-md px-2.5 py-1.5 text-[11.5px] font-bold ${filter === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
-            <span className="ml-auto text-[11px] text-slate-400">{taken.length} lệnh · bấm 1 lệnh để xem trên biểu đồ</span>
-          </div>
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <select value={hStream} onChange={(e) => { setHStream(e.target.value); setShowN(40); }} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] font-bold text-slate-600">
-              <option value="all">Mọi cặp · mọi khung</option>
-              {cfg.coins.map((c) => <option key={c} value={c}>{c} · mọi khung</option>)}
-              {cfg.coins.flatMap((c) => cfg.tfs.map((t) => <option key={c + t} value={`${c}|${t}`}>{c} {TFS[t].label}</option>))}
-            </select>
-            <select value={hMonth} onChange={(e) => { setHMonth(e.target.value); setShowN(40); }} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[12px] font-bold text-slate-600">
-              <option value="all">Mọi tháng</option>
-              {months.map((m) => <option key={m.k} value={m.k}>{monthLabel(m.k)}</option>)}
-            </select>
-            <button onClick={exportCsv} disabled={!taken.length} className="ml-auto rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-slate-600 disabled:opacity-40">Xuất CSV</button>
-          </div>
-          {months.length > 0 && (
-            <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">{months.map((m) => (
-              <button key={m.k} onClick={() => { setHMonth(hMonth === m.k ? "all" : m.k); setShowN(40); }} className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-left ${hMonth === m.k ? "border-indigo-300 bg-indigo-50" : "border-slate-100 bg-slate-50 hover:border-slate-200"}`}>
-                <div className="text-[10.5px] font-bold text-slate-500">{monthLabel(m.k)}</div>
-                <div className="text-[12px] tabular-nums"><b className={m.n >= MONTH_TARGET ? "text-emerald-700" : "text-slate-700"}>{m.n} lệnh</b>{m.done ? <span className="text-slate-400"> · thắng {fmtNum((m.win / m.done) * 100, 0, 0)}%</span> : null}</div>
-                <div className={`text-[12px] font-extrabold tabular-nums ${tone(m.pnl)}`}>{m.done ? usd(m.pnl) : "—"}</div>
-              </button>
-            ))}</div>
-          )}
-          <div className="divide-y divide-slate-100">{taken.slice(0, showN).map((t) => { const R = t.r ?? t.uR, dim = t.status === "skip" || t.status === "reject"; return (
-            <button key={t.id} onClick={() => showOnChart(t)} className={`block w-full px-1 py-2 text-left hover:bg-slate-50 ${t.liveExit ? "bg-amber-50/60" : ""} ${focus?.id === t.id ? "bg-indigo-50/70" : ""}`}>
-              <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] sm:gap-2">
-                {side(t.side)}<b>{t.coin}</b><span className="text-slate-400">{TFS[t.tf].label}</span><span className="hidden min-w-0 truncate text-slate-500 sm:inline">{setupName(t.setup)}</span>
-                {t.status === "open" && <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[10.5px] font-bold text-amber-700">ĐANG MỞ</span>}
-                {t.reducedRisk && t.status !== "skip" && t.status !== "reject" && <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[10.5px] font-bold text-amber-700">rủi ro {fmtNum(cfg.streakRiskPct, 2, 0)}%</span>}
-                <span className={`ml-auto shrink-0 font-extrabold tabular-nums ${dim ? "text-slate-400" : tone(R)}`}>{rr(R)}</span>
-                <span className={`shrink-0 text-right font-extrabold sm:w-[72px] tabular-nums ${dim ? "text-slate-300" : tone(t.pnl)}`}>{dim ? "—" : usd(t.pnl)}</span>
-              </div>
-              <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] tabular-nums text-slate-500">
-                <span>{dt(t.entryAt)} · vào {px(t.entry)}</span><span className="hidden text-rose-500 sm:inline">Cắt lỗ {px(t.sl)}</span><span className="hidden text-emerald-600 sm:inline">{tpLbl(t)} {px(t.tp)}</span>
-                <span>{t.status === "skip" ? `bỏ: ${t.why}` : t.status === "reject" ? `loại: ${t.why} · nếu vào: ${viReason(t.reason)}` : t.exitAt ? `${viReason(t.reason)} @ ${px(t.exit)} · ${dt(t.exitAt)}${t.liveExit ? " (realtime)" : ""}` : `giá ${px(t.last)}`}</span>
-              </div>
-              {t.why3 && <div className="mt-0.5 hidden text-[11px] sm:block leading-snug text-slate-400">Tiêu chí lúc vào: {t.why3} · <span className="font-semibold text-indigo-500">bấm để xem vì sao vào / vì sao đóng</span></div>}
-              {t.lesson && <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-rose-700/80 sm:line-clamp-none">Rút kinh nghiệm: {t.lesson}</div>}
-            </button>
-          ); })}</div>
-          {!taken.length && <div className="py-6 text-center text-[12px] text-slate-400">Chưa có lệnh nào.</div>}
-          {taken.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-slate-50 py-2 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({taken.length - showN})</button>}
-        </Card>
+        <Suspense fallback={tabFb}><BotHistoryTab P={P} res={res} cfg={cfg} isBase={isBase} raw={raw} active={active} status={status} focus={focus} vnd={vnd} showOnChart={showOnChart} filter={filter} setFilter={setFilter} hStream={hStream} setHStream={setHStream} hMonth={hMonth} setHMonth={setHMonth} showN={showN} setShowN={setShowN} /></Suspense>
         </>)}
 
         {tab === "stats" && (<>
-        <PairReview cfg={cfg} list={list} ptrades={P.trades} canEdit={isOwner && !session.stoppedAt} onRemoveCoin={removeCoin} onToggleStream={toggleStream} />
-        <div className="grid grid-cols-2 gap-px bg-slate-100 sm:hidden">
-          <Num label="Lệnh đã đóng" v={all.n} sub={`${P.trades.filter((t) => t.status === "skip").length} bị danh mục bỏ`} />
-          <Num label={<Term k="avgR" />} v={rr(all.avgR)} sub="kỳ vọng, đã trừ phí" tone={tone(all.avgR)} />
-          <Num label={<Term k="pf" />} v={all.pf == null ? "—" : all.pf === Infinity ? "∞" : fmtNum(all.pf, 2, 2)} sub=">1 là có lãi" tone={all.pf >= 1 ? "text-emerald-600" : "text-rose-600"} />
-          <Num label="Chuỗi thua dài nhất" v={all.worstStreak} sub={`thắng liền nhiều nhất ${all.bestStreak}`} />
-        </div>
-        <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-4 xl:grid-cols-8">
-          <Num label="Kỳ vọng / lệnh ($)" v={usd(expUsd)} sub="lãi/lỗ TB mỗi lệnh" tone={tone(expUsd)} />
-          <Num label="Thắng TB / Thua TB" v={<>{rr(all.avgWin)} <span className="text-slate-300">/</span> <span className="text-rose-600">{rr(all.avgLoss)}</span></>} sub={`payoff ${f2(all.payoff)} · lớn nhất ${rr(all.maxWin)}`} />
-          <Num label="SQN (chất lượng hệ)" v={f2(all.sqn)} sub="<1.6 kém · 2–3 tốt" tone={all.sqn >= 1.6 ? "text-emerald-600" : all.sqn != null ? "text-rose-600" : undefined} />
-          <Num label="Phí đã trả" v={usd(P.fees)} sub={`TB ${f2(all.feeR)}R/lệnh · trong đó funding ${all.fundR == null ? "—" : `${all.fundR >= 0 ? "" : "nhận "}${fmtNum(Math.abs(all.fundR), 3, 3)}R`}`} />
-          <Num label="Recovery factor" v={f2(recovery)} sub="lãi ròng ÷ sụt vốn, >2 tốt" tone={tone(recovery)} />
-          <Num label="Giữ lệnh TB" v={all.holdH == null ? "—" : all.holdH >= 24 ? `${fmtNum(all.holdH / 24, 1, 1)} ngày` : `${fmtNum(all.holdH, 1, 1)} giờ`} sub={Object.entries(all.reasons).map(([k, v]) => `${k} ${v}`).join(" · ") || "—"} />
-          <Num label="Long / Short" v={<><span className={tone(longS.avgR)}>{fmtNum(longS.winRate, 0, 0) ?? "—"}%</span> <span className="text-slate-300">/</span> <span className={tone(shortS.avgR)}>{fmtNum(shortS.winRate, 0, 0) ?? "—"}%</span></>} sub={`${longS.n} long ${rr(longS.avgR)} · ${shortS.n} short ${rr(shortS.avgR)}`} />
-          <Num label="Lệnh thua từng lời" v={rr(all.mfeLoss)} sub={`TB trước khi quay đầu · lệnh thắng từng âm ${rr(all.maeWin == null ? null : -all.maeWin)}`} />
-        </div>
-
-        <Card className="!p-3">
-          <Title icon={Info}>Nhận xét tự động · {isBase ? "luật gốc" : "bot tự tối ưu"}</Title>
-          <div className="grid gap-x-6 gap-y-1.5 text-[12px] leading-snug text-slate-600 md:grid-cols-2">
-            {all.n < 100 && <div>• Mới {all.n} lệnh đã đóng — cần ≥ 100 lệnh để tỉ lệ thắng đáng tin.</div>}
-            <div>• Hoà vốn ở R:R 2 cần thắng ≥ <b>33%</b>, R:R 3 cần ≥ <b>25%</b>; hiện {fmtNum(all.winRate, 0, 0) ?? "—"}% với payoff {f2(all.payoff)}.</div>
-            <div>• Phí + trượt giá ăn TB <b>{f2(all.feeR)}R</b>/lệnh{all.feeR > 0.2 ? " — lớn (SL sát), nên tăng SL tối thiểu theo ATR hoặc ưu tiên khung M15." : "."}</div>
-            {all.mfeLoss != null && <div>• Lệnh thua từng lời TB <b>{rr(all.mfeLoss)}</b> trước khi quay đầu{all.mfeLoss >= 0.8 ? " — nhiều lệnh đã gần đúng hướng, chốt sớm/dời hoà vốn sớm có thể cứu." : " — phần lớn sai hướng ngay từ đầu, cần lọc điểm vào chặt hơn."}</div>}
-            {(() => { const segs = [...by("tf", cfg.tfs, (x) => TFS[x].label), ...by("setup", cfg.setups, setupName), ...by("coin", cfg.coins)].filter(([, s]) => s.n >= 10).sort((a, b) => b[1].avgR - a[1].avgR); return segs.length ? <><div>• Tốt nhất: <b className="text-emerald-700">{segs[0][0]}</b> ({rr(segs[0][1].avgR)}/lệnh, {segs[0][1].n} lệnh)</div><div>• Kém nhất: <b className="text-rose-700">{segs[segs.length - 1][0]}</b> ({rr(segs[segs.length - 1][1].avgR)}/lệnh)</div></> : null; })()}
-            {Object.keys(res.skipped).length > 0 && <div className="text-slate-400">• Luật bỏ qua: {Object.entries(res.skipped).map(([k, v]) => `${v} tín hiệu ${k.toLowerCase()}`).join(", ")}.</div>}
-          </div>
-        </Card>
-
-        <Card className="!p-3">
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <StatTable title="Theo setup" rows={by("setup", cfg.setups, setupName)} />
-            <StatTable title="Theo cặp" rows={by("coin", cfg.coins)} />
-            <StatTable title="Theo khung giờ" rows={by("tf", cfg.tfs, (x) => TFS[x].label)} />
-            <StatTable title="Theo hướng" rows={[["Long", longS], ["Short", shortS]]} />
-          </div>
-        </Card>
-
-        <Card className="!p-3">
-          <Title icon={Activity}>So sánh khung giờ — khung nào hiệu quả nhất</Title>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-[12px]">
-              <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase text-slate-400">
-                <th className="py-1.5 pr-2">Khung</th><th className="py-1.5 pr-2 text-right">Lệnh (gốc)</th><th className="py-1.5 pr-2 text-right">Thắng</th><th className="py-1.5 pr-2 text-right"><Term k="avgR" align="right">R TB</Term></th><th className="py-1.5 pr-2 text-right"><Term k="pf" align="right">Hệ số lãi</Term></th><th className="py-1.5 pr-2 text-right">Phí TB</th><th className="py-1.5 pr-2 text-right">Lãi/lỗ gốc</th>{cfg.adaptive && <><th className="py-1.5 pr-2 text-right text-violet-600">Tự tối ưu</th><th className="py-1.5">Bot hiện tại</th></>}
-              </tr></thead>
-              <tbody>{(() => {
-                const rows = cfg.tfs.map((tf) => ({ tf, b: statsMoney(res.baseTrades.filter((t) => t.tf === tf)), a: statsMoney(res.trades.filter((t) => t.tf === tf)), usdB: res.basePortfolio.trades.filter((t) => t.tf === tf && t.status !== "skip").reduce((x, t) => x + t.pnl, 0), usdA: res.portfolio.trades.filter((t) => t.tf === tf && t.status !== "skip").reduce((x, t) => x + t.pnl, 0), st: res.tfState?.find((x) => x.tf === tf) }));
-                const best = rows.filter((r) => r.b.n >= 10).sort((x, y) => y.b.avgR - x.b.avgR)[0]?.tf;
-                return rows.map(({ tf, b, a, usdB, usdA, st }) => (
-                  <tr key={tf} className={`border-b border-slate-50 ${tf === best ? "bg-emerald-50/60" : ""}`}>
-                    <td className="py-1.5 pr-2 font-extrabold text-slate-800">{TFS[tf].label}{tf === best ? " 🏆" : ""}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{b.n}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{b.winRate == null ? "—" : `${fmtNum(b.winRate, 0, 0)}%`}</td>
-                    <td className={`py-1.5 pr-2 text-right font-bold tabular-nums ${tone(b.avgR)}`}>{rr(b.avgR)}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{b.pf === Infinity ? "∞" : f2(b.pf)}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums text-slate-500">{f2(b.feeR)}R</td>
-                    <td className={`py-1.5 pr-2 text-right font-bold tabular-nums ${tone(usdB)}`}>{usd(usdB, 0)}</td>
-                    {cfg.adaptive && <><td className={`py-1.5 pr-2 text-right font-bold tabular-nums ${a.n ? tone(usdA) : "text-slate-400"}`}>{a.n ? <>{usd(usdA, 0)} <span className="font-normal text-slate-400">· {a.n} lệnh</span></> : "không vào"}</td>
-                      <td className="py-1.5 text-[11px]">{st?.pause ? <span className="font-bold text-rose-600">Tạm nghỉ (khung đang {rr(st.exp)})</span> : st?.exp != null ? <span className="font-bold text-emerald-700">Đang đánh ({rr(st.exp)})</span> : <span className="text-slate-400">đang học</span>}</td></>}
-                  </tr>
-                ));
-              })()}</tbody>
-            </table>
-          </div>
-          <div className="mt-1.5 text-[11px] leading-snug text-slate-400">Lãi/lỗ gốc = mọi tín hiệu của khung theo luật gốc trong danh mục. "Bot hiện tại" = kỳ vọng {cfg.lookback * 3} lệnh gần nhất của cả khung; âm thì bot tự nghỉ khung đó tới khi hồi lại.</div>
-        </Card>
-
-        {rawOld && (() => {
-          const o = oldFin, so = statsMoney(o.baseTrades), sb = statsMoney(res.baseTrades), sa = statsMoney(res.trades);
-          const cols = [["Bot (luật mới + tối ưu)", sa, res.portfolio, "text-violet-700"], ["Luật mới (cố định)", sb, res.basePortfolio, "text-emerald-700"], ["Bản cũ (chưa lọc vào đẹp)", so, o.basePortfolio, "text-slate-500"]].filter((c, i) => i || cfg.adaptive);
-          return (
-            <Card className="!p-3">
-              <Title icon={Activity}>Luật vào đẹp có hiệu quả không? (cùng phiên, cùng dữ liệu)</Title>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] text-[12px]">
-                  <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase text-slate-400"><th className="py-1.5 pr-2" />{cols.map(([l, , , c]) => <th key={l} className={`py-1.5 pr-2 text-right ${c}`}>{l}</th>)}</tr></thead>
-                  <tbody>{[
-                    ["Lệnh đã đóng", (s) => s.n], ["Tỉ lệ thắng", (s) => (s.winRate == null ? "—" : `${fmtNum(s.winRate, 1, 1)}%`)], ["Lời/lỗ TB mỗi lệnh (R)", (s) => rr(s.avgR)], ["Hệ số lãi (lãi ÷ lỗ)", (s) => (s.pf === Infinity ? "∞" : f2(s.pf))],
-                    ["Vốn", (s, P) => usd(P.equity + P.unrealized, 0)], ["Sụt vốn lớn nhất", (s, P) => `${fmtNum(P.maxDD, 1, 1)}%`],
-                  ].map(([l, f]) => <tr key={l} className="border-b border-slate-50"><td className="py-1.5 pr-2 font-bold text-slate-600">{l}</td>{cols.map(([k, s, P, c]) => <td key={k} className={`py-1.5 pr-2 text-right font-bold tabular-nums ${c}`}>{f(s, P)}</td>)}</tr>)}</tbody>
-                </table>
-              </div>
-              <div className="mt-1.5 text-[11px] text-slate-400">Bản cũ = cùng tín hiệu, cùng lệnh chờ nhưng không kiểm tra đuổi giá / SL sát / Key Volume / volume nến tín hiệu / engulfing. {Object.entries(res.skipped).filter(([k]) => /đuổi|sát|không về|volume|engulf|D1/i.test(k)).map(([k, v]) => `${v} tín hiệu bị bỏ vì ${k}`).join(" · ")}</div>
-            </Card>
-          );
-        })()}
+        <Suspense fallback={tabFb}><BotStatsTab P={P} res={res} list={list} all={all} cfg={cfg} isBase={isBase} canEdit={isOwner && !session.stoppedAt} removeCoin={removeCoin} toggleStream={toggleStream} rawOld={rawOld} oldFin={oldFin} /></Suspense>
         </>)}
 
         {tab === "opt" && (<>
-        <RulesLog log={settings.paperBotLog} list={list} />
-        {cfg.adaptive && cfg.learnLoss && (
-          <Card className="!p-3">
-            <Title icon={Brain}>Rút kinh nghiệm từ lệnh thua</Title>
-            {(() => {
-              const m = res.metaNow || {}, line = (x, name) => !x ? null : x.mb == null
-                ? <div className="text-[12px] text-slate-500">• {name}: <b>đang thu thập</b> ({x.b || 0} tín hiệu bị chặn, cần ≥ {cfg.lessonMin} để kiểm chứng)</div>
-                : <div className={`text-[12px] ${x.ok ? "text-emerald-700" : "text-amber-700"}`}>• {name}: <b>{x.ok ? "ĐANG ÁP DỤNG" : "CHỈ QUAN SÁT"}</b> — tín hiệu bị chặn TB <b>{rr(x.mb)}</b> so với tín hiệu được vào <b>{rr(x.mk)}</b> ({x.b} lệnh gần nhất){x.ok ? " → chặn đúng, giúp giảm lỗ." : " → chặn chưa đúng (lệnh bị chặn lại tốt hơn), nên chưa dùng để chặn."}</div>;
-              return <div className="space-y-1 rounded-lg bg-slate-50 p-2.5">{line(m.lesson, "Bài học từ lệnh thua")}{line(m.opt, "Bộ tối ưu (tắt ô / nghỉ khung)")}
-                <div className="text-[11px] text-slate-400">Mỗi lệnh thua, hệ thống xem đặc điểm của lệnh (ADX, biến động, khoảng cách EMA50, độ rộng SL, phiên, hướng, độ dốc EMA50, thân nến…). Đặc điểm nào {cfg.lessonN} lệnh gần nhất thua rõ (≤ −0,2R) thành bài học. Bài học chỉ được dùng để chặn khi chính nó chứng minh được là đúng.</div></div>;
-            })()}
-            <div className="mt-2 grid gap-3 md:grid-cols-2">
-              <div>
-                <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Bài học hiện có ({res.lessonsActive.length})</div>
-                {res.lessonsActive.length ? <div className="space-y-0.5">{res.lessonsActive.map((l) => <div key={l.k} className="flex items-center gap-2 text-[12px]"><span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{l.label}</span><span className="shrink-0 tabular-nums text-slate-400">{l.n} lệnh · thắng {fmtNum(l.win, 0, 0)}%</span><span className={`shrink-0 font-bold tabular-nums ${tone(l.exp)}`}>{rr(l.exp)}</span></div>)}</div> : <div className="text-[12px] text-slate-400">Chưa có đặc điểm nào thua rõ rệt.</div>}
-              </div>
-              <div>
-                <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Nhật ký học ({res.lessons.length})</div>
-                <div className="max-h-44 space-y-0.5 overflow-y-auto">{[...res.lessons].reverse().slice(0, 40).map((l, i) => (
-                  <div key={i} className="text-[11.5px] leading-snug"><span className="tabular-nums text-slate-400">{dt(l.t)}</span> <b className={l.on ? "text-rose-700" : "text-emerald-700"}>{l.on ? "Học" : "Gỡ"}</b> {l.label} <span className="text-slate-400">({l.n} lệnh, {rr(l.exp)}){l.from ? ` · từ lệnh thua ${l.from}` : ""}</span></div>
-                ))}</div>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {cfg.adaptive && (
-          <div className="grid gap-3 xl:grid-cols-3">
-            <Card className="!p-3">
-              <Title icon={Brain}>Tự tối ưu so với Luật gốc</Title>
-              <table className="w-full text-[12px]">
-                <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase text-slate-400"><th className="py-1.5 pr-2" /><th className="py-1.5 pr-2 text-right text-violet-600">Tự tối ưu</th><th className="py-1.5 pr-2 text-right">Luật gốc</th><th className="py-1.5 text-right">Bị loại*</th></tr></thead>
-                <tbody>{[
-                  ["Lệnh", (s) => s.n], ["Tỉ lệ thắng", (s) => (s.winRate == null ? "—" : `${fmtNum(s.winRate, 0, 0)}%`)], ["R TB", (s) => rr(s.avgR), true], ["Hệ số lãi", (s) => (s.pf === Infinity ? "∞" : f2(s.pf))], ["Tổng R", (s) => fmtNum(s.totalR, 1, 1), true],
-                ].map(([l, f, col]) => (
-                  <tr key={l} className="border-b border-slate-50">
-                    <td className="py-1.5 pr-2 font-bold text-slate-600">{l}</td>
-                    {[sAuto, sBase, sRej].map((s, i) => <td key={i} className={`py-1.5 pr-2 text-right font-bold tabular-nums ${col ? tone(s.avgR) : i === 0 ? "text-violet-700" : "text-slate-700"}`}>{f(s)}</td>)}
-                  </tr>
-                ))}
-                  <tr className="border-b border-slate-50"><td className="py-1.5 pr-2 font-bold text-slate-600">Vốn / sụt vốn</td><td className="py-1.5 pr-2 text-right tabular-nums text-violet-700">{usd(res.portfolio.equity + res.portfolio.unrealized, 0)} / {fmtNum(res.portfolio.maxDD, 0, 0)}%</td><td className="py-1.5 pr-2 text-right tabular-nums">{usd(res.basePortfolio.equity + res.basePortfolio.unrealized, 0)} / {fmtNum(res.basePortfolio.maxDD, 0, 0)}%</td><td /></tr>
-                </tbody>
-              </table>
-              <div className="mt-2 space-y-1 text-[11.5px] leading-snug text-slate-500">
-                <div>* Bị loại = tín hiệu bộ tối ưu bỏ qua, tính <b>nếu vẫn vào</b> theo luật gốc.</div>
-                {sRej.n >= 10 && sAuto.n >= 10 && <div className={`font-bold ${sRej.avgR < sAuto.avgR ? "text-emerald-700" : "text-rose-700"}`}>{sRej.avgR < sAuto.avgR ? `✓ Bộ tối ưu loại đúng: tín hiệu bị bỏ TB ${rr(sRej.avgR)} < lệnh được vào ${rr(sAuto.avgR)}.` : `✗ Bộ tối ưu đang loại nhầm: tín hiệu bị bỏ TB ${rr(sRej.avgR)} ≥ lệnh được vào ${rr(sAuto.avgR)} — đang bám nhiễu, cần thêm dữ liệu.`}</div>}
-                <div>Học thêm {res.learned} tín hiệu trong {cfg.warmupDays} ngày trước ngày bắt đầu · hiện bật {optOn} ô, tắt {optOff} ô.</div>
-              </div>
-            </Card>
-            <Card className="!p-3 xl:col-span-2">
-              <Title icon={Brain} right={<button onClick={() => setOptAll((v) => !v)} aria-expanded={optAll} className="text-[11px] font-bold text-indigo-600">{optAll ? "Thu gọn" : `Xem tất cả (${res.optState.length})`}</button>}>Bộ tối ưu đang quyết định</Title>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-[12px]">
-                  <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase text-slate-400"><th className="py-1.5 pr-2">Cặp · khung · setup</th><th className="py-1.5 pr-2">Trạng thái</th><th className="py-1.5 pr-2">Cấu hình chọn</th><th className="py-1.5 pr-2 text-right">Kỳ vọng</th><th className="py-1.5 pr-2 text-right">Thắng</th><th className="py-1.5 pr-2 text-right">Mẫu</th><th className="py-1.5">Học từ</th></tr></thead>
-                  <tbody>{(optAll ? res.optState : res.optState.slice(0, 10)).map((o) => (
-                    <tr key={o.cell} className="border-b border-slate-50">
-                      <td className="py-1.5 pr-2"><b>{o.coin}</b> {TFS[o.tf].label} <span className="text-slate-500">{setupName(o.setup)}</span></td>
-                      <td className="py-1.5 pr-2">{o.level < 0 ? <Badge tone="slate">Đang học</Badge> : o.take ? <Badge tone="emerald">Bật</Badge> : <Badge tone="rose">Tắt</Badge>}</td>
-                      <td className="py-1.5 pr-2 text-slate-600">{o.level < 0 ? "gốc" : o.variant}</td>
-                      <td className={`py-1.5 pr-2 text-right font-bold tabular-nums ${tone(o.exp)}`}>{o.exp == null ? "—" : rr(o.exp)}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">{o.win == null ? "—" : `${fmtNum(o.win, 0, 0)}%`}</td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">{o.n}</td>
-                      <td className="py-1.5 text-[11px] text-slate-400">{o.level < 0 ? `cần ≥ ${cfg.minSample} lệnh` : LEVELS[o.level]}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-              {res.optLog.length > 0 && (<>
-                <div className="mt-3 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Nhật ký tối ưu ({res.optLog.length} lần điều chỉnh)</div>
-                <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">{[...res.optLog].reverse().slice(0, 40).map((e, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-x-2 text-[11.5px]">
-                    <span className="tabular-nums text-slate-400">{dt(e.t)}</span>
-                    <b>{e.coin} {TFS[e.tf].label} {setupName(e.setup)}</b>
-                    {e.take ? <span className="font-bold text-emerald-700">{e.prevOn === false ? "Bật lại" : e.first ? "Bật" : "Đổi"} → {e.level < 0 ? "luật gốc (chưa đủ mẫu)" : e.variant}</span> : <span className="font-bold text-rose-700">Tắt</span>}
-                    {e.exp != null && <span className="text-slate-400">kỳ vọng {rr(e.exp)} / {e.n} lệnh · {LEVELS[e.level]}</span>}
-                  </div>
-                ))}</div>
-              </>)}
-            </Card>
-          </div>
-        )}
-        {!cfg.adaptive && <Card><div className="text-[12px] text-slate-500">Phiên này tắt tự tối ưu.</div></Card>}
+        <Suspense fallback={tabFb}><BotOptTab res={res} list={list} cfg={cfg} log={settings.paperBotLog} /></Suspense>
         </>)}
 
         <div className="flex items-start gap-2 px-3 text-[11px] leading-snug text-slate-400 sm:px-0">

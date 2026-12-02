@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Cpu, Square, Play, Loader2, Server, ListChecks, BarChart3, GitCompare, ScrollText, ChevronDown, ShieldAlert } from "lucide-react";
+import { Cpu, Square, Play, Loader2, RefreshCw, Server, ListChecks, BarChart3, GitCompare, ScrollText, ChevronDown, ShieldAlert } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Card } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
@@ -8,6 +8,7 @@ import { useData } from "../lib/store.jsx";
 import { fmtUsd, fmtUsdSigned, fmtPx, fmtNum } from "../lib/format.js";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { useUsdVnd } from "../lib/coinShared.js";
+import { usePoll } from "../lib/usePoll.js";
 
 // 07/11/2026 — Tab "EA MT5" (chỉ chủ): theo dõi EA QWS_Gop chạy trong MT5 trên máy bàn (tài khoản demo IC Markets).
 // Cầu nối C:\mt5-research\bridge\mt5_bridge.py ghi bảng Supabase qws_mt5_bot: 'status' (~30 giây), 'history' (lịch sử lệnh + đường vốn).
@@ -74,18 +75,20 @@ export default function CoinMT5({ active }) {
   const { isOwner } = useData();
   const [st, setSt] = useState(null), [hist, setHist] = useState(null), [cmd, setCmd] = useState(null);
   const [missing, setMissing] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [showLog, setShowLog] = useState(false), [loaded, setLoaded] = useState(false);
-  const load = async () => {
+  // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → bỏ phản hồi cũ về muộn
+  const load = async (ok = () => true) => {
     try {
       const { data, error } = await supabase.from(T).select("id,data,updated_at");
+      if (!ok()) return;
       if (error) { if (/qws_mt5_bot|relation|does not exist|schema cache/i.test(error.message)) setMissing(true); else setErr(error.message); return; }
       setMissing(false); setErr("");
       const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
       setSt(row("status")); setHist(row("history")); setCmd(row("command")); setLoaded(true);
-    } catch (e) { setErr(e.message || String(e)); }
+    } catch (e) { if (ok()) setErr(e.message || String(e)); }
   };
-  useEffect(() => { if (!active) return undefined; load(); const t = setInterval(() => { if (!document.hidden) load(); }, 20000); return () => clearInterval(t); }, [active]);  
+  const reload = usePoll(load, 20000, !!active);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 12000); return () => clearTimeout(t); }, [note]);
-  const trades = hist?.trades || [];
+  const trades = useMemo(() => hist?.trades || [], [hist]); // 03/12: giữ cùng mảng giữa các lần vẽ → thống kê/lịch không tính lại vô cớ
   const isV = st?.ea?.ea === "Victor V5";
   const vSlots = isV ? (st.ea.slots || []) : null;
   const vKey = vSlots ? vSlots.map((s) => s.sym).join(",") : "";
@@ -123,7 +126,7 @@ export default function CoinMT5({ active }) {
       </ol>
     </Card>
   );
-  if (!loaded || !st) return <Card><div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-400">{err ? <span className="text-rose-600">{err}</span> : loaded ? "Bảng đã có nhưng cầu nối chưa gửi trạng thái — kiểm tra cầu nối trên máy bàn (bridge.log)." : <><Loader2 size={16} className="animate-spin" /> Đang tải…</>}</div></Card>;
+  if (!loaded || !st) return <Card><div className="flex flex-wrap items-center justify-center gap-2 py-12 text-sm text-slate-400">{err ? <><span role="alert" className="text-rose-600 [overflow-wrap:anywhere]">Không đọc được trạng thái EA: {err}</span><button onClick={reload} className="flex min-h-[32px] items-center gap-1 rounded-lg border border-slate-200 px-3 text-[12.5px] font-bold text-slate-600 hover:bg-slate-50"><RefreshCw size={13} /> Thử lại</button></> : loaded ? "Bảng đã có nhưng cầu nối chưa gửi trạng thái — kiểm tra cầu nối trên máy bàn (bridge.log)." : <><Loader2 size={16} className="animate-spin" /> Đang tải…</>}</div></Card>;
 
   const fresh = st.ts && Date.now() - st.ts < 150000;
   const online = fresh && st.online;
@@ -160,7 +163,7 @@ export default function CoinMT5({ active }) {
           </div>}
         </div>
         {note && <div className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] font-bold text-emerald-700">{note}</div>}
-        {err && <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] font-bold text-rose-700">{err}</div>}
+        {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] font-bold text-rose-700"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện số lần trước</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
         <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4 lg:grid-cols-6">
           <Num label="Số dư" v={fmtUsd(a.balance)} sub={`vốn đầu ${fmtUsd(START_BAL, 0)} · ${growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"}`} t={tone(growth)} />
           <Num label="Equity" v={fmtUsd(a.equity)} sub={`lãi/lỗ đang mở ${fmtUsdSigned((a.equity || 0) - (a.balance || 0))}`} t={tone((a.equity || 0) - (a.balance || 0))} />

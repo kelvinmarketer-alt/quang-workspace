@@ -1,6 +1,6 @@
 // Dữ liệu dùng chung trong module Coin (tab Tổng quan + Đầu tư + Demo): ví Binance (hàm qws-binance), sổ nạp VND, giá 24h, kết quả Demo.
 // Mỗi thứ chỉ tải 1 lần rồi chia sẻ → mở nhiều tab không gọi trùng.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { runSessionAsync } from "./botRunner.js";
 import { finalize } from "./paperBot.js";
@@ -76,16 +76,30 @@ export async function fetchTickers(syms) {
 }
 
 // ---------- Kết quả Demo (chạy lại phiên trong Web Worker), nhớ 5 phút theo phiên ----------
-let D = { key: "", at: 0, fin: null, p: null };
+// 03/12: dùng chung 1 lượt chạy cho mọi nơi (Demo tự động, thanh so sánh, Tổng quan, Thị trường) — trước Demo tự động chạy riêng,
+// thanh so sánh ngay trên nó chạy thêm 1 lượt nữa cùng lúc (2 lần tải nến + 2 lần tính). raw giữ lại, finalize chỉ khi có nơi cần.
+let D = { key: "", at: 0, fin: null, raw: null, p: null }; // p: lượt đang chạy (trả raw)
+const demoSubs = new Set();
+const finOf = () => (D.fin ||= D.raw ? finalize(D.raw, null) : null);
 export const demoKey = (s) => (s ? `${s.createdAt}|${s.stoppedAt || ""}|${JSON.stringify(s.cfg || {}).length}` : "");
+export function shareDemoRun(session, rawPromise) {
+  const key = demoKey(session);
+  const p = rawPromise.then((raw) => {
+    if (D.p === p || D.key !== key || !D.raw) D = { key, at: Date.now(), fin: null, raw, p: D.p === p ? null : D.p };
+    demoCacheSet(session, raw);
+    demoSubs.forEach((f) => f(key));
+    return raw;
+  }, (e) => { if (D.p === p) D = { ...D, p: null }; throw e; });
+  D = D.key === key ? { ...D, p } : { key, at: 0, fin: null, raw: null, p };
+  return p;
+}
+export const demoRunning = (session) => !!session && D.key === demoKey(session) && !!D.p;
 export function demoResult(session) {
   const key = demoKey(session);
   if (!session) return Promise.resolve(null);
-  if (D.key === key && D.fin && Date.now() - D.at < 300000) return Promise.resolve(D.fin);
-  if (D.key === key && D.p) return D.p;
-  const p = runSessionAsync(session).then((raw) => { demoCacheSet(session, raw); const fin = finalize(raw, null); if (D.p === p) D = { key, at: Date.now(), fin, p: null }; return fin; }, (e) => { if (D.p === p) D = { ...D, p: null }; throw e; });
-  D = { key, at: D.at, fin: D.key === key ? D.fin : null, p };
-  return p;
+  if (D.key === key && (D.fin || D.raw) && Date.now() - D.at < 300000) return Promise.resolve(finOf());
+  const p = D.key === key && D.p ? D.p : shareDemoRun(session, runSessionAsync(session));
+  return p.then((raw) => (D.raw === raw ? finOf() : finalize(raw, null)));
 }
 
 // ---------- Thống kê lệnh theo tháng (giờ VN) ----------
@@ -137,6 +151,68 @@ export async function demoCacheSet(session, raw) {
     const db = await cdb();
     db.transaction("raw", "readwrite").objectStore("raw").put({ key, raw, at: Date.now() }, "last");
   } catch { /* chế độ riêng tư / hết chỗ → bỏ qua */ }
+}
+
+// ---------- 03/12: Demo cho Tổng quan / thanh so sánh / Thị trường — KHÔNG chạy lại cả phiên lúc mở trang ----------
+// Trước: mở Coin là chạy lại phiên Demo ngay (Web Worker + vài chục lượt gọi Binance + finalize trên luồng chính) → máy khựng.
+// Giờ: hiện NGAY kết quả lần trước (IndexedDB); chỉ tính lại khi bản lưu cũ hơn 5 phút, và chỉ trên máy tính, sau khi trang đã hiện.
+// Điện thoại / máy yếu: không tự tính — hiện nút "Cập nhật" để chủ tự bấm.
+export const DEMO_TTL = 300000, DEMO_DEFER_MS = 4000;
+export function demoAutoPlan({ cacheAt = 0, now = Date.now(), phone = false, ttl = DEMO_TTL } = {}) {
+  if (cacheAt && now - cacheAt < ttl) return "cache"; // vừa tính xong → dùng luôn
+  return phone ? "manual" : "defer";
+}
+// Mở app ở trang khác (Layout): chỉ tính sẵn khi máy tính + bản lưu cũ hơn 30 phút / chưa có
+export async function demoWarm(session) {
+  if (!session || isPhone()) return null;
+  const c = await demoFromCache(session);
+  if (c && Date.now() - c.at < 30 * 60000) return c.fin;
+  return demoResult(session);
+}
+const NO_DEMO = { fin: null, at: 0, err: "", busy: false, manual: false };
+// Kết quả gần nhất có sẵn: trong bộ nhớ (lượt vừa chạy ở tab khác) → không thì IndexedDB
+async function demoLatest(session) {
+  const key = demoKey(session);
+  if (key && D.key === key && D.raw) return { fin: finOf(), at: D.at };
+  return demoFromCache(session);
+}
+export function useDemoSummary(session, active = true) {
+  const key = demoKey(session);
+  const [s, setS] = useState({ key: "", ...NO_DEMO });
+  const sessRef = useRef(session); sessRef.current = session;
+  const keyRef = useRef(key); keyRef.current = key;
+  const refresh = useCallback(() => {
+    const ss = sessRef.current, k = demoKey(ss);
+    if (!ss) return Promise.resolve();
+    setS((o) => (o.key === k ? { ...o, busy: true, err: "" } : { key: k, ...NO_DEMO, busy: true }));
+    return demoResult(ss).then(
+      (fin) => { if (keyRef.current === k) setS({ key: k, fin, at: D.key === k && D.at ? D.at : Date.now(), err: "", busy: false, manual: false }); },
+      (e) => { if (keyRef.current === k) setS((o) => ({ ...o, busy: false, err: e?.message || String(e) })); },
+    );
+  }, []);
+  useEffect(() => {
+    if (!active || !key) return undefined;
+    let off = false, t = null;
+    // Lượt chạy ở nơi khác (vd tab Demo tự động) xong → cập nhật luôn, không tự chạy thêm lượt nữa
+    const onRun = (k) => { if (!off && k === key && D.key === key && D.raw) setS({ key, fin: finOf(), at: D.at, err: "", busy: false, manual: false }); };
+    demoSubs.add(onRun);
+    demoLatest(sessRef.current).then((c) => {
+      if (off) return;
+      if (c) setS((o) => (o.key === key && o.fin && o.at >= c.at ? o : { ...(o.key === key ? o : { key, ...NO_DEMO }), key, fin: c.fin, at: c.at }));
+      const phone = isPhone(), plan = demoAutoPlan({ cacheAt: c?.at, phone });
+      if (plan === "manual") { setS((o) => ({ ...(o.key === key ? o : { key, ...NO_DEMO }), manual: true })); return; }
+      if (phone) return; // bản lưu còn mới, điện thoại → không hẹn tính lại
+      const tick = () => {
+        if (off) return;
+        const fresh = D.key === key && D.raw && Date.now() - D.at < DEMO_TTL;
+        if (!fresh && (typeof document === "undefined" || !document.hidden)) refresh();
+        t = setTimeout(tick, DEMO_TTL);
+      };
+      t = setTimeout(tick, plan === "cache" ? Math.max(DEMO_DEFER_MS, DEMO_TTL - (Date.now() - c.at)) : DEMO_DEFER_MS);
+    });
+    return () => { off = true; clearTimeout(t); demoSubs.delete(onRun); };
+  }, [active, key, refresh]);
+  return { ...(s.key === key ? s : NO_DEMO), refresh };
 }
 
 // Ghi dòng 'command' của bot thật (Dừng / Đóng hết / cấu hình / cảnh báo giá): đọc bản MỚI NHẤT → gộp → ghi CÓ KIỂM TRA updated_at.
