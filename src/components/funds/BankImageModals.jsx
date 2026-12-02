@@ -116,7 +116,7 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
       const isNew = r.target.startsWith("new:");
       const tail = isNew ? r.target.slice(4) : r.target;
       const extra = isNew ? { name: r.name || `Tài khoản ••${tail}`, kind: r.kind || "main", sort: 50 } : {};
-      try { await saveBalanceSnapshot(tail, num(r.balance), at, "ảnh", extra); ok++; } catch (e) { errs.push(`••${tail}: ${e.message}`); }
+      try { await saveBalanceSnapshot(tail, num(r.balance), at, "ảnh", extra, isNew ? null : byTail[tail]); ok++; } catch (e) { errs.push(`••${tail}: ${e.message}`); }
     }
     setSaving(false);
     onSaved?.();

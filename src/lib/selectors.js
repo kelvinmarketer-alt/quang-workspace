@@ -236,6 +236,8 @@ function expenseCharges(ex, from, to) {
   if (!ex.date) return [];
   // 02/12: tạm dừng / "đã dừng" chỉ NGỪNG TÍNH TỪ ngày dừng (endDate) — trước trả [] làm mất luôn chi phí các tháng đã chi.
   // Không có ngày dừng (dữ liệu cũ) → không tính như trước.
+  // Tạm dừng kiểu cũ (active=false, không có pausedAt) → không tính như trước; "gia hạn đến" của dòng cũ không phải ngày dừng.
+  if (ex.active === false && !ex.pausedAt) return [];
   const stopped = ex.active === false || ex.recurring === "stopped";
   if (stopped && !ex.endDate) return [];
   const start = new Date(ex.date + "T00:00:00");

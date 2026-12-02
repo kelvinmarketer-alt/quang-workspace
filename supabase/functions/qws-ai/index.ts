@@ -19,7 +19,7 @@ const ALLOWED = Object.keys(PRICE);
 // 02/12: thành viên chỉ dùng AI của tính năng mình được cấp quyền (trước: ai trong members cũng gọi được mọi loại, kể cả đọc thẻ/ngân hàng)
 // feature (app gửi) → quyền trang cần có (một trong các quyền). Không có trong bảng = CHỈ CHỦ.
 const NEED: Record<string, string[]> = {
-  import: ["customers"], message: ["customers"], resources: ["resources"], expense: ["ketoan"],
+  import: ["customers"], message: ["customers"], resources: ["resources", "customers"], expense: ["ketoan"],
   ads: ["ads"], web: ["web"], fanpage: ["fanpage"], market: ["coinMarket", "coin"], report: ["dashboard", "customers"],
   "suc-khoe-mon-an": ["*"], // nhật ký ăn uống của chính người dùng
 };

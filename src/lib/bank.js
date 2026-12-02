@@ -191,9 +191,22 @@ export async function renameBankCat(oldName, newName) {
 }
 
 // Chốt số dư: ghi số dư ban đầu (mốc tính) + 1 dòng lịch sử snap:
-export async function saveBalanceSnapshot(tail, balance, at, how = "ảnh", extra = {}) {
-  await saveAccount(tail, { opening_balance: Math.round(balance), opening_at: at, ...extra });
-  await addBankTx([toSnapRow(tail, balance, at, how)]);
+// cur = tài khoản hiện tại {opening_balance, opening_at}: ảnh CŨ hơn mốc đang dùng chỉ ghi vào lịch sử (không đè số dư mới hơn);
+// mốc cũ nhập trước khi có lịch sử được ghi bù thành dòng snap: → xoá mốc mới vẫn quay về được mốc cũ.
+export async function saveBalanceSnapshot(tail, balance, at, how = "ảnh", extra = {}, cur = null) {
+  const older = cur?.opening_at && new Date(at) < new Date(cur.opening_at);
+  if (!older || Object.keys(extra).length) await saveAccount(tail, older ? extra : { opening_balance: Math.round(balance), opening_at: at, ...extra });
+  const rows = [toSnapRow(tail, balance, at, how)];
+  if (cur?.opening_at && cur.opening_balance != null) rows.push(toSnapRow(tail, cur.opening_balance, new Date(cur.opening_at).toISOString(), "mốc cũ"));
+  await addBankTx(rows); // trùng mã (mốc cũ đã có) → bỏ qua
+}
+// Xoá 1 mốc số dư: mốc mới nhất còn lại thành số dư ban đầu (trước chỉ xoá dòng snap: → số dư vẫn giữ số đã xoá)
+export async function deleteSnapshot(t, allTxs) {
+  await deleteBankTx(t.id);
+  const prev = (allTxs || []).filter((x) => isSnap(x) && x.account_tail === t.account_tail && x.id !== t.id).sort((a, b) => new Date(b.sent_at) - new Date(a.sent_at))[0];
+  if (prev) await saveAccount(t.account_tail, { opening_balance: prev.balance, opening_at: prev.sent_at });
+  else await saveAccount(t.account_tail, { opening_balance: null, opening_at: null });
+  return prev || null;
 }
 
 // 02/12: TỔNG CHI TIÊU 1 chỗ = chi từ quỹ (khối app) + tiền ra ngân hàng (TK chi tiêu, không có thì mọi TK thanh toán/quỹ nhóm của sếp).

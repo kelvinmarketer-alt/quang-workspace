@@ -84,7 +84,7 @@ function IncomeModal({ sources, init, onSave, onClose }) {
   const [f, setF] = useState(() => ({ sourceId: init?.sourceId || sources[0]?.id || "", amount: init?.amount ?? "", date: vnDay(new Date().toISOString()), note: "" }));
   const ok = f.sourceId && Number(f.amount) > 0;
   return (
-    <Modal title="Ghi tiền về (nhập tay)" onClose={onClose} footer={<SaveBtn disabled={!ok} onClick={() => { onSave({ ...f, amount: Number(f.amount), ...(init?.quick && f.sourceId === init.sourceId ? { quick: init.quick } : {}) }); onClose(); }}>Ghi tiền về</SaveBtn>}>
+    <Modal title="Ghi tiền về (nhập tay)" onClose={onClose} footer={<SaveBtn disabled={!ok} onClick={() => { onSave({ ...f, amount: Number(f.amount), ...(init?.quick && f.sourceId === init.sourceId ? { quick: init.quick, quickBank: init.quickBank || 0 } : {}) }); onClose(); }}>Ghi tiền về</SaveBtn>}>
       <Field label="Nguồn thu" id="pi-src"><select id="pi-src" value={f.sourceId} onChange={(e) => setF({ ...f, sourceId: e.target.value })} className={inputCls}>{sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Số tiền" id="pi-amt"><MoneyInput value={String(f.amount ?? "")} onChange={(v) => setF({ ...f, amount: v })} autoFocus placeholder="0" className={inputCls} /></Field>
@@ -227,7 +227,7 @@ export default function Passive() {
                       <div className="font-extrabold text-slate-900">{formatShort(r.received)}{r.expected > 0 && <span className="font-semibold text-slate-400"> / {formatShort(r.expected)}</span>}</div>
                       <Badge tone={tone}>{label}</Badge>
                     </div>
-                    {(r.status === "late" || r.status === "upcoming" || r.status === "short") && <button onClick={() => setIncModal({ sourceId: r.source.id, amount: Math.max(0, r.expected - r.received) || "", quick: month })} className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50">Đã nhận</button>}
+                    {(r.status === "late" || r.status === "upcoming" || r.status === "short") && <button onClick={() => setIncModal({ sourceId: r.source.id, amount: Math.max(0, r.expected - r.received) || "", quick: month, quickBank: r.items.filter((x) => x.from === "bank").reduce((a, x) => a + x.amount, 0) })} className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50">Đã nhận</button>}
                   </div>
                 );
               })}

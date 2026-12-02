@@ -29,8 +29,12 @@ describe("chi phí định kỳ", () => {
     const e = [{ id: "x", amount: 100, date: "2025-01-01", recurring: "monthly", active: false }];
     expect(expensesInRange(e, "2025-01-01", "2025-12-31").total).toBe(0);
   });
+  it("tạm dừng kiểu cũ có 'gia hạn đến' (không pausedAt) vẫn không tính", () => {
+    const e = [{ id: "x", amount: 100, date: "2025-01-05", recurring: "monthly", active: false, endDate: "2025-12-10" }];
+    expect(expensesInRange(e, "2025-01-01", "2025-12-31").total).toBe(0);
+  });
   it("tạm dừng giữ chi phí các tháng TRƯỚC ngày dừng", () => {
-    const e = [{ id: "x", amount: 100, date: "2025-01-05", recurring: "monthly", active: false, endDate: "2025-04-10" }];
+    const e = [{ id: "x", amount: 100, date: "2025-01-05", recurring: "monthly", active: false, endDate: "2025-04-10", pausedAt: "2025-04-10" }];
     expect(expensesInRange(e, "2025-01-01", "2025-12-31").items[0].count).toBe(4);
   });
   it("'Đã dừng' không còn bị tính như hằng tháng mãi mãi", () => {

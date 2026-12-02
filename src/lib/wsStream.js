@@ -29,9 +29,10 @@ export function openStream(url, onMessage, { base = 1000, cap = 60000 } = {}) {
     let s;
     try { s = new WebSocket(url); } catch { schedule(); return; }
     ws = s;
-    s.onopen = () => { attempt = 0; };
+    let openedAt = 0;
+    s.onopen = () => { openedAt = Date.now(); };
     s.onmessage = onMessage;
-    s.onclose = () => { if (ws === s) ws = null; schedule(); };
+    s.onclose = () => { if (openedAt && Date.now() - openedAt > 10_000) attempt = 0; if (ws === s) ws = null; schedule(); }; // mở rồi đóng ngay → vẫn giãn dần, không thử lại mỗi giây
   }
   const onVis = () => {
     if (hidden()) { clearTimeout(retry); retry = null; drop(); }

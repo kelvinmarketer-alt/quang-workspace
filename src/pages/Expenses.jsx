@@ -52,7 +52,7 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="VD: gói năm, dùng cho job VTY…" /></label>
         <button type="button" onClick={() => setF((p) => { const on = !(p.active ?? true); const today = todayISO(); // 02/12: tạm dừng = ngừng tính từ hôm nay (giữ chi phí các tháng trước)
-          return on ? { ...p, active: true, endDate: p.endDate && p.endDate === p.pausedAt ? "" : p.endDate, pausedAt: "" } : { ...p, active: false, endDate: p.endDate && p.endDate < today ? p.endDate : today, pausedAt: today }; })} className={`mb-3 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold ${(f.active ?? true) ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+          return on ? { ...p, active: true, endDate: p.pausedAt && p.endDate === p.pausedAt ? p.endDateWas || "" : p.endDate, pausedAt: "", endDateWas: "" } : { ...p, active: false, endDate: p.endDate && p.endDate < today ? p.endDate : today, pausedAt: today, endDateWas: p.endDate || "" }; })} className={`mb-3 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-bold ${(f.active ?? true) ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
           <Power size={15} /> {(f.active ?? true) ? "Đang chi (bấm để tạm dừng)" : "Đã dừng (bấm để bật lại)"}
         </button>
         {f.recurring !== "once" && (

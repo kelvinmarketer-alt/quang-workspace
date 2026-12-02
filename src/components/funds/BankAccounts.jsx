@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
-import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBank, monthSummary, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBank, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
@@ -76,18 +76,22 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
 
   const saveBalance = async () => {
     const { tail, value } = balEdit;
+    const cur = (data?.accounts || []).find((a) => a.tail === tail) || null;
     const n = num(value);
     setBalEdit(null);
     if (!(n >= 0) || value === "") return;
     const at = new Date().toISOString();
     setData((d) => ({ ...d, accounts: d.accounts.some((a) => a.tail === tail) ? d.accounts.map((a) => (a.tail === tail ? { ...a, opening_balance: n, opening_at: at } : a)) : [...d.accounts, { tail, name: `Tài khoản ••${tail}`, kind: "main", sort: 50, opening_balance: n, opening_at: at }] }));
-    try { await saveBalanceSnapshot(tail, n, at, "sửa tay"); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); load(); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
+    try { await saveBalanceSnapshot(tail, n, at, "sửa tay", {}, cur); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); load(); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
   };
 
   const delTx = async (t) => {
     if (!(await ask(isSnap(t) ? `Xoá mốc số dư ${formatVND(t.balance)} lúc ${timeVN(t.sent_at)}? Số dư quỹ tính lại theo mốc trước đó.` : `Xoá giao dịch ${t.amount != null ? signed(t.amount) : ""} "${t.content || ""}"? Số dư quỹ tính lại theo.`, { danger: true, ok: "Xoá" }))) return;
     setData((d) => ({ ...d, txs: d.txs.filter((x) => x.id !== t.id) }));
-    try { await deleteBankTx(t.id); } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); load(); }
+    try {
+      if (isSnap(t)) { const prev = await deleteSnapshot(t, txs); setToast?.({ text: prev ? `Đã xoá · số dư về mốc ${timeVN(prev.sent_at)}` : "Đã xoá · không còn mốc nào, số dư tính theo tin ngân hàng (nếu có)" }); load(); }
+      else await deleteBankTx(t.id);
+    } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); load(); }
   };
 
   if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ ngân hàng…</div></Card>;

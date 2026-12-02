@@ -43,10 +43,12 @@ export function receipts(passive, bankTxs, internal = new Set()) {
     const sid = m === "none" ? null : m && ids.has(m) ? m : matchSource(t, p.sources)?.id;
     if (sid) out.push({ key: `b${t.id}`, txId: t.id, sourceId: sid, date: vnDay(t.sent_at), amount: t.amount, note: t.content || "", from: "bank", manual: !!m });
   }
-  const bankMonth = new Set(out.map((r) => `${r.sourceId}|${r.date.slice(0, 7)}`));
+  // quickBank = tiền ngân hàng đã về tháng đó LÚC bấm "Đã nhận" → chỉ bỏ khoản ghi tay khi ngân hàng về THÊM sau đó (về thiếu rồi bấm phần còn lại vẫn tính)
+  const bankMonth = {};
+  for (const r of out) { const k = `${r.sourceId}|${r.date.slice(0, 7)}`; bankMonth[k] = (bankMonth[k] || 0) + r.amount; }
   for (const r of p.income) {
     if (!ids.has(r.sourceId) || !(Number(r.amount) > 0)) continue;
-    if (r.quick && bankMonth.has(`${r.sourceId}|${r.quick}`)) continue;
+    if (r.quick && (bankMonth[`${r.sourceId}|${r.quick}`] || 0) > (Number(r.quickBank) || 0)) continue;
     out.push({ key: `m${r.id}`, id: r.id, sourceId: r.sourceId, date: r.date, amount: Number(r.amount), note: r.note || "", from: "manual" });
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));

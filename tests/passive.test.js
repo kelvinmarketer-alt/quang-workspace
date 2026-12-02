@@ -87,4 +87,10 @@ describe("Thu nhập thụ động", () => {
     expect(r.some((x) => x.id === "q1")).toBe(false);
     expect(r.some((x) => x.id === "q2")).toBe(true);
   });
+  it("về thiếu rồi bấm 'Đã nhận' phần còn lại → vẫn tính; ngân hàng về thêm sau đó → bỏ", () => {
+    const q = { id: "q3", sourceId: "s1", date: "2026-11-06", amount: 200000, quick: "2026-11", quickBank: 500000 };
+    expect(receipts({ ...passive, income: [q] }, tx).some((x) => x.id === "q3")).toBe(true);
+    const more = [...tx, { id: 99, account_tail: "2222", amount: 200000, content: "tra lai tiet kiem bu", sent_at: "2026-11-20T02:00:00Z" }];
+    expect(receipts({ ...passive, income: [q] }, more).some((x) => x.id === "q3")).toBe(false);
+  });
 });
