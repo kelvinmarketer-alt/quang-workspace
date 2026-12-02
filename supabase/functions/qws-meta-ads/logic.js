@@ -240,7 +240,8 @@ export async function runSpecsWith(fetchFn, graph, specs, token) {
 // Lỗi do token (hết hạn / bị thu hồi / sai) — giống lib/adsTokenHealth.js classifyAdsError "token"
 export const isTokenMsg = (m) => /access token|oauth|\(#?190\)|session has expired|session is invalid|error validating|has not authorized|changed (the|their) password|invalid.*token|chưa có token/i.test(String(m || ""));
 // Token mới thay được token cũ không: token mới hợp lệ VÀ (token cũ đã hỏng HOẶC token mới có đủ mọi quyền của token cũ)
-export const tokenCovers = (oldInfo, newInfo) => !!newInfo?.valid && (!oldInfo?.valid || (oldInfo.scopes || []).every((s) => (newInfo.scopes || []).includes(s)));
+// 03/12: token cũ KHÔNG kiểm được (lỗi mạng / Facebook giới hạn lượt) → không thay, kẻo đè token đang chạy tốt bằng token thiếu quyền
+export const tokenCovers = (oldInfo, newInfo) => !!newInfo?.valid && !newInfo?.unknown && !oldInfo?.unknown && (!oldInfo?.valid || (oldInfo.scopes || []).every((s) => (newInfo.scopes || []).includes(s)));
 export const tail = (t) => (t ? "…" + String(t).slice(-6) : "");
 
 // ---------- Cảnh báo chi phí / kết quả (sếp chốt 21/11) ----------

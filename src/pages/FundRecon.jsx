@@ -31,7 +31,8 @@ export function SpendBankCheck({ tail }) {
   }, [tail]);
   useEffect(() => { load(); }, [load]);
   const acc = (st.data?.accounts || []).find((a) => a.tail === tail) || null;
-  const r = useMemo(() => (st.data ? spendRecon(acc, st.data.txs, tail) : null), [st.data, acc, tail]);
+  // 03/12: đã tải ≥ 120 ngày → số dư ban đầu cũ hơn mốc đó không dùng làm mốc so (thiếu giao dịch ở giữa)
+  const r = useMemo(() => (st.data ? spendRecon(acc, st.data.txs, tail, new Date(Date.now() - 120 * 86400000).toISOString()) : null), [st.data, acc, tail]);
   const name = acc?.name ? (String(acc.name).includes(tail || "") ? acc.name : `${acc.name} ••${tail}`) : `••${tail}`;
   const gapTone = (g) => (Math.abs(g) < 1 ? "text-emerald-600" : "text-rose-600");
   return (

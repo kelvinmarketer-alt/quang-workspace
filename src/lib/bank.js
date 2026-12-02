@@ -256,12 +256,14 @@ export function combinedSpend(fundRows, bankTxs, { from, to, spendTail = null, i
 // Mốc số dư THẬT = dòng có số dư (tin ngân hàng Zalo kèm số dư / chốt số dư từ ảnh, sửa tay) + số dư ban đầu.
 // Giữa 2 mốc liên tiếp: app tính = mốc trước + các giao dịch đã ghi không kèm số dư (ảnh / nhập tay) + số tiền của chính mốc sau (nếu là tin Zalo).
 // Lệch = số dư thật − app tính → dương: có tiền VÀO chưa ghi; âm: có tiền RA chưa ghi (hoặc ghi trùng).
-export function spendRecon(account, txs, tail) {
+export function spendRecon(account, txs, tail, since = null) {
   if (!tail) return { status: "noTail" };
   const t0 = (iso) => new Date(iso).getTime();
   const mine = (txs || []).filter((t) => t.account_tail === tail && t.sent_at);
   const pts = mine.filter((t) => t.balance != null).map((t) => ({ at: t.sent_at, balance: Number(t.balance), amount: isSnap(t) ? 0 : Number(t.amount) || 0, id: t.id, source: isSnap(t) ? t.content || "Chốt số dư" : "Tin ngân hàng (Zalo)" }));
-  if (account?.opening_at && account.opening_balance != null && !pts.some((p) => Math.abs(t0(p.at) - t0(account.opening_at)) < 1000)) {
+  // 03/12: since = mốc xa nhất đã tải giao dịch. Số dư ban đầu CŨ HƠN mốc đó → giữa đó thiếu giao dịch, so sẽ ra "lệch" sai → bỏ mốc này
+  const openOk = !since || t0(account?.opening_at) >= t0(since);
+  if (openOk && account?.opening_at && account.opening_balance != null && !pts.some((p) => Math.abs(t0(p.at) - t0(account.opening_at)) < 1000)) {
     pts.push({ at: new Date(account.opening_at).toISOString(), balance: Number(account.opening_balance), amount: 0, id: "_open", source: "Số dư ban đầu" });
   }
   if (!pts.length) return { status: "noReal" };

@@ -57,6 +57,13 @@ describe("spendRecon — đối chiếu TK chi tiêu ↔ số dư thật (chỉ 
     expect(r2.points).toBe(1);
     expect(r2.app).toBe(null); // 1 mốc → chưa đối chiếu được
   });
+  it("03/12: số dư ban đầu cũ hơn mốc đã tải → bỏ (thiếu giao dịch ở giữa, không báo lệch sai)", () => {
+    const acc = { tail: T, opening_balance: 9_000_000, opening_at: "2026-01-01T03:00:00.000Z" };
+    const txs = [zalo(2, -100_000, 1_400_000, "2026-11-03T03:00:00Z"), zalo(3, -100_000, 1_300_000, "2026-11-04T03:00:00Z")];
+    const r = spendRecon(acc, txs, T, "2026-08-01T00:00:00Z");
+    expect(r.points).toBe(2);
+    expect(r.gap).toBe(0);
+  });
 });
 
 describe("loadBankCached — đọc ngân hàng dùng chung, không gọi lại thừa", () => {

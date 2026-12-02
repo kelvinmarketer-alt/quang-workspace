@@ -98,8 +98,9 @@ Deno.serve(async (req) => {
       signal: AbortSignal.timeout(90000), // 03/12: OpenAI treo thì trả lỗi rõ thay vì chờ tới khi hàm bị cắt
       body: JSON.stringify(payload),
     });
-    const data = await r.json().catch(() => ({}));
+    const data = await r.json().catch((e) => { if (e?.name === "TimeoutError") throw e; return {}; });
     if (!r.ok) return json({ error: "OpenAI lỗi: " + (data?.error?.message || r.status) }, 502);
+    if (!Array.isArray(data?.choices)) return json({ error: "OpenAI trả dữ liệu rỗng — thử lại." }, 502); // 03/12
 
     const pt = data.usage?.prompt_tokens || 0, ct = data.usage?.completion_tokens || 0;
     const [pi, po] = PRICE[model];

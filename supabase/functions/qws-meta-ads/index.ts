@@ -49,7 +49,7 @@ async function tokenInfo(token: string) {
     const x = d?.data || {};
     const exps = [num(x.expires_at) * 1000, num(x.data_access_expires_at) * 1000].filter((v) => v > 0);
     return { valid: x.is_valid !== false, exp: exps.length ? Math.min(...exps) : 0, err: x.is_valid === false ? String(x.error?.message || "token không còn hiệu lực").slice(0, 160) : "", scopes: Array.isArray(x.scopes) ? x.scopes.map(String) : [] };
-  } catch (e) { return { valid: false, exp: 0, err: String((e as Error).message || e).slice(0, 160), scopes: [] as string[] }; }
+  } catch (e) { return { valid: false, unknown: true, exp: 0, err: String((e as Error).message || e).slice(0, 160), scopes: [] as string[] }; } // 03/12: unknown = KHÔNG hỏi được (mạng/giới hạn) ≠ Facebook báo hỏng
 }
 
 // ===== 03/12: TOKEN META Ở 2 NƠI — Cài đặt (qws_ads_accounts, số liệu Quảng cáo) và Văn phòng AI (office_fb, mỗi BM 1 token:

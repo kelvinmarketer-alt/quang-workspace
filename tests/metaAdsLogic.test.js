@@ -196,6 +196,11 @@ describe("token 2 nơi", () => {
     expect(isTokenMsg("Error validating access token: Session has expired on Tuesday")).toBe(true);
     expect(isTokenMsg("(#17) User request limit reached")).toBe(false);
   });
+  it("03/12: tokenCovers — không kiểm được token cũ (lỗi mạng/giới hạn) → KHÔNG thay", () => {
+    expect(tokenCovers({ valid: false, unknown: true, scopes: [] }, { valid: true, scopes: ["ads_read"] })).toBe(false);
+    expect(tokenCovers({ valid: false, scopes: [] }, { valid: true, scopes: ["ads_read"] })).toBe(true);
+    expect(tokenCovers({ valid: true, scopes: ["ads_read"] }, { valid: false, unknown: true })).toBe(false);
+  });
   it("tokenCovers: token mới đủ quyền token cũ, hoặc token cũ đã hỏng", () => {
     expect(tokenCovers({ valid: true, scopes: ["ads_read", "pages_read_engagement"] }, { valid: true, scopes: ["ads_read"] })).toBe(false);
     expect(tokenCovers({ valid: true, scopes: ["ads_read"] }, { valid: true, scopes: ["ads_read", "pages_read_engagement"] })).toBe(true);

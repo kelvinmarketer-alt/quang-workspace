@@ -174,10 +174,9 @@ export default function Health() {
   // rồi hiện thanh "Ghi 1 ly?" để bấm 1 chạm. Lời mời giữ 10 phút trong phiên (tải lại vẫn còn, nhưng chỉ ghi khi bấm).
   const ss = typeof window !== "undefined" ? (() => { try { return window.sessionStorage; } catch { return null; } })() : null;
   const [drink, setDrink] = useState(() => drinkState(ss));
-  const invited = useRef(false);
+  // 03/12: không chặn 1 lần — tham số bị xoá ngay sau khi đọc, nên bấm thông báo thứ 2 khi trang đang mở vẫn hiện lời mời
   useEffect(() => {
-    if (!sp.has("uong") || invited.current) return;
-    invited.current = true;
+    if (!sp.has("uong")) return;
     const ml = drinkMl(sp.get("uong"));
     if (ml) { const ask = drinkInvite(ss, ml); setDrink((d) => ({ ...d, ask })); }
     const n = new URLSearchParams(sp); n.delete("uong"); setSp(n, { replace: true });

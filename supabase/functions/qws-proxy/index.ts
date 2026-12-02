@@ -187,7 +187,7 @@ Deno.serve(async (req) => {
       const u2 = new URL(G + path);
       setParams(u2, c?.params);
       if (asksToken(u2)) return { err: { status: 400, data: { error: "Không cho phép" } } };
-      return { req: { acc, path, params: c?.params }, tokens };
+      return { req: { acc, path, params: Object.fromEntries(u2.searchParams) }, tokens }; // 03/12: CHỈ giữ tham số đã lọc (batch dựng relative_url từ đây)
     };
     const adsUrl = (r: AdsReq, tok: string) => { const u2 = new URL(G + r.path); setParams(u2, r.params); u2.searchParams.set("access_token", tok); return u2; };
     const adsOut = (j: any) => { if (j?.paging?.next) delete j.paging.next; return scrub(j); };

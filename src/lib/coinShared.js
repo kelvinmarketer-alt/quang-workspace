@@ -85,7 +85,8 @@ export const demoKey = (s) => (s ? `${s.createdAt}|${s.stoppedAt || ""}|${JSON.s
 export function shareDemoRun(session, rawPromise) {
   const key = demoKey(session);
   const p = rawPromise.then((raw) => {
-    if (D.p === p || D.key !== key || !D.raw) D = { key, at: Date.now(), fin: null, raw, p: D.p === p ? null : D.p };
+    // 03/12: lượt của phiên KHÁC đang chạy (D.key ≠ key) → không ghi đè, kẻo gắn lượt đang chạy của phiên kia vào khoá phiên này
+    if (D.p === p || (D.key === key && !D.raw)) D = { key, at: Date.now(), fin: null, raw, p: D.p === p ? null : D.p };
     demoCacheSet(session, raw);
     demoSubs.forEach((f) => f(key));
     return raw;
