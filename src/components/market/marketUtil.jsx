@@ -2,6 +2,8 @@
 import { fmtNum, fmtPct } from "../../lib/format.js";
 
 export const DEFAULT_WATCH = ["BTC", "ETH", "XAU", "BNB", "SOL", "XRP", "ADA", "LTC", "DOGE"];
+// 02/12: số mã TỰ THÊM tối đa trong danh sách theo dõi — dùng chung trang Thị trường (khung phải) và biểu đồ CoinMarket (trước 30 vs 12 → mã thứ 13 bị cắt mất)
+export const MAX_WATCH_EXTRA = 30;
 export const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 export const pct = (x, base) => (x && base ? ((x - base) / base) * 100 : null);
 export const sPct = (v) => (v == null || !isFinite(v) ? "" : `${v >= 0 ? "+" : ""}${fmtPct(v, 2)}`); // "+1,25%"
