@@ -14,6 +14,7 @@ import BrandJump from "../components/BrandJump.jsx";
 import BrandConnections from "../components/BrandConnections.jsx";
 import CustomerDocs from "../components/CustomerDocs.jsx";
 import { jobKind } from "../lib/selectors.js";
+import { fold } from "../lib/text.js"; // bỏ dấu + chữ thường → tìm không cần gõ dấu
 
 const AVA = ["from-indigo-500 to-violet-500", "from-sky-500 to-cyan-500", "from-emerald-500 to-teal-500", "from-amber-500 to-orange-500", "from-rose-500 to-pink-500", "from-fuchsia-500 to-purple-500"];
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
@@ -21,8 +22,6 @@ const STATUS = { doing: ["amber", "Đang làm"], done: ["emerald", "Hoàn thành
 const STATUS_ORDER = { doing: 0, paused: 1, done: 2, cancel: 3 };
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2";
 const num = (v) => Number(String(v ?? "").replace(/[^\d]/g, "")) || 0;
-// Bỏ dấu + lowercase để tìm không cần gõ dấu
-const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d");
 
 function zaloLink(phone, zalo) {
   const n = String(zalo || phone || "").replace(/[^\d]/g, "");
@@ -82,12 +81,26 @@ function CustomerModal({ initial, onClose, onSave }) {
   );
 }
 
-function BulkAddModal({ onClose, onSave }) {
-  const [text, setText] = useState("");
-  const parsed = text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+// Khoá trùng: tên (bỏ dấu, gộp khoảng trắng) + SĐT (chỉ chữ số)
+const custKey = (c) => `${fold(c.name).replace(/\s+/g, " ").trim()}|${String(c.phone || "").replace(/\D/g, "")}`;
+// Dán danh sách khách → { add: khách mới, dup: số dòng trùng (trong danh sách dán hoặc đã có trong app) }
+export function parseBulkCustomers(text, existing = []) {
+  const seen = new Set(existing.map(custKey));
+  const add = []; let dup = 0;
+  for (const l of String(text).split("\n").map((x) => x.trim()).filter(Boolean)) {
     const parts = l.split(/[,\t;|]/).map((x) => x.trim());
-    return { name: parts[0] || "", phone: parts[1] || "", zalo: parts[2] || "", note: "" };
-  }).filter((c) => c.name);
+    const c = { name: parts[0] || "", phone: parts[1] || "", zalo: parts[2] || "", note: "" };
+    if (!c.name) continue;
+    const k = custKey(c);
+    if (seen.has(k)) { dup++; continue; }
+    seen.add(k); add.push(c);
+  }
+  return { add, dup };
+}
+
+function BulkAddModal({ existing, onClose, onSave }) {
+  const [text, setText] = useState("");
+  const { add: parsed, dup } = useMemo(() => parseBulkCustomers(text, existing), [text, existing]);
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -99,7 +112,7 @@ function BulkAddModal({ onClose, onSave }) {
         <p className="mb-3 text-xs text-slate-400">Mỗi dòng 1 khách, theo định dạng <b>Tên, SĐT, Zalo</b> (SĐT/Zalo tuỳ chọn). Dán từ Excel cũng được.</p>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${inputCls} font-mono text-sm`} placeholder={"Anh Nam, 0901234567\nChị Hoa, 0912345678\nVua Đóng Gói"} autoFocus />
         <div className="mt-3 flex items-center justify-between">
-          <span className="text-sm font-bold text-slate-500">Sẽ thêm <span className="text-indigo-600">{parsed.length}</span> khách</span>
+          <span className="text-sm font-bold text-slate-500">Sẽ thêm <span className="text-indigo-600">{parsed.length}</span> khách{dup > 0 && <span className="font-semibold text-amber-600"> · bỏ {dup} dòng trùng (cùng tên + SĐT)</span>}</span>
           <button onClick={() => { if (parsed.length) { onSave(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Thêm {parsed.length || ""}</button>
         </div>
       </div>
@@ -179,6 +192,8 @@ export default function Customers() {
     return r;
   }, [customerList]);
 
+  // Đổi ô tìm / bộ lọc → bỏ chọn (tránh xoá hàng loạt cả khách đang bị ẩn khỏi danh sách)
+  useEffect(() => { setPicked((s) => (s.size ? new Set() : s)); }, [q, typeF]);
   const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allPicked = rows.length > 0 && rows.every((c) => picked.has(c.id));
   const toggleAll = () => setPicked(allPicked ? new Set() : new Set(rows.map((c) => c.id)));
@@ -350,7 +365,7 @@ export default function Customers() {
       )}
 
       {modal && <CustomerModal initial={modal} onClose={() => setModal(null)} onSave={(data) => (modal.id ? updateCustomer(modal.id, data) : addCustomer(data))} />}
-      {bulk && <BulkAddModal onClose={() => setBulk(false)} onSave={addCustomers} />}
+      {bulk && <BulkAddModal existing={customerList} onClose={() => setBulk(false)} onSave={addCustomers} />}
       {aiOpen && <AiImportModal mode="project" onClose={() => setAiOpen(false)} />}
       {projModal && (
         <ProjectModal
