@@ -104,6 +104,20 @@ export function dropReportCache() {
   try { Object.keys(localStorage).filter((k) => k.startsWith(CK + ":")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ }
 }
 
+// 03/12: danh sách cảnh báo quảng cáo 48 giờ (Tổng quan → Thông báo) nhớ trong tab THEO TÀI KHOẢN — trước là 1 biến chung
+// của cả tab: đăng xuất rồi đăng nhập tài khoản khác vẫn thấy cảnh báo của người trước cho tới khi tải xong.
+let ALERTS = null; // { uid, list }
+export const peekAlerts = (uid) => (uid && ALERTS && ALERTS.uid === uid ? ALERTS.list : null);
+export const rememberAlerts = (uid, list) => { if (uid) ALERTS = { uid, list }; };
+// Quên mọi số đang nhớ trong RAM của tab (số kênh + cảnh báo) — gọi khi đăng xuất / đổi tài khoản
+export function dropSessionCaches() { MEM = null; ALERTS = null; }
+try {
+  supabase.auth.onAuthStateChange((ev, s) => {
+    const uid = s?.user?.id || null;
+    if (ev === "SIGNED_OUT" || !uid || (ALERTS && ALERTS.uid !== uid) || (MEM && MEM.uid !== uid)) dropSessionCaches();
+  });
+} catch { /* môi trường không có auth (kiểm thử) */ }
+
 
 // Bản số liệu đang nhớ (không tải mới) — cho chuông thông báo
 export function peekReportData(uid) { return readAny(uid); }

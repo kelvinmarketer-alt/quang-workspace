@@ -1,6 +1,6 @@
 import AdsAccounts from "../components/AdsAccounts.jsx";
 import OfficeSettings from "../components/OfficeSettings.jsx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Upload, RotateCcw, Database, ShieldCheck, AlertTriangle, Cloud, LogOut, UserCircle, Bell, BellRing, Send, Users2, Plug } from "lucide-react";
 import { Card, SectionTitle } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
@@ -22,7 +22,8 @@ function PushCard({ userId }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const supported = pushSupported();
-  useEffect(() => { if (supported) isSubscribed().then(setOn); }, [supported]);
+  // 03/12: đọc trạng thái lỗi (service worker chưa sẵn) → coi như "Đang tắt", không văng lỗi ngầm
+  useEffect(() => { if (supported) isSubscribed().then((v) => setOn(!!v)).catch(() => setOn(false)); }, [supported]);
 
   const toggle = async () => {
     setBusy(true); setMsg(null);
@@ -69,19 +70,39 @@ function PushCard({ userId }) {
   );
 }
 
+// 03/12: kiểm mật khẩu mới trước khi gửi → "" nếu hợp lệ, ngược lại câu báo lỗi
+export function checkNewPassword(pw, confirm) {
+  const v = String(pw || "");
+  if (v.length < 6) return "Mật khẩu tối thiểu 6 ký tự";
+  if (v.trim() !== v) return "Mật khẩu không được có dấu cách ở đầu / cuối";
+  if (v !== String(confirm || "")) return "Hai lần nhập mật khẩu chưa khớp";
+  return "";
+}
+
+const NONE = []; // 03/12: thành viên / dữ liệu đang tải → mảng rỗng ổn định (trước customerList undefined làm trang Cài đặt văng)
+
 export default function Settings() {
-  const { tasks, family, customerList, projects, exportData, importData, reset, isOwner } = useData();
+  const { tasks = NONE, family = NONE, customerList = NONE, projects = NONE, perms = NONE, exportData, importData, reset, isOwner } = useData();
   const syncStatus = useSyncStatus();
   const { user, signOut, changePassword } = useAuth();
   const [newPw, setNewPw] = useState("");
+  const [newPw2, setNewPw2] = useState("");
+  const [pwBusy, setPwBusy] = useState(false);
   const [pwMsg, setPwMsg] = useState(null);
-  const doChangePw = async () => {
-    if (newPw.length < 6) { setPwMsg({ t: "err", m: "Mật khẩu tối thiểu 6 ký tự" }); return; }
-    const { error } = await changePassword(newPw);
-    setPwMsg(error ? { t: "err", m: error.message } : { t: "ok", m: "✓ Đã đổi mật khẩu" });
-    if (!error) setNewPw("");
+  const doChangePw = async (e) => {
+    e?.preventDefault?.();
+    if (pwBusy) return;
+    const bad = checkNewPassword(newPw, newPw2);
+    if (bad) { setPwMsg({ t: "err", m: bad }); return; }
+    setPwBusy(true); setPwMsg(null);
+    try {
+      const { error } = (await changePassword(newPw)) || {};
+      setPwMsg(error ? { t: "err", m: error.message || "Không đổi được mật khẩu — thử lại" } : { t: "ok", m: "✓ Đã đổi mật khẩu" });
+      if (!error) { setNewPw(""); setNewPw2(""); }
+    } catch (err) { setPwMsg({ t: "err", m: "Mất kết nối — chưa đổi được mật khẩu (" + (err?.message || err) + ")" }); }
+    setPwBusy(false);
   };
-  const totalInstallments = projects.reduce((a, p) => a + (p.installments || []).length, 0);
+  const totalInstallments = useMemo(() => projects.reduce((a, p) => a + (p.installments || []).length, 0), [projects]);
   const fileRef = useRef(null);
   const [msg, setMsg] = useState("");
 
@@ -101,11 +122,13 @@ export default function Settings() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
+    reader.onerror = () => setMsg("✗ Không đọc được file (file hỏng hoặc trình duyệt chặn) — không thay đổi gì."); // 03/12
     reader.onload = async () => {
       // 01/11: hỏi trước + tự sao lưu bản hiện tại (trước ghi đè ngay, không hỏi)
       if (!await ask(`Khôi phục từ file "${file.name}"?\nToàn bộ dữ liệu hiện tại sẽ bị thay bằng nội dung file. Danh sách người dùng giữ nguyên.\nApp tự sao lưu bản hiện tại lên đám mây trước khi khôi phục.`, { danger: true, ok: "Khôi phục" })) return;
       try { await snapshotNow(user.id); } catch (err) { if (!await ask(`Không tự sao lưu được (${err.message || err}). Vẫn khôi phục?`, { danger: true, ok: "Vẫn khôi phục" })) return; }
-      const ok = importData(reader.result);
+      let ok = false;
+      try { ok = importData(reader.result); } catch { ok = false; }
       setMsg(ok ? "✓ Khôi phục dữ liệu thành công (bản trước đó đã được tự sao lưu)." : "✗ File không đúng định dạng sao lưu của app — không thay đổi gì.");
     };
     reader.readAsText(file);
@@ -121,19 +144,21 @@ export default function Settings() {
   const [resetTxt, setResetTxt] = useState("");
   const resetOk = resetTxt.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/Đ/g, "D") === "DAT LAI";
 
+  // 03/12: thành viên chỉ thấy số của mục mình có quyền (trước hiện cả "Dự án / Đợt thu" khi không được xem Khách & Dự án)
+  const can = (f) => isOwner || perms.includes(f);
   const counts = [
-    ["Khách hàng", customerList.length],
-    ["Dự án", projects.length],
-    ["Đợt thu / phiếu", totalInstallments],
-    ["Công việc", tasks.length],
-    ["Giỗ / Sinh nhật", family.length],
-  ];
+    can("customers") && ["Khách hàng", customerList.length],
+    can("customers") && ["Dự án", projects.length],
+    can("customers") && ["Đợt thu / phiếu", totalInstallments],
+    can("tasks") && ["Công việc", tasks.length],
+    can("tasks") && ["Giỗ / Sinh nhật", family.length],
+  ].filter(Boolean);
 
   return (
     <div className="bento space-y-4 p-3 sm:p-5">
-      <div className={`grid gap-1 rounded-2xl bg-white/70 p-1 shadow-sm sm:flex ${SECS.length > 4 ? "grid-cols-3" : "grid-cols-2"}`}>{/* 23/10: điện thoại = lưới thấy đủ mọi mục (trước cuộn ngang, mục đang mở bị che) */}
+      <div role="tablist" aria-label="Mục cài đặt" className={`grid gap-1 rounded-2xl bg-white/70 p-1 shadow-sm sm:flex ${SECS.length > 4 ? "grid-cols-3" : "grid-cols-2"}`}>{/* 23/10: điện thoại = lưới thấy đủ mọi mục (trước cuộn ngang, mục đang mở bị che) */}
         {SECS.map(([k, label, Icon]) => (
-          <button key={k} onClick={() => setSec(k)} className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11.5px] font-extrabold leading-tight transition sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px] ${cur === k ? "nav-active bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "text-slate-500 hover:bg-white hover:text-slate-800"}`}>
+          <button key={k} type="button" role="tab" aria-selected={cur === k} onClick={() => setSec(k)} className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11.5px] font-extrabold leading-tight transition sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px] ${cur === k ? "nav-active bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "text-slate-500 hover:bg-white hover:text-slate-800"}`}>
             <Icon size={15} className="shrink-0" /> {label}
           </button>
         ))}
@@ -154,11 +179,13 @@ export default function Settings() {
         </div>
         <div className="mt-4 border-t border-slate-100 pt-4">
           <div className="mb-1 text-xs font-bold uppercase text-slate-400">Đổi mật khẩu</div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="Mật khẩu mới (≥6 ký tự)" className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-            <button onClick={doChangePw} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white hover:bg-slate-900">Đổi</button>
-          </div>
-          {pwMsg && <div className={`mt-2 text-xs font-semibold ${pwMsg.t === "err" ? "text-rose-600" : "text-emerald-600"}`}>{pwMsg.m}</div>}
+          {/* 03/12: nhập lại để khớp (gõ nhầm 1 lần là khoá mình ngoài), Enter gửi được, khoá nút khi đang đổi */}
+          <form onSubmit={doChangePw} className="flex flex-wrap items-center gap-2">
+            <input type="password" autoComplete="new-password" aria-label="Mật khẩu mới" value={newPw} onChange={(e) => { setNewPw(e.target.value); setPwMsg(null); }} placeholder="Mật khẩu mới (≥6 ký tự)" className="min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            <input type="password" autoComplete="new-password" aria-label="Nhập lại mật khẩu mới" value={newPw2} onChange={(e) => { setNewPw2(e.target.value); setPwMsg(null); }} placeholder="Nhập lại" className="min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            <button type="submit" disabled={pwBusy || !newPw} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white hover:bg-slate-900 disabled:opacity-50">{pwBusy ? "Đang đổi…" : "Đổi"}</button>
+          </form>
+          {pwMsg && <div role={pwMsg.t === "err" ? "alert" : "status"} className={`mt-2 text-xs font-semibold ${pwMsg.t === "err" ? "text-rose-600" : "text-emerald-600"}`}>{pwMsg.m}</div>}
         </div>
       </Card>
       </>}
@@ -183,7 +210,7 @@ export default function Settings() {
         </details>
       </>}
 
-      {cur === "account" && <Card>
+      {cur === "account" && counts.length > 0 && <Card>
         <SectionTitle action={<Database size={18} className="text-slate-400" />}>Dữ liệu hiện có</SectionTitle>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {counts.map(([l, n]) => (
@@ -219,7 +246,7 @@ export default function Settings() {
           </button>
           <input ref={fileRef} type="file" accept="application/json" onChange={doImport} className="hidden" />
         </div>
-        {msg && <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-600">{msg}</div>}
+        {msg && <div role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm font-semibold ${msg.startsWith("✗") ? "bg-rose-50 text-rose-700" : "bg-slate-50 text-slate-600"}`}>{msg}</div>}
       </Card>
 
       <CloudBackups />

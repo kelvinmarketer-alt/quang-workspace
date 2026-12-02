@@ -135,9 +135,16 @@ function ImportModal({ onClose, onImport }) {
 }
 
 const WINDOWS = [[30, "30 ngày"], [90, "3 tháng"], [180, "6 tháng"], [365, "1 năm"]];
+const NONE = []; // 03/12: mảng rỗng cố định (tài khoản phụ có thể thiếu khoá dữ liệu)
+// 03/12: số sự kiện MỚI sẽ thêm (cùng khoá bỏ trùng với store.addFamilyMany: tên|ngày|tháng|lịch) — để báo "Đã nạp N" / "không có gì mới"
+export function countNewEvents(existing, incoming) {
+  const key = (e) => `${String(e.title || "").trim().toLowerCase()}|${e.day}|${e.month}|${e.calendar}`;
+  const seen = new Set((existing || []).map(key));
+  return (incoming || []).filter((e) => e.title && !seen.has(key(e))).length;
+}
 
 export default function Calendar() {
-  const { tasks, family, addFamily, updateFamily, deleteFamily, addFamilyMany, deleteFamilyMany, canEdit } = useData();
+  const { tasks = NONE, family = NONE, addFamily, updateFamily, deleteFamily, addFamilyMany, deleteFamilyMany, canEdit, setToast } = useData();
   const canW = canEdit ? canEdit("tasks") : true; // chỉ có quyền Xem → ẩn nút thêm/sửa/xoá
   const today = new Date();
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
@@ -174,7 +181,9 @@ export default function Calendar() {
   const allPicked = selectable.length > 0 && selectable.every((r) => picked.has(r.id));
   const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleAll = () => setPicked(allPicked ? new Set() : new Set(selectable.map((r) => r.id)));
-  const loadMine = () => { addFamilyMany(MY_EVENTS); };
+  // 03/12: báo kết quả nạp (trước bấm xong không biết đã thêm gì, bấm lại tưởng lỗi)
+  const importEvents = (arr) => { const n = countNewEvents(family, arr); if (n) addFamilyMany(arr); setToast?.({ text: n ? `Đã thêm ${n} sự kiện mới` : "Không có sự kiện mới — các sự kiện này đã có sẵn", at: Date.now() }); };
+  const loadMine = () => importEvents(MY_EVENTS);
   const famById = useMemo(() => new Map(family.map((x) => [x.id, x])), [family]); // tra nhanh thay cho family.find mỗi dòng
 
   // grid (Mon-first)
@@ -188,7 +197,7 @@ export default function Calendar() {
   // Âm lịch cả tháng tính 1 lần cho tháng đang xem (trước tính lại ~31 ngày mỗi lần bấm chọn ngày)
   const lunarOfDay = useMemo(() => Array.from({ length: new Date(year, month + 1, 0).getDate() }, (_, i) => solarToLunar(i + 1, month + 1, year)), [year, month]);
 
-  const selDate = new Date(selected);
+  const selDate = new Date(selected + "T00:00:00"); // 03/12: giờ địa phương (chuỗi "YYYY-MM-DD" trần bị hiểu là giờ UTC)
   const selLunar = solarToLunar(selDate.getDate(), selDate.getMonth() + 1, selDate.getFullYear());
   const selEvents = events[selected] || [];
 
@@ -239,7 +248,7 @@ export default function Calendar() {
               const evs = events[k] || [];
               const isFirstOfLunarMonth = l.day === 1;
               return (
-                <button key={i} onClick={() => setSelected(k)} className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-center transition ${isSel ? "border-indigo-500 bg-indigo-50" : "border-transparent hover:bg-slate-50"} ${isToday && !isSel ? "bg-slate-100" : ""}`}>
+                <button key={i} onClick={() => setSelected(k)} aria-pressed={isSel} aria-label={`Ngày ${d.getDate()}/${month + 1}, âm ${l.day}/${l.month}${evs.length ? `, ${evs.length} sự kiện` : ""}${isToday ? ", hôm nay" : ""}`} className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-center transition ${isSel ? "border-indigo-500 bg-indigo-50" : "border-transparent hover:bg-slate-50"} ${isToday && !isSel ? "bg-slate-100" : ""}`}>
                   <span className={`text-sm font-bold ${isToday ? "text-indigo-600" : "text-slate-700"}`}>{d.getDate()}</span>
                   <span className={`text-[10px] ${isFirstOfLunarMonth ? "font-bold text-rose-500" : "text-slate-400"}`}>{l.day === 1 ? `${l.day}/${l.month}` : l.day}</span>
                   {evs.length > 0 && (
@@ -410,9 +419,9 @@ export default function Calendar() {
                       {fam && (
                         <span className="flex items-center justify-end gap-1">
                           {r.manualDone ? (
-                            <button title="Mở lại" onClick={() => updateFamily(fam.id, { done: false })} className="rounded p-1 text-emerald-500 hover:text-emerald-700"><Undo2 size={14} /></button>
+                            <button title="Mở lại" onClick={() => updateFamily(fam.id, { done: false })} className="rounded-lg p-1.5 text-emerald-500 hover:text-emerald-700"><Undo2 size={14} /></button>
                           ) : r.repeat === "once" && !r.done ? (
-                            <button title="Đánh dấu hoàn thành" onClick={() => updateFamily(fam.id, { done: true })} className="rounded p-1 text-slate-300 hover:text-emerald-600"><Check size={15} /></button>
+                            <button title="Đánh dấu hoàn thành" onClick={() => updateFamily(fam.id, { done: true })} className="rounded-lg p-1.5 text-slate-300 hover:text-emerald-600"><Check size={15} /></button>
                           ) : null}
                           <span className="flex items-center gap-1 transition focus-within:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100">
                             <button title="Sửa" onClick={() => setModal(fam)} className="rounded-lg p-1.5 text-slate-300 hover:bg-indigo-50 hover:text-indigo-600"><Pencil size={14} /></button>
@@ -431,7 +440,7 @@ export default function Calendar() {
       </Card>
 
       {modal && <EventModal initial={modal.id ? modal : null} onClose={() => setModal(null)} onSave={(data) => (modal.id ? updateFamily(modal.id, data) : addFamily(data))} />}
-      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={addFamilyMany} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onImport={importEvents} />}
     </div>
   );
 }

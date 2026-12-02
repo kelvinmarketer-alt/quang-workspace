@@ -91,6 +91,7 @@ const NAV_GROUPS = [
   { id: "sys", label: "Hệ thống", order: ["/cai-dat"] },
 ];
 const navKey = (n) => n.key || n.to || n.href;
+const NONE = [], NOSET = {}; // 03/12: mặc định ổn định cho dữ liệu chưa tải / thành viên
 
 // 01/11 sếp duyệt gộp menu: trang cùng loại → 1 mục menu + thanh tab đầu trang (route cũ giữ nguyên, quyền theo từng tab).
 // key = tab đầu → ghim cũ của /bao-cao, /khach-hang vẫn dùng được.
@@ -372,7 +373,9 @@ function SyncBadge() {
 const OFFICE_TONE = { xong: "bg-emerald-500", can_duyet: "bg-violet-500", loi: "bg-rose-500", tin_nhan: "bg-sky-500", he_thong: "bg-slate-400" };
 
 function Notifications() {
-  const { tasks, family, isOwner, ownerId, customerList = [], projects = [], settings = {}, passive } = useData();
+  // 03/12: mặc định mảng rỗng ổn định — thành viên / dữ liệu tải dở (tasks, family chưa có) trước làm chuông văng lỗi .filter
+  const { tasks = NONE, family = NONE, perms = NONE, isOwner, ownerId, customerList = NONE, projects = NONE, settings = NOSET, passive } = useData();
+  const canTasks = perms.includes("tasks"); // nhắc việc/lịch dẫn tới /cong-viec, /lich — không có quyền thì không hiện (bấm vào sẽ bị chặn)
   const officeOk = useOfficeAccess(isOwner);
   const office = useOfficeNotifications(officeOk, !!isOwner);
   const [open, setOpen] = useState(false);
@@ -389,13 +392,18 @@ function Notifications() {
     setOpen(true); if (c === "vp") setTab("office"); // chỉ chủ có link =vp (bên văn phòng)
     q.delete("chuong"); window.history.replaceState(window.history.state, "", window.location.pathname + (q.size ? `?${q}` : "") + window.location.hash);
   }, []);
+  // 03/12: chỉ nghe bấm-ra-ngoài + Esc khi chuông đang mở (trước gắn listener suốt đời app); Esc đóng và trả focus về nút chuông
+  const btnRef = useRef(null);
   useEffect(() => {
+    if (!open) return undefined;
     const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
+    const k = (e) => { if (e.key === "Escape" && !e.defaultPrevented) { setOpen(false); btnRef.current?.focus(); } };
+    document.addEventListener("mousedown", h); document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
+  }, [open]);
 
   const items = useMemo(() => {
+    if (!canTasks) return NONE;
     const from = new Date();
     const to = new Date(from.getTime() + 7 * 86400000);
     const ev = generateCalendarEvents(from, to, family).filter((e) => e.date >= today && e.type !== "lunar-phase");
@@ -405,7 +413,7 @@ function Notifications() {
       : od.map((t) => ({ date: t.date, title: "Quá hạn: " + t.title, type: "overdue", to: `/cong-viec?id=${t.id}` }));
     const dueToday = tasks.filter((t) => t.date === today && t.status !== "done").map((t) => ({ date: t.date, title: t.title, type: "task", to: `/cong-viec?id=${t.id}` }));
     return [...overdue, ...dueToday, ...ev.map((e) => ({ ...e, to: "/lich" }))].slice(0, 8);
-  }, [tasks, family, today]);
+  }, [tasks, family, today, canTasks]);
   // Job chưa gắn đo lường — dùng số kênh đang nhớ (Tổng quan / Báo cáo đã tải), không tải thêm
   // 28/11: module báo cáo (webData/fbPages/adsDiagnose) tải SAU khi app mở (hoặc ngay khi mở chuông) — nhẹ lần mở đầu
   const [rep, setRep] = useState(null);
@@ -435,16 +443,17 @@ function Notifications() {
     return () => clearTimeout(t);
   }, [hasPassive, pLib, open]);
   const pAlerts = useMemo(() => (hasPassive && pLib ? pLib.P.passiveAlerts(passive, pLib.txs, undefined, pLib.internal) : []), [hasPassive, pLib, passive]);
+  const badge = items.filter((x) => x.type === "overdue" || x.type === "task").length + miss.length + pAlerts.length;
   const openPassive = () => { try { localStorage.setItem("qws_kt_tab", "passive"); } catch { /* bỏ qua */ } window.dispatchEvent(new CustomEvent("qws-kt-tab", { detail: "passive" })); setOpen(false); go("/ke-toan"); };
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Thông báo" className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:text-indigo-600">
+      <button ref={btnRef} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true" aria-label={badge > 0 ? `Thông báo · ${badge} việc cần xem` : "Thông báo"} className="relative rounded-xl border border-slate-200 bg-white p-2 text-slate-600 hover:text-indigo-600">
         <Bell size={18} />
         {/* Số đỏ = việc của sếp (quá hạn + hôm nay + job chưa gắn đo); tin Văn phòng AI chỉ là chấm tím */}
-        {(() => { const n = items.filter((x) => x.type === "overdue" || x.type === "task").length + miss.length + pAlerts.length; return n > 0
-          ? <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{n}</span>
-          : office.unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-500" />; })()}
+        {badge > 0
+          ? <span aria-hidden="true" className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{badge}</span>
+          : office.unread > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-violet-500" />}
       </button>
       {open && (
         <div className="fixed inset-x-3 top-16 z-50 max-h-[80vh] overflow-y-auto rounded-2xl border border-slate-100 bg-white shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:max-h-none sm:w-80 sm:overflow-hidden">
@@ -500,8 +509,10 @@ function Notifications() {
               <MeasureList items={miss} max={3} compact onPick={() => setOpen(false)} />
             </div>
           )}
+          {canTasks ? <>
           <div className="border-b border-slate-50 px-4 py-3 text-sm font-extrabold text-slate-800">Nhắc nhở · 7 ngày tới</div>
           {items.length === 0 && <div className="p-4 text-sm text-slate-400">Không có nhắc nhở.</div>}
+          </> : !miss.length && !pAlerts.length && <div className="p-4 text-sm text-slate-400">Không có thông báo mới.</div>}
           <div className="max-h-80 overflow-y-auto">
             {items.map((e, i) => {
               const isOver = e.type === "overdue";
@@ -545,8 +556,13 @@ function useDemoWarm() {
 // Điện thoại / máy tính bảng: thanh 4 mục chính + "Thêm" (mở menu đầy đủ) dưới đáy
 const BAR = ["/", "/bao-cao", "/khach-hang", "/ke-toan"];
 function BottomBar({ items, onMenu }) {
-  const merged = mergeHubs(items);
-  const list = BAR.map((k) => merged.find((n) => navKey(n) === k)).filter(Boolean).slice(0, 4);
+  const merged = useMemo(() => mergeHubs(items), [items]);
+  // 03/12: thành viên thiếu quyền vài mục chính (Báo cáo/Kế toán…) → lấp chỗ trống bằng mục được phép kế tiếp (trước thanh chỉ còn 1–2 nút)
+  const list = useMemo(() => {
+    const main = BAR.map((k) => merged.find((n) => navKey(n) === k)).filter(Boolean);
+    const rest = merged.filter((n) => n.to && !n.href && !main.includes(n) && n.to !== "/cai-dat");
+    return [...main, ...rest].slice(0, 4);
+  }, [merged]);
   const short = { "/": "Tổng quan", "/bao-cao": "Báo cáo", "/khach-hang": "Khách", "/ke-toan": "Kế toán" };
   const loc = useLocation();
   // 09/11: iPhone — mở bàn phím / bảng chọn (ô chọn, ô gõ) xong, thanh menu dưới bị "kẹt" lơ lửng giữa màn hình. Ẩn thanh khi đang chọn/gõ,
@@ -578,6 +594,7 @@ function BottomBar({ items, onMenu }) {
 
 export default function Layout({ children }) {
   useDemoWarm();
+  const me = useAuth()?.user?.email || ""; // 03/12: chữ đầu email người đang đăng nhập (thành viên không còn thấy chữ "Q" của chủ)
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [pins, togglePin] = useNavPins();
@@ -616,7 +633,8 @@ export default function Layout({ children }) {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [navTo]);
-  const li = lunarInfo(new Date());
+  const dayKey = todayISO();
+  const li = useMemo(() => lunarInfo(new Date(dayKey + "T12:00:00")), [dayKey]); // 03/12: âm lịch tính 1 lần/ngày, không phải mỗi lần đổi trang
   const title0 = hubOf(loc.pathname)?.label || NAV.find((n) => (n.end ? loc.pathname === n.to : loc.pathname.startsWith(n.to) && n.to !== "/"))?.label
     || EXTRA_TITLES[loc.pathname]
     || (loc.pathname === "/" ? "Tổng quan" : "");
@@ -679,8 +697,8 @@ export default function Layout({ children }) {
               <SearchButton onOpen={() => setPaletteOpen(true)} />
               <ThemeButton />
               <Notifications />
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-sm font-bold text-white">
-                Q
+              <div title={me || undefined} aria-label={me ? `Đang đăng nhập: ${me}` : undefined} className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-sm font-bold uppercase text-white">
+                {(me || "Q").charAt(0)}
               </div>
             </div>
           </div>

@@ -140,7 +140,9 @@ export function useOfficeNotifications(enabled, ownerView = true) {
 }
 
 export async function loadOfficePrefs() {
-  const { data } = await supabase.from("office_settings").select("prefs").maybeSingle();
+  const { data, error } = await supabase.from("office_settings").select("prefs").maybeSingle();
+  // 03/12: lỗi đọc → báo lỗi (trước nuốt lỗi, hiện mặc định; bấm Lưu là ghi đè cài đặt thật bằng mặc định)
+  if (error) throw new Error(error.message || "Không đọc được cài đặt Văn phòng AI");
   const p = data?.prefs || {};
   return { ...DEFAULT_OFFICE_PREFS, ...p, kinds: { ...DEFAULT_OFFICE_PREFS.kinds, ...(p.kinds || {}) }, quiet: { ...DEFAULT_OFFICE_PREFS.quiet, ...(p.quiet || {}) } };
 }

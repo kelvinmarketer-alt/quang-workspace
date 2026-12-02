@@ -15,6 +15,7 @@ export { BrandAvatar };
 import { allInstallments, recentReceipts } from "../lib/selectors.js";
 import { aiBrandReport } from "../lib/ai.js";
 import { fmtDateVI } from "../lib/format.js";
+import { safeHref } from "../lib/resources.js";
 import { vnToday } from "../lib/vnTime.js";
 import { jobKind } from "../lib/selectors.js";
 
@@ -92,7 +93,7 @@ const COLS = [["rev", "Thu nhập tháng"], ["ads", "Quảng cáo"], ["web", "We
 function ReportMatrix() {
   const { rows, rep } = useRows();
   const { settings = {}, setSettings, projects = [] } = useData();
-  const miss = missingMeasure(rows, rep.data, settings.measureSkip || {});
+  const miss = useMemo(() => missingMeasure(rows, rep.data, settings.measureSkip || {}), [rows, rep.data, settings.measureSkip]);
   const nav = useNavigate();
   const [f, setF] = useState("att");
   const [pick, setPick] = useState(false);
@@ -145,7 +146,9 @@ function ReportMatrix() {
       </div>
 
       <TodoCard list={list} miss={miss} loading={loading} />
-      {rep.data?.errors?.length > 0 && <div className="flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-800"><AlertTriangle size={15} className="mt-0.5 shrink-0" /><span>Một số kênh chưa lấy được số: {rep.data.errors.join(" · ")}</span></div>}
+      {rep.data?.errors?.length > 0 && <div role="alert" className="flex flex-wrap items-start gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-800"><AlertTriangle size={15} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">Một số kênh chưa lấy được số: {rep.data.errors.join(" · ")}</span>
+        {/* 03/12: Thử lại ngay cạnh lỗi (trước phải kéo lên nút Làm mới đầu trang) */}
+        <button type="button" onClick={rep.reload} disabled={rep.loading} className="no-print shrink-0 rounded-lg bg-white px-2.5 py-1 font-bold text-indigo-600 ring-1 ring-amber-200 hover:bg-amber-100 disabled:opacity-60">{rep.loading ? "Đang thử…" : "Thử lại"}</button></div>}
 
       <div className="card overflow-hidden p-0">
         <div className="no-print flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
@@ -362,7 +365,7 @@ function Brand360({ id }) {
 
       <CompletenessBar comp={comp} loading={loading} />
 
-      {(ai || err) && <AiReport ai={ai} err={err} beforeCopy={() => confirmComplete(comp, "chép gửi khách")} onClose={() => { setAi(null); setErr(""); }} />}
+      {(ai || err) && <AiReport ai={ai} err={err} busy={busy} onRetry={runAi} beforeCopy={() => confirmComplete(comp, "chép gửi khách")} onClose={() => { setAi(null); setErr(""); }} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tile("Thu nhập tháng này", null, <FitMoney value={r.revenue} />, <>{r.prevRevenue ? `tháng trước ${formatShort(r.prevRevenue)}` : "chưa có đợt thu tháng trước"}{r.debt > 0 && <b className="text-rose-500">· nợ {formatShort(r.debt)}</b>}</>)}
@@ -414,7 +417,7 @@ function Brand360({ id }) {
         </div>
         <div className="card p-4 lg:col-span-4">
           <h3 className="mb-2 text-[15px] font-extrabold text-slate-800">Tài nguyên</h3>
-          <div className="space-y-1.5">{res.map((x) => <a key={x.id} href={x.url} target="_blank" rel="noopener" className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-[13px] font-semibold text-slate-700 hover:text-indigo-600"><span className="min-w-0 flex-1 truncate">{x.title || x.url}</span><ExternalLink size={13} className="shrink-0 opacity-50" /></a>)}
+          <div className="space-y-1.5">{res.map((x) => <a key={x.id} href={safeHref(x.url) || undefined} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-2 text-[13px] font-semibold text-slate-700 hover:text-indigo-600"><span className="min-w-0 flex-1 truncate">{x.title || x.url}</span><ExternalLink size={13} className="shrink-0 opacity-50" /></a>)}
             {!res.length && <div className="text-[13px] text-slate-400">Chưa có tài nguyên.</div>}
             <Link to="/tai-nguyen" className="block pt-1 text-[12px] font-bold text-indigo-600">Mở Tài nguyên →</Link></div>
         </div>
@@ -427,10 +430,12 @@ function Row({ t, s, b }) {
   return <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{t}</div><div className="truncate text-[11.5px] text-slate-400">{s}</div></div>{b}</div>;
 }
 
-function AiReport({ ai, err, onClose, beforeCopy }) {
-  const [copied, setCopied] = useState(false);
-  if (err) return <div className="card flex items-start gap-2 p-4 text-[13px] text-rose-700"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span className="flex-1">{err}</span><button onClick={onClose} className="font-bold text-slate-500">Đóng</button></div>;
-  const copy = async () => { if (beforeCopy && !(await beforeCopy())) return; try { await navigator.clipboard.writeText(ai.client); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* trình duyệt chặn */ } };
+function AiReport({ ai, err, busy, onRetry, onClose, beforeCopy }) {
+  const [copied, setCopied] = useState(false), [copyErr, setCopyErr] = useState(false);
+  // 03/12: lỗi AI → có nút Thử lại (trước chỉ có Đóng, phải kéo lên bấm lại nút Soạn)
+  if (err) return <div role="alert" className="card flex flex-wrap items-start gap-2 p-4 text-[13px] text-rose-700"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{err}</span>{onRetry && <button type="button" onClick={onRetry} disabled={busy} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-60">{busy && <Loader2 size={13} className="animate-spin" />} Thử lại</button>}<button type="button" onClick={onClose} className="rounded-lg px-2 py-1 font-bold text-slate-500 hover:bg-slate-100">Đóng</button></div>;
+  // 03/12: trình duyệt chặn chép → báo rõ (trước im lặng, tưởng đã chép)
+  const copy = async () => { if (beforeCopy && !(await beforeCopy())) return; try { await navigator.clipboard.writeText(ai.client); setCopyErr(false); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setCopyErr(true); } };
   return (
     <div className="card grid gap-4 p-4 lg:grid-cols-2">
       <div className="space-y-2 text-[13px] text-slate-700">
@@ -442,6 +447,7 @@ function AiReport({ ai, err, onClose, beforeCopy }) {
       <div className="rounded-2xl bg-slate-50 p-3 text-[13px]">
         <div className="mb-1.5 flex items-center gap-2"><b className="text-slate-900">Bản gửi khách</b><span className="text-[11.5px] text-slate-400">không có số tiền nội bộ</span>
           <button onClick={copy} className="ml-auto inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[12px] font-bold text-indigo-600 ring-1 ring-slate-200">{copied ? <Check size={13} /> : <Copy size={13} />}{copied ? "Đã chép" : "Chép"}</button></div>
+        {copyErr && <div role="alert" className="mb-1.5 text-[12px] font-semibold text-rose-600">Trình duyệt chặn chép — bôi đen đoạn dưới rồi chép tay.</div>}
         <div className="whitespace-pre-line text-slate-700">{ai.client}</div>
         <button onClick={onClose} className="no-print mt-2 text-[12px] font-bold text-slate-400 hover:text-slate-700">Đóng</button>
       </div>

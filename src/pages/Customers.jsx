@@ -28,13 +28,35 @@ function zaloLink(phone, zalo) {
   return n ? `https://zalo.me/${n}` : null;
 }
 
+// 03/12: kiểm form khách trước khi lưu — trả câu lỗi hoặc null. Tên bắt buộc; email / SĐT chỉ kiểm khi có nhập.
+export function validateCustomer(f) {
+  if (!String(f?.name || "").trim()) return "Nhập tên khách / thương hiệu";
+  const email = String(f.email || "").trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Email chưa đúng dạng (vd ten@congty.com)";
+  for (const [k, l] of [["phone", "SĐT"], ["zalo", "Zalo"]]) {
+    const raw = String(f[k] || "").trim();
+    if (raw && !/^[+\d\s.()-]+$/.test(raw)) return `${l} chỉ gồm chữ số`;
+    const d = raw.replace(/\D/g, "");
+    if (raw && (d.length < 8 || d.length > 13)) return `${l} cần 8–13 chữ số`;
+  }
+  return null;
+}
+
 function CustomerModal({ initial, onClose, onSave }) {
-  const [f, setF] = useState(initial);
+  const [f, setF0] = useState(initial);
+  const [err, setErr] = useState("");
+  const setF = (v) => { setErr(""); setF0(v); };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const filled = [initial.phone, initial.email, initial.address, initial.note].filter(Boolean).length;
   const [more, setMore] = useState(false);
   const logoRef = useRef(null);
-  const handleLogo = async (files) => { const file = files && files[0]; if (!file || !file.type?.startsWith("image/")) return; try { const logo = await imageToDataUrl(file, 256, 0.85); setF((p) => ({ ...p, logo })); } catch {} };
+  const handleLogo = async (files) => { const file = files && files[0]; if (!file || !file.type?.startsWith("image/")) return; try { const logo = await imageToDataUrl(file, 256, 0.85); setF((p) => ({ ...p, logo })); } catch { setErr("Không đọc được ảnh logo — thử ảnh khác (JPG / PNG)"); } };
+  const save = () => {
+    const bad = validateCustomer(f);
+    if (bad) { setErr(bad); if (!/tên/i.test(bad)) setMore(true); return; } // lỗi ở ô liên hệ → mở phần liên hệ cho thấy ô sai
+    onSave({ ...f, name: f.name.trim(), email: (f.email || "").trim(), phone: (f.phone || "").trim(), zalo: (f.zalo || "").trim(), note: (f.note || "").trim(), active: f.active ?? true });
+    onClose();
+  };
   const pickLogo = async (e) => { await handleLogo(e.target.files); e.target.value = ""; };
   usePasteImages(handleLogo);
   return (
@@ -59,7 +81,7 @@ function CustomerModal({ initial, onClose, onSave }) {
           <input ref={logoRef} type="file" accept="image/*" onChange={pickLogo} className="hidden" />
         </div>
 
-        <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Tên khách / thương hiệu *</span><input value={f.name} onChange={set("name")} autoFocus className={inputCls} placeholder="VD: Vua Đóng Gói" /></label>
+        <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Tên khách / thương hiệu *</span><input value={f.name || ""} onChange={set("name")} autoFocus aria-label="Tên khách / thương hiệu" className={inputCls} placeholder="VD: Vua Đóng Gói" /></label>
 
         {/* 01/11 sếp duyệt: chỉ cần tên; liên hệ + ghi chú thu gọn. Bỏ "loại khách" — lương / % phí nằm ở từng dự án */}
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mb-3 flex w-full items-center gap-1.5 text-sm font-bold text-indigo-600"><ChevronDown size={16} className={`transition ${more ? "" : "-rotate-90"}`} /> Thêm thông tin liên hệ{!more && filled ? <span className="font-medium text-slate-400">· đã có {filled}</span> : ""}</button>
@@ -75,7 +97,8 @@ function CustomerModal({ initial, onClose, onSave }) {
           <Power size={15} /> {(f.active ?? true) ? "Đang hợp tác (bấm để OFF)" : "Đã OFF (bấm để bật lại)"}
         </button>
 
-        <button onClick={() => { if (f.name.trim()) { onSave({ ...f, name: f.name.trim(), zalo: (f.zalo || "").trim(), note: (f.note || "").trim(), active: f.active ?? true }); onClose(); } }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu</button>
+        {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
+        <button onClick={save} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu</button>
       </div>
     </div>
   );
@@ -137,9 +160,10 @@ function ProjectRow({ p, onOpen }) {
   );
 }
 
+const NONE = []; // 03/12: mảng rỗng cố định — tài khoản phụ có thể thiếu khoá dữ liệu, không để useMemo tính lại mỗi lần vẽ
 export default function Customers() {
   const {
-    customerList, projects, addCustomer, addCustomers, updateCustomer, deleteCustomer, deleteCustomers,
+    customerList = NONE, projects = NONE, addCustomer, addCustomers, updateCustomer, deleteCustomer, deleteCustomers,
     addProject, updateProject, deleteProject, addInstallment, updateInstallment, deleteInstallment, canEdit, isOwner,
   } = useData();
   const canW = canEdit ? canEdit("customers") : true; // quyền Sửa module Khách & Dự án
@@ -170,21 +194,26 @@ export default function Customers() {
     return m;
   }, [projects]);
 
+  // 03/12: số liệu từng khách (công nợ, doanh thu, lần thu cuối) + chuỗi tìm kiếm tính 1 lần khi dữ liệu đổi —
+  // trước tính lại cho MỌI khách mỗi lần gõ 1 chữ vào ô tìm (và lần thu cuối quét hết dự án của mọi khách).
+  const base = useMemo(() => customerList.map((c) => {
+    const cps = projByCust.get(c.id) || [];
+    let debt = 0, revenue = 0, grossProfit = 0;
+    for (const p of cps) { const mm = projectMetrics(p); debt += mm.debt; revenue += mm.revenue; grossProfit += mm.grossProfit; }
+    const lastIncome = customerLastIncome(cps, c.id);
+    const jobs = [...new Set(cps.filter((p) => p.status === "doing").map(jobKind).filter(Boolean))];
+    const hay = fold([c.name, c.phone, c.zalo, c.email, c.note, ...cps.map((p) => p.name)].filter(Boolean).join(" "));
+    return { ...c, name: c.name || "(chưa đặt tên)", active: c.active ?? true, debt, revenue, grossProfit, projects: cps, projectCount: cps.length, lastIncome, jobs, hay };
+  }), [customerList, projByCust]);
+
   const rows = useMemo(() => {
     const lq = fold(q.trim());
-    return customerList.map((c) => {
-      const cps = projByCust.get(c.id) || [];
-      let debt = 0, revenue = 0, grossProfit = 0;
-      for (const p of cps) { const mm = projectMetrics(p); debt += mm.debt; revenue += mm.revenue; grossProfit += mm.grossProfit; }
-      const lastIncome = customerLastIncome(projects, c.id);
-      const jobs = [...new Set(cps.filter((p) => p.status === "doing").map(jobKind).filter(Boolean))];
-      return { ...c, active: c.active ?? true, debt, revenue, grossProfit, projects: cps, projectCount: cps.length, lastIncome, jobs };
-    }) // Tìm theo tên / SĐT / Zalo / email / ghi chú / TÊN DỰ ÁN (không cần dấu)
-      .filter((c) => !lq || fold([c.name, c.phone, c.zalo, c.email, c.note, ...c.projects.map((p) => p.name)].filter(Boolean).join(" ")).includes(lq))
+    return base // Tìm theo tên / SĐT / Zalo / email / ghi chú / TÊN DỰ ÁN (không cần dấu)
+      .filter((c) => !lq || c.hay.includes(lq))
       // Mặc định chỉ khách đang hoạt động; OFF chỉ hiện khi chọn bộ lọc "Off". Đang TÌM thì tìm cả khách Off (01/11)
       .filter((c) => (lq ? true : typeF === "off" ? !c.active : c.active))
       .sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1) || (sortBy === "profit" ? b.grossProfit - a.grossProfit : 0) || (b.lastIncome || "").localeCompare(a.lastIncome || "") || b.revenue - a.revenue);
-  }, [customerList, projByCust, projects, q, typeF, sortBy]);
+  }, [base, q, typeF, sortBy]);
 
   const counts = useMemo(() => {
     const r = { active: 0, off: 0 };
@@ -377,7 +406,6 @@ export default function Customers() {
       {drawerProject && (
         <ProjectDrawer
           project={drawerProject}
-          custFeeRate={num(drawerCust?.feeRate) || 20}
           custSalary={num(drawerCust?.monthlySalary)}
           onClose={() => setProjDrawerId(null)}
           onEdit={() => { setProjModal(drawerProject); setProjDrawerId(null); }}

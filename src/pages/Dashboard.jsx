@@ -16,7 +16,7 @@ import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtT
 import { MONTHS_VI, fmtDateVI, todayISO } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
-import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus } from "../lib/reports.js";
+import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus, peekAlerts, rememberAlerts } from "../lib/reports.js";
 import { vnToday } from "../lib/vnTime.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
@@ -59,11 +59,15 @@ function Kpi({ label, value, delta, deltaGood = true, sub, spark, color }) {
   );
 }
 
+const badN = (r) => ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").length; // số kênh dưới chỉ tiêu
+const NONE = []; // 03/12: tài khoản phụ có thể thiếu khoá dữ liệu (máy chủ lọc) → mảng rỗng cố định, không sập, không phá useMemo
+const NOSET = {};
 export default function Dashboard() {
-  const { tasks, family, projects, customerList, isOwner, ownerId, perms = [], settings = {}, members = [], myEmail = "", setSettings, setToast } = useData();
+  const { tasks = NONE, family = NONE, projects = NONE, customerList = NONE, isOwner, ownerId, perms = NONE, settings = NOSET, members = NONE, myEmail = "", setSettings, setToast } = useData();
   const { ownerUi } = useOwnerUi(); // giữ chỗ giao diện lúc chủ app chưa xác định (xem lib/ownerUi.js)
   const myName = members.find((m) => (m.email || "").toLowerCase() === (myEmail || "").toLowerCase())?.name;
   const nav = useNavigate();
+  const can = (f) => perms.includes(f);
   const T = useToday();
   const [more, setMore] = useState(false);
   const [phoneMore, setPhoneMore] = useState(false);
@@ -87,8 +91,10 @@ export default function Dashboard() {
   const rep = useReportData(30);
   const rows = useMemo(() => (isOwner ? buildBrandRows({ customers: customerList, projects, tasks, data: rep.data, links: settings.reportLinks || {}, reportLog: settings.reportLog || {} }) : []),
     [isOwner, customerList, projects, tasks, rep.data, settings.reportLinks, settings.reportLog]);
-  const health = rows.filter((r) => r.jobs.length || r.ads.length || r.webs.length || r.pages.length).sort((a, b) => b.score - a.score || b.revenue - a.revenue);
-  const attention = health.filter((r) => r.state === "b");
+  const health = useMemo(() => rows.filter((r) => r.jobs.length || r.ads.length || r.webs.length || r.pages.length).sort((a, b) => b.score - a.score || b.revenue - a.revenue), [rows]);
+  const attention = useMemo(() => health.filter((r) => r.state === "b"), [health]);
+  const health5 = useMemo(() => [...health].sort((a, b) => badN(b) - badN(a)).slice(0, 5), [health]);
+  const miss = useMemo(() => (isOwner ? missingMeasure(rows, rep.data, settings.measureSkip || {}) : NONE), [isOwner, rows, rep.data, settings.measureSkip]);
   const { spend: adsSpend, prev: adsPrev, error: adsErr } = adsSpendSummary(rep.data); // kênh quảng cáo lỗi → "?" (không hiện 0)
 
   const topCust = useMemo(() => customerList.map((c) => ({ c, v: customerProjectSummary(projects, c.id).revenue })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6), [customerList, projects]);
@@ -101,8 +107,9 @@ export default function Dashboard() {
     return [...ev, ...tk].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
   }, [tasks, family, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const week7 = useMemo(() => generateCalendarEvents(now, new Date(now.getTime() + 7 * 86400000), family).filter((e) => e.date >= today).length, [family, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const week = useMemo(() => { const d = new Date(now); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return Array.from({ length: 7 }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return x; }); }, [today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const li = lunarInfo(now);
+  // 03/12: âm lịch 7 ngày + hôm nay tính 1 lần mỗi ngày (trước tính lại mỗi lần Tổng quan vẽ lại)
+  const week = useMemo(() => { const d = new Date(now); const k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return Array.from({ length: 7 }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return { d: x, l: lunarInfo(x) }; }); }, [today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const li = useMemo(() => lunarInfo(new Date()), [today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [adsTodo, adsTodoAt] = useMemo(() => {
     try { const o = JSON.parse(localStorage.getItem("qws_ads_todo") || "null"); if (o && o.u === myEmail && Date.now() - o.at < 86400000 && Array.isArray(o.items)) return [o.items, new Date(o.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })]; } catch { /* bỏ qua */ }
@@ -162,14 +169,15 @@ export default function Dashboard() {
           </div>
           <h2 className={`mt-1 text-xl font-extrabold tracking-tight text-slate-900 sm:text-[22px] ${repWait ? "max-sm:min-h-14" : ""}`}>{headline}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
-            <MiniTile to="/khach-hang" icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN ? `${recvN} khoản` : "không có nợ tới hạn"} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
+            {/* 03/12: ô chỉ là liên kết khi có quyền vào trang đích (tài khoản phụ bấm vào trang không được cấp → bị đẩy về trang đầu) */}
+            <MiniTile to={can("customers") && "/khach-hang"} icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN ? `${recvN} khoản` : "không có nợ tới hạn"} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
             {tasksOn(settings, tasks)
-              ? <MiniTile to="/cong-viec" icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : "hôm nay"} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
-              : <MiniTile to="/lich" icon={CalendarDays} label="Sự kiện" value={week7} sub="7 ngày tới" />}
-            <MiniTile to="/chi-phi" icon={Repeat} label="Sắp gia hạn" value={renewN} sub="7 ngày tới" />
+              ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : "hôm nay"} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
+              : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện" value={week7} sub="7 ngày tới" />}
+            <MiniTile to={can("ketoan") && "/chi-phi"} icon={Repeat} label="Sắp gia hạn" value={renewN} sub="7 ngày tới" />
             {isOwner
               ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={rep.loading && !rep.data?.at ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={rep.data?.errors?.length ? "chưa lấy được số kênh — mở Báo cáo, Làm mới" : `${health.length} thương hiệu đang chạy`} tone={attention.length ? "text-rose-600" : "text-emerald-600"} />
-              : <MiniTile to="/khach-hang" icon={Activity} label="Khách hàng" value={customerList.length} sub="đang quản lý" />}
+              : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} sub="đang quản lý" />}
           </div>
           {urgent.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgent.map((u) => (
             <Link key={u.k} to={u.to} className="flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-slate-100 hover:ring-indigo-200">
@@ -185,14 +193,14 @@ export default function Dashboard() {
     week: (c) => (
       <div key="week" className={`card p-4 ${mdPair ? "" : "md:col-span-2"} lg:col-span-4 lg:col-start-9 lg:row-span-3 ${c}`}>
         <div className="mb-3 flex items-center justify-between"><h3 className="text-[15px] font-extrabold text-slate-800">Tuần này</h3><Link to="/lich" className="-my-1.5 px-1 py-1.5 text-[12px] font-bold text-indigo-600">Lịch →</Link></div>
-        <div className="mb-4 grid grid-cols-7 gap-1 text-center">{week.map((d) => { const on = d.toDateString() === now.toDateString(), l = lunarInfo(d); return (
+        <div className="mb-4 grid grid-cols-7 gap-1 text-center">{week.map(({ d, l }) => { const on = d.toDateString() === now.toDateString(); return (
           <div key={d.toISOString()} className={`rounded-xl py-1.5 ${on ? "bg-slate-900 text-white" : "text-slate-500"}`}>
             <div className="text-[10.5px] font-semibold">{DOW[d.getDay()]}</div>
             <div className={`text-base font-extrabold tabular-nums ${on ? "text-white" : "text-slate-800"}`}>{d.getDate()}</div>
             <div className={`text-[10px] ${l.special ? "font-bold text-amber-500" : on ? "text-slate-300" : "text-slate-400"}`}>{l.day}/{l.month}</div>
           </div>); })}</div>
         <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-400">Sắp tới</div>
-        <div className="space-y-1.5">{upcoming.map((e, i) => { const [tone, label] = TYPE_BADGE[e.type] || ["slate", ""]; const d = new Date(e.date); return (
+        <div className="space-y-1.5">{upcoming.map((e, i) => { const [tone, label] = TYPE_BADGE[e.type] || ["slate", ""]; const d = new Date(e.date + "T00:00:00"); return (
           <div key={i} className={`${i > 1 && !phoneMore ? "hidden sm:flex" : "flex"} items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2`}>
             <div className="w-9 shrink-0 text-center leading-none"><div className="text-[10px] font-bold text-slate-400">{MONTHS_VI[d.getMonth()]}</div><div className="text-[15px] font-extrabold text-slate-700">{d.getDate()}</div></div>
             <div className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-800">{e.title}</div>
@@ -203,7 +211,7 @@ export default function Dashboard() {
         <button type="button" onClick={() => setPhoneMore((v) => !v)} aria-expanded={phoneMore} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
           {phoneMore ? "Thu gọn" : `Xem thêm${upcoming.length > 2 ? ` ${upcoming.length - 2} sự kiện,` : ""} cảnh báo & thu tiền`} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
         </button>
-        <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={isOwner} miss={isOwner ? missingMeasure(rows, rep.data, settings.measureSkip || {}) : []} /></div>
+        <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={isOwner} uid={isOwner ? ownerId : null} miss={miss} /></div>
       </div>
     ),
     // 4 số chính — điện thoại 2 ô/hàng; máy tính wrapper "contents" để 4 ô vẫn nằm thẳng trong lưới 12 cột
@@ -225,7 +233,9 @@ export default function Dashboard() {
         {isOwner ? <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="ml-1.5 text-[12px] font-semibold text-slate-400">5 / {health.length} · xấu nhất trước</span> : null}</h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{[...health].sort((a, b) => ["ads", "web", "fp", "seo"].filter((k) => b.cells[k].t === "b").length - ["ads", "web", "fp", "seo"].filter((k) => a.cells[k].t === "b").length).slice(0, 5).map((r) => (
+          {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
+          {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")} — kênh lỗi đang để xám, đừng đọc là “đạt”.</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="truncate text-[13px] font-bold text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
@@ -239,7 +249,8 @@ export default function Dashboard() {
           <div className="space-y-2">{topCust.map(({ c: cu, v }) => (
             <div key={cu.id} className="flex items-center gap-2.5"><span className="w-32 shrink-0 truncate text-[13px] font-semibold text-slate-700">{cu.name}</span>
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100"><i className="block h-full rounded-full bg-indigo-500" style={{ width: `${(v / topCust[0].v) * 100}%` }} /></div>
-              <b className="w-16 shrink-0 text-right text-[12.5px] tabular-nums text-slate-700">{formatShort(v)}</b></div>))}</div>
+              <b className="w-16 shrink-0 text-right text-[12.5px] tabular-nums text-slate-700">{formatShort(v)}</b></div>))}
+            {!topCust.length && <div className="text-[13px] text-slate-400">Chưa có khách nào có thu nhập.</div>}</div>
         </>}
       </div>
     ),
@@ -303,34 +314,34 @@ export default function Dashboard() {
 }
 
 function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }) {
-  return (
-    <Link to={to} className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:ring-indigo-200">
-      <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} />{label}</span>
-      <span className={`text-xl font-extrabold tabular-nums ${tone}`}>{value}</span>
-      <span className="truncate text-[11.5px] text-slate-400">{sub}</span>
-    </Link>
-  );
+  const body = <>
+    <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} />{label}</span>
+    <span className={`text-xl font-extrabold tabular-nums ${tone}`}>{value}</span>
+    <span className="truncate text-[11.5px] text-slate-400">{sub}</span>
+  </>;
+  // to = false → không có quyền vào trang đích: hiện số, không bấm được
+  if (!to) return <div className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100">{body}</div>;
+  return <Link to={to} className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:ring-indigo-200">{body}</Link>;
 }
 
-// Danh sách cảnh báo lần tải được gần nhất (trong phiên) — mở lại Tổng quan hiện ngay, tải lỗi vẫn còn danh sách cũ
-let ALERTS_LAST = null;
-
 // Thông báo: Cảnh báo (quảng cáo 48 giờ + kênh đi xuống) · Thu tiền gần đây
-function Feed({ rows, recent, isOwner, miss = [] }) {
+// Danh sách cảnh báo lần tải gần nhất nhớ trong tab theo TÀI KHOẢN (lib/reports.js) — mở lại Tổng quan hiện ngay, tải lỗi vẫn còn danh sách cũ
+function Feed({ rows, recent, isOwner, uid, miss = [] }) {
   const [pick, setTab] = useState(null), tab = pick || (isOwner ? "warn" : "money");
-  const [alerts, setAlerts] = useState(ALERTS_LAST);
+  const [alerts, setAlerts] = useState(() => peekAlerts(uid));
   const [alertErr, setAlertErr] = useState(false), [tries, setTries] = useState(0);
   useEffect(() => {
-    if (!isOwner) return undefined;
+    if (!isOwner || !uid) return undefined;
     let on = true;
     setAlertErr(false);
+    setAlerts(peekAlerts(uid)); // 03/12: đổi tài khoản → không giữ danh sách của người trước
     // 02/12: tải lỗi → báo lỗi + nút Thử lại (trước lỗi bị nuốt thành "Không có cảnh báo")
     supabase.functions.invoke("qws-meta-ads", { body: { mode: "alerts_list" } })
       .then(({ data, error }) => { if (error || data?.error) throw new Error(error?.message || data.error); return data?.alerts || []; })
-      .then((list) => { if (on) { ALERTS_LAST = list; setAlerts(list); } })
+      .then((list) => { if (on) { rememberAlerts(uid, list); setAlerts(list); } })
       .catch(() => { if (on) setAlertErr(true); });
     return () => { on = false; };
-  }, [isOwner, tries]);
+  }, [isOwner, uid, tries]);
   const down = rows.flatMap((r) => [["web", "Website"], ["fp", "Fanpage"], ["ads", "Quảng cáo"]].filter(([k]) => r.cells[k].t === "b").map(([k, l]) => ({ key: r.id + k, id: r.id, text: `${r.name}: ${l} ${r.cells[k].v || ""}${r.cells[k].d != null ? ` (${Math.round(r.cells[k].d)}%)` : ""}` })));
   const tabs = [...(isOwner ? [["warn", "Cảnh báo"]] : []), ["money", "Thu tiền"]];
   return (
