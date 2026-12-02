@@ -53,12 +53,13 @@ async function googleToken(keyJson: string) {
 // members[].scope = { all:false, customers:[id khách QWS] }. Khớp: nguồn đã gắn trong Văn phòng AI (office_client_sources.ref_id)
 // HOẶC tên / từ khoá thương hiệu nằm trong tên TK quảng cáo · domain web · tên page (bỏ dấu, bỏ khoảng trắng).
 const squash = (x: unknown) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
-type Scope = { keys: string[]; refs: Set<string> } | null;
+type Links = { web?: Record<string, string>; page?: Record<string, string> };
+type Scope = { keys: string[]; refs: Set<string>; custs: Set<string>; links: Links; webGa: Record<string, string> } | null;
 async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope> {
   const sc = mem?.scope;
   if (!sc || sc.all !== false || !Array.isArray(sc.customers)) return null;
   const ids = new Set(sc.customers.map(String));
-  const { data: w } = await db.from("qws_workspaces").select("customers:data->customerList").eq("user_id", ownerId).maybeSingle();
+  const { data: w } = await db.from("qws_workspaces").select("customers:data->customerList, links:data->settings->reportLinks, webGa:data->settings->webGa").eq("user_id", ownerId).maybeSingle();
   const custs = (Array.isArray(w?.customers) ? w.customers : []).filter((c: any) => ids.has(String(c.id)));
   const names = custs.map((c: any) => String(c.name || ""));
   const { data: brands } = await db.from("office_brands").select("id,name,keywords,qws_customer_id,client_id").eq("owner_id", ownerId);
@@ -70,10 +71,24 @@ async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope>
     const { data: src } = await db.from("office_client_sources").select("ref_id").in("client_id", clientIds);
     refs = new Set((src || []).map((s: any) => String(s.ref_id || "").replace(/^act_/, "")));
   }
-  return { keys: [...new Set(keys)], refs };
+  return { keys: [...new Set(keys)], refs, custs: ids, links: (w?.links && typeof w.links === "object" ? w.links : {}) as Links, webGa: (w?.webGa && typeof w.webGa === "object" ? w.webGa : {}) as Record<string, string> };
 }
 const inScope = (scope: Scope, text: unknown, ref?: unknown) =>
   !scope || (ref != null && scope.refs.has(String(ref).replace(/^act_/, ""))) || scope.keys.some((k) => squash(text).includes(k));
+// 02/12: ƯU TIÊN gắn tay của chủ (Cài đặt → gắn kênh ↔ khách: settings.reportLinks, "none" = không thuộc khách nào; TK quảng cáo: "Dự án").
+// Chỉ khi CHƯA gắn mới đoán theo tên/từ khoá như cũ (trước chỉ đoán tên → khách tên ngắn/giống nhau có thể lọt kênh của khách khác).
+const linked = (scope: Scope, kind: "web" | "page", key: string): boolean | null => {
+  const v = scope?.links?.[kind]?.[key];
+  if (v === "none") return false;
+  return v ? scope!.custs.has(String(v)) : null;
+};
+const domainOf = (x: unknown) => { const t = String(x || "").toLowerCase().replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").trim(); const m = t.match(/(?:[a-z0-9-]+\.)+[a-z]{2,}/); return m ? m[0] : t.replace(/\/.*$/, ""); };
+const propDomain = (scope: Scope, pr: any) => (pr.kind === "ga4" ? Object.keys(scope?.webGa || {}).find((d) => scope!.webGa[d] === pr.prop_id) || domainOf(pr.name) : domainOf(pr.prop_id));
+const inScopeProp = (scope: Scope, pr: any) => { if (!scope) return true; const l = linked(scope, "web", propDomain(scope, pr)); return l ?? inScope(scope, `${pr.name || ""} ${pr.prop_id || ""}`, pr.prop_id); };
+const inScopePage = (scope: Scope, pg: any) => { if (!scope) return true; const l = linked(scope, "page", String(pg.page_id)); return l ?? inScope(scope, pg.name, pg.page_id); };
+// Tham số Graph được phép (chỉ đọc số liệu) — 02/12: trước nhận MỌI tham số (trừ token)
+const GRAPH_PARAMS = new Set(["fields", "date_preset", "time_range", "time_increment", "level", "limit", "metric", "period", "since", "until", "breakdowns", "filtering", "effective_status", "after", "before", "action_attribution_windows", "action_breakdowns", "sort", "summary", "use_account_attribution_setting", "__paging_token", "__previous"]);
+const setParams = (u2: URL, params: unknown) => { for (const [k, v] of Object.entries((params as Record<string, unknown>) || {})) if (GRAPH_PARAMS.has(k)) u2.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v)); };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -94,7 +109,7 @@ Deno.serve(async (req) => {
     else {
       const { data: row } = await admin.from("qws_workspaces").select("members:data->members").eq("user_id", oid).maybeSingle();
       const m = (Array.isArray(row?.members) ? row.members : []).find((x: { email?: string }) => (x.email || "").toLowerCase() === email);
-      const acc = m?.access?.[feature] ?? "none";
+      const acc = m?.access?.[feature] ?? ((Array.isArray(m?.perms) && m.perms.includes(feature)) ? "view" : "none"); // perms[] = kiểu phân quyền cũ
       if (m && acc !== "none") { ownerId = oid; scope = await memberScopeOf(admin, oid, m); } // giới hạn dự án → chỉ web/page/TK của khách được giao
     }
     if (!ownerId) return json({ error: "Bạn chưa được cấp quyền xem mục này" }, 403);
@@ -104,7 +119,7 @@ Deno.serve(async (req) => {
         admin.from("office_google_props").select("kind,prop_id,name,extra,enabled,updated_at").eq("owner_id", ownerId).eq("enabled", true).order("name"),
         admin.from("office_google").select("sa_email,last_sync_at,last_error").eq("owner_id", ownerId).maybeSingle(),
       ]);
-      return json({ props: (props || []).filter((x: any) => inScope(scope, `${x.name || ""} ${x.prop_id || ""}`, x.prop_id)), conn });
+      return json({ props: (props || []).filter((x: any) => inScopeProp(scope, x)), conn });
     }
     // 1 lệnh Google (GSC searchAnalytics / GA4 runReport) — kiểm web đang bật + trong phạm vi, rồi gọi bằng token đã nhớ
     let props: any[] | null = null;
@@ -116,7 +131,7 @@ Deno.serve(async (req) => {
       if (!props) props = (await admin.from("office_google_props").select("kind,prop_id,name").eq("owner_id", ownerId).eq("enabled", true)).data || [];
       const pr = props.find((x: any) => x.kind === kind && x.prop_id === id);
       if (!pr) return { status: 403, data: { error: "Web/property này đang tắt bên Văn phòng AI" } };
-      if (scope && !inScope(scope, `${pr.name || ""} ${id}`, id)) return { status: 403, data: { error: "Web này ngoài dự án được giao" } };
+      if (scope && !inScopeProp(scope, pr)) return { status: 403, data: { error: "Web này ngoài dự án được giao" } };
       const tok = await cachedToken("g:" + ownerId, async () => {
         const { data: g } = await admin.from("office_google").select("key_json").eq("owner_id", ownerId).maybeSingle();
         if (!g?.key_json) throw new Error("Chưa kết nối Google — vào Văn phòng AI → Kết nối → Google để dán khoá.");
@@ -142,7 +157,7 @@ Deno.serve(async (req) => {
       ]);
       const on = (data || []).filter((x: any) => x.enabled);
       return json({
-        pages: on.filter((x: any) => inScope(scope, x.name, x.page_id)),
+        pages: on.filter((x: any) => inScopePage(scope, x)),
         lastSync: (conns || []).map((c: any) => c.updated_at).sort().pop() || null,
         conns: (conns || []).length, offCount: scope ? 0 : (data || []).length - on.length,
       });
@@ -151,7 +166,7 @@ Deno.serve(async (req) => {
       const pageId = String(p.page_id || "");
       const { data: pg } = await admin.from("office_fb_pages").select("page_id,fb_id,name").eq("owner_id", ownerId).eq("page_id", pageId).eq("enabled", true).maybeSingle();
       if (!pg) return json({ error: "Page này đang tắt bên Văn phòng AI" }, 403);
-      if (!inScope(scope, pg.name, pg.page_id)) return json({ error: "Page này ngoài dự án được giao" }, 403);
+      if (!inScopePage(scope, pg)) return json({ error: "Page này ngoài dự án được giao" }, 403);
       let pageTok: string;
       try {
         pageTok = await cachedToken("p:" + pageId, async () => {
@@ -168,7 +183,8 @@ Deno.serve(async (req) => {
       else u2 = new URL(G + String(p.path || ""));
       const path = u2.pathname.replace(/^\/v\d+\.\d+\//, "").replace(/\/$/, "");
       if (![`${pageId}/insights`, `${pageId}/published_posts`].includes(path)) return json({ error: "Không cho phép" }, 400);
-      for (const [k, v] of Object.entries(p.params || {})) if (!/token/i.test(k)) u2.searchParams.set(k, String(v));
+      for (const k of [...u2.searchParams.keys()]) if (!GRAPH_PARAMS.has(k)) u2.searchParams.delete(k); // URL "next" cũng chỉ giữ tham số cho phép
+      setParams(u2, p.params);
       if (/access_token/i.test(u2.searchParams.get("fields") || "")) return json({ error: "Không cho phép" }, 400);
       u2.searchParams.set("access_token", pageTok);
       const j = await (await fetch(u2)).json();
@@ -180,13 +196,17 @@ Deno.serve(async (req) => {
       const acc = String(p.account_id || "").replace(/^act_/, "");
       const { data: ad } = await admin.from("office_fb_ads").select("fb_id,name").eq("owner_id", ownerId).eq("account_id", acc).maybeSingle();
       if (!ad) return json({ error: "Tài khoản quảng cáo chưa kết nối bên Văn phòng AI" }, 403);
-      if (!inScope(scope, ad.name, acc)) return json({ error: "Tài khoản này ngoài dự án được giao" }, 403);
+      if (scope) {
+        const { data: qa } = await admin.from("qws_ads_accounts").select("qws_customer_id").in("id", [acc, `act_${acc}`]).limit(1).maybeSingle();
+        const ok = qa?.qws_customer_id ? scope.custs.has(String(qa.qws_customer_id)) : inScope(scope, ad.name, acc); // đã gắn "Dự án" → theo gắn đó
+        if (!ok) return json({ error: "Tài khoản này ngoài dự án được giao" }, 403);
+      }
       const path = String(p.path || "");
       if (![`act_${acc}/ads`, `act_${acc}/insights`, `act_${acc}/campaigns`].includes(path)) return json({ error: "Không cho phép" }, 400);
       const { data: c } = await admin.from("office_fb").select("token").eq("id", ad.fb_id).maybeSingle();
       if (!c?.token) return json({ error: "Chưa kết nối Facebook" }, 400);
       const u2 = new URL(G + path);
-      for (const [k, v] of Object.entries(p.params || {})) if (!/token/i.test(k)) u2.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v));
+      setParams(u2, p.params);
       if (/access_token/i.test(u2.searchParams.get("fields") || "")) return json({ error: "Không cho phép" }, 400);
       u2.searchParams.set("access_token", c.token);
       const j = await (await fetch(u2)).json();

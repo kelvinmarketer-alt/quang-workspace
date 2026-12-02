@@ -892,7 +892,8 @@ Deno.serve(async (req) => {
     }
 
     // report
-    const ACCOUNTS = await loadAccounts();
+    // 02/12: thành viên giới hạn dự án → lọc TK Meta TRƯỚC khi gọi Graph (trước tải hết mọi TK rồi mới lọc: chậm + tốn lượt gọi)
+    const ACCOUNTS = (await loadAccounts()).filter((a: any) => !scope || inScopeAcc(scope, a));
     const today = isoOf(vnNow());
     const since = /^\d{4}-\d{2}-\d{2}$/.test(body.since || "") ? body.since : today;
     const until = /^\d{4}-\d{2}-\d{2}$/.test(body.until || "") ? body.until : since;
