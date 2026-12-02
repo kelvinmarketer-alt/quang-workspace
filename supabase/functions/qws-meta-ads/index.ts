@@ -13,6 +13,8 @@
 // Secrets: OWNER_EMAIL, (tuỳ chọn) TELEGRAM_TOKEN, TELEGRAM_CHAT_ID. SUPABASE_URL/ANON/SERVICE_ROLE Supabase tự cấp.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+// 03/12: logic thuần (chỉ số, dựng bộ số TK, Graph batch, phạm vi) ở ./logic.js — kiểm thử tự động; deploy nhớ gửi KÈM file này
+import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -54,8 +56,59 @@ async function tokenInfo(token: string) {
     const d = await gget("debug_token", { input_token: token }, token);
     const x = d?.data || {};
     const exps = [num(x.expires_at) * 1000, num(x.data_access_expires_at) * 1000].filter((v) => v > 0);
-    return { valid: x.is_valid !== false, exp: exps.length ? Math.min(...exps) : 0, err: x.is_valid === false ? String(x.error?.message || "token không còn hiệu lực").slice(0, 160) : "" };
-  } catch (e) { return { valid: false, exp: 0, err: String((e as Error).message || e).slice(0, 160) }; }
+    return { valid: x.is_valid !== false, exp: exps.length ? Math.min(...exps) : 0, err: x.is_valid === false ? String(x.error?.message || "token không còn hiệu lực").slice(0, 160) : "", scopes: Array.isArray(x.scopes) ? x.scopes.map(String) : [] };
+  } catch (e) { return { valid: false, exp: 0, err: String((e as Error).message || e).slice(0, 160), scopes: [] as string[] }; }
+}
+
+// ===== 03/12: TOKEN META Ở 2 NƠI — Cài đặt (qws_ads_accounts, số liệu Quảng cáo) và Văn phòng AI (office_fb, mỗi BM 1 token:
+// Fanpage, danh sách QC, mục tiêu chiến dịch). Trước đổi 1 bên thì bên kia vẫn token cũ → 1 nửa trang Quảng cáo lỗi.
+// Giờ: (1) lưu token ở Cài đặt → máy chủ cập nhật LUÔN token Văn phòng AI của CÙNG System User (/me trùng fb_user_id),
+//          chỉ khi token cũ bên đó đã hỏng hoặc token mới có đủ mọi quyền của token cũ (không làm hỏng Fanpage).
+//      (2) tải số mà token ở Cài đặt bị Facebook từ chối → thử token Văn phòng AI của đúng TK đó; được thì tự thay token ở Cài đặt.
+// CHỈ đụng token — không đưa số tiền / chi tiêu nào của QWS sang bảng Văn phòng AI.
+let OWNER_UID: string | null = null;
+async function ownerUidOf() {
+  if (OWNER_UID) return OWNER_UID;
+  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (!owner) return null;
+  const { data } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
+  OWNER_UID = data?.users?.find((x: any) => (x.email || "").toLowerCase() === owner)?.id || null;
+  return OWNER_UID;
+}
+// Token Văn phòng AI theo từng TK quảng cáo: { [account_id]: token }
+async function officeTokens(ids?: string[]) {
+  const uid = await ownerUidOf();
+  if (!uid) return {} as Record<string, string>;
+  let q = admin().from("office_fb_ads").select("account_id,fb_id").eq("owner_id", uid);
+  if (ids) q = q.in("account_id", ids);
+  const { data: ads } = await q;
+  const fbIds = [...new Set((ads || []).map((r: any) => r.fb_id).filter(Boolean))];
+  if (!fbIds.length) return {};
+  const { data: conns } = await admin().from("office_fb").select("id,token").in("id", fbIds);
+  const tokOf: Record<string, string> = {};
+  for (const c of conns || []) if (c.token) tokOf[String(c.id)] = c.token;
+  const out: Record<string, string> = {};
+  for (const r of ads || []) if (tokOf[String(r.fb_id)]) out[String(r.account_id).replace(/^act_/, "")] = tokOf[String(r.fb_id)];
+  return out;
+}
+// (1) token vừa lưu ở Cài đặt → cập nhật token Văn phòng AI cùng System User. Trả số kết nối đã cập nhật.
+async function syncOfficeToken(token: string) {
+  try {
+    const uid = await ownerUidOf();
+    if (!uid || !token) return 0;
+    const me = await gget("me", { fields: "id" }, token).catch(() => null);
+    if (!me?.id) return 0;
+    const { data: rows } = await admin().from("office_fb").select("id,token").eq("owner_id", uid).eq("fb_user_id", String(me.id));
+    let n = 0;
+    const fresh = await tokenInfo(token);
+    for (const r of rows || []) {
+      if (!r.token || r.token === token) continue;
+      if (!tokenCovers(await tokenInfo(r.token), fresh)) continue;
+      const { error } = await admin().from("office_fb").update({ token }).eq("id", r.id);
+      if (!error) n++;
+    }
+    return n;
+  } catch (_) { return 0; }
 }
 // Theo từng token (nhiều TKQC dùng chung 1 token BM) → { tail: {valid, exp, err, names[]} }
 async function tokenHealth(accounts: any[]) {
@@ -80,12 +133,6 @@ function tokenAlerts(found: { key: string; text: string }[], today: string, heal
   }
 }
 
-const MSG = "onsite_conversion.messaging_conversation_started_7d";
-const BASE_FIELDS = "spend,impressions,reach,frequency,cpm,ctr,cpc,clicks,actions,action_values,video_thruplay_watched_actions";
-const PURCHASE = ["purchase", "offsite_conversion.fb_pixel_purchase", "onsite_web_purchase", "omni_purchase"];
-// Tiền tệ "offset 1" của Meta (ngân sách trả về số nguyên, không phải xu) — còn lại chia 100
-const ZERO_DEC = new Set(["VND", "JPY", "KRW", "IDR", "CLP", "COP", "CRC", "HUF", "ISK", "PYG", "TWD"]);
-
 // ---------- Graph helpers ----------
 async function gget(path: string, params: Record<string, string>, token: string) {
   const q = new URLSearchParams({ ...params, access_token: token });
@@ -105,170 +152,45 @@ async function gall(path: string, params: Record<string, string>, token: string,
   }
   return out;
 }
-const timeArgs = (since: string, until: string) =>
-  since === "today" ? { date_preset: "today" } : { time_range: JSON.stringify({ since, until }) };
-
-// ---------- Chỉ số ----------
-const num = (v: unknown) => Number(v) || 0;
-function act(row: any, type: string) {
-  const a = (row.actions || []).find((x: any) => x.action_type === type);
-  return a ? num(a.value) : 0;
-}
-// giá trị khác 0 đầu tiên theo thứ tự loại hành động (tránh cộng trùng purchase/omni_purchase)
-function firstOf(list: any[] | undefined, types: string[]) {
-  for (const t of types) {
-    const a = (list || []).find((x: any) => x.action_type === t);
-    const v = a ? num(a.value) : 0;
-    if (v) return v;
-  }
-  return 0;
-}
-// Chỉ số dẫn xuất (dùng chung metrics + sumMetrics). results = tin nhắn + lead (KHÔNG đổi).
-function derive(m: any) {
-  const results = m.msgs + m.leads;
-  const out: any = {
-    ...m, results, cpr: results > 0 ? m.spend / results : null,
-    replyRate: m.msgs > 0 ? (m.firstReply / m.msgs) * 100 : null,
-    clickToResult: m.linkClicks > 0 ? (results / m.linkClicks) * 100 : null,
-  };
-  if (m.purchases > 0) {
-    out.cpp = m.spend / m.purchases;
-    out.roas = m.spend > 0 ? m.purchaseValue / m.spend : null;
-  }
-  return out;
-}
-function metrics(row: any) {
-  if (!row) row = {};
-  const leads = act(row, "lead") || act(row, "onsite_conversion.lead_grouped");
-  const m = {
-    spend: num(row.spend), impressions: num(row.impressions), reach: num(row.reach),
-    frequency: num(row.frequency), cpm: num(row.cpm), ctr: num(row.ctr), cpc: num(row.cpc), clicks: num(row.clicks),
-    msgs: act(row, MSG), leads,
-    linkClicks: act(row, "link_click"), engagement: act(row, "post_engagement"),
-    video3s: act(row, "video_view"), pageLikes: act(row, "like"),
-    thruplay: num((row.video_thruplay_watched_actions || [])[0]?.value),
-    firstReply: act(row, "onsite_conversion.messaging_first_reply"),
-    purchases: firstOf(row.actions, PURCHASE), purchaseValue: firstOf(row.action_values, PURCHASE),
-    landingViews: act(row, "landing_page_view"),
-  };
-  return derive(m);
-}
-
-// Tên chiến dịch → dịch vụ TMV (port từ lina-fb-bot/fb_report.py map_service)
-function noAccent(s: string) {
-  return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
-}
-function mapService(name: string) {
-  const t = noAccent(name).replace(/[^a-z0-9]+/g, " ").trim();
-  const has = (...w: string[]) => w.every((x) => new RegExp("(?<![a-z0-9])" + x + "(?![a-z0-9])").test(t));
-  const squash = t.replace(/ /g, "");
-  if (has("dao", "tao") || squash.includes("daotao") || has("hoc", "vien") || t.includes("training")) return "Đào tạo";
-  const isMay = has("may") || squash.includes("phunmay");
-  const isMoi = has("moi") || squash.includes("phunmoi");
-  if (isMay && has("nam")) return "Xăm mày nam";
-  if (isMay && has("nu")) return "Xăm mày nữ";
-  if (isMoi && has("nam")) return "Xăm môi nam";
-  if (isMoi && has("nu")) return "Xăm môi nữ";
-  if (isMay) return "Xăm mày";
-  if (isMoi) return "Xăm môi";
-  return (name || "").replace(/\s*[-–|]?\s*(b[aả]n sao|copy)\s*\d*\s*$/i, "").trim() || name;
-}
-function sumMetrics(list: any[]) {
-  const keys = ["spend", "impressions", "clicks", "msgs", "leads", "linkClicks", "engagement", "video3s", "pageLikes", "thruplay",
-    "firstReply", "purchases", "purchaseValue", "landingViews"];
-  const s0: any = {};
-  for (const k of keys) s0[k] = list.reduce((a, x) => a + (x[k] || 0), 0);
-  const s: any = derive(s0);
-  s.cpm = s.impressions > 0 ? (s.spend / s.impressions) * 1000 : 0;
-  s.ctr = s.impressions > 0 ? (s.clicks / s.impressions) * 100 : 0;
-  s.cpc = s.clicks > 0 ? s.spend / s.clicks : 0;
-  return s;
-}
-
 // ---------- Lấy 1 tài khoản ----------
+// 03/12: GRAPH BATCH — trước mỗi TK gọi ~11 lệnh Graph riêng (11 lượt HTTP), giờ gom vào 1 lượt POST batch
+// (trang sau của danh sách vẫn đi theo paging.next như cũ). Batch lỗi cả gói / lệnh nào quá thời gian → gọi lẻ lệnh đó.
+// Kết quả giống hệt bản gọi lẻ — runSpecs nằm ở logic.js (kiểm thử bằng fetch giả: tests/metaAdsLogic.test.js).
+type Spec = { path: string; params: Record<string, string>; max: number; optional?: boolean } | null;
+const runSpecs = (specs: Spec[], token: string) => runSpecsWith(fetch, GRAPH, specs, token);
 // light = chỉ tổng + trạng thái (cho cron soát 15 phút) — bỏ daily/chiến dịch/quảng cáo cho đỡ tốn lượt gọi API
 async function fetchAccount(acc: any, since: string, until: string, prev: { since: string; until: string } | null, light = false) {
-  const token = acc.token || "";
   const base = { id: acc.id, name: acc.name, brand: acc.brand, group: acc.group, services: !!acc.services, cust: acc.cust || null };
-  if (!token) return { ...base, error: "Chưa có token" };
-  const act_ = "act_" + acc.id;
-  const t = timeArgs(since, until);
-  const conv = !light && acc.group === "conv";
+  if (!acc.token) return { ...base, error: "Chưa có token" };
   try {
-    const [info, tot, daily, camps, ads, bad, prevTot, campMeta, adsets, byAG, byPl] = await Promise.all([
-      gget(act_, { fields: "name,currency,account_status,disable_reason,amount_spent,spend_cap,balance,timezone_name,is_prepay_account" }, token),
-      gall(act_ + "/insights", { level: "account", fields: BASE_FIELDS, ...t }, token, 1),
-      light ? [] : gall(act_ + "/insights", { level: "account", fields: BASE_FIELDS, time_increment: "1", limit: "100", ...t }, token, 4),
-      light ? [] : gall(act_ + "/insights", { level: "campaign", fields: "campaign_id,campaign_name," + BASE_FIELDS, limit: "200", ...t }, token, 3),
-      light ? [] : gall(act_ + "/insights", { level: "ad", fields: "ad_id,ad_name,adset_name,campaign_name,quality_ranking,engagement_rate_ranking,conversion_rate_ranking," + BASE_FIELDS, limit: "200", sort: "spend_descending", ...t }, token, 2),
-      gall(act_ + "/ads", { fields: "name,effective_status", effective_status: JSON.stringify(["DISAPPROVED", "WITH_ISSUES"]), limit: "50" }, token, 1).catch(() => []),
-      prev ? gall(act_ + "/insights", { level: "account", fields: BASE_FIELDS, ...timeArgs(prev.since, prev.until) }, token, 1) : Promise.resolve(null),
-      // ---- mới (chỉ khi !light; lỗi quyền/breakdown không làm hỏng cả tài khoản) ----
-      light ? [] : gall(act_ + "/campaigns", { fields: "id,name,effective_status,objective,daily_budget,lifetime_budget,bid_strategy,start_time", limit: "200" }, token, 2).catch(() => []),
-      conv ? gall(act_ + "/insights", { level: "adset", fields: "adset_id,adset_name,campaign_name," + BASE_FIELDS, limit: "200", ...t }, token, 2).catch(() => []) : [],
-      conv ? gall(act_ + "/insights", { level: "account", fields: BASE_FIELDS, breakdowns: "age,gender", limit: "200", ...t }, token, 2).catch(() => []) : [],
-      conv ? gall(act_ + "/insights", { level: "account", fields: BASE_FIELDS, breakdowns: "publisher_platform,platform_position", limit: "200", ...t }, token, 2).catch(() => []) : [],
-    ]);
-    const bySpend = (a: any, b: any) => b.spend - a.spend;
-    const campaigns: any[] = camps.map((c: any) => ({ id: c.campaign_id, name: c.campaign_name, service: acc.services ? mapService(c.campaign_name) : null, ...metrics(c) }))
-      .sort(bySpend);
-    let services = null;
-    if (acc.services) {
-      const g: Record<string, any[]> = {};
-      for (const c of campaigns) (g[c.service] = g[c.service] || []).push(c);
-      services = Object.entries(g).map(([name, list]) => ({ name, ...sumMetrics(list) })).sort(bySpend);
-    }
-    // Gắn trạng thái/mục tiêu/ngân sách chiến dịch; thêm chiến dịch ĐANG BẬT mà không tiêu trong kỳ (số 0)
-    const div = ZERO_DEC.has(String(info.currency || "").toUpperCase()) ? 1 : 100;
-    const budget = (v: unknown) => (v == null || v === "" ? null : num(v) / div);
-    const metaById: Record<string, any> = {};
-    for (const c of campMeta || []) metaById[c.id] = c;
-    const withMeta = (row: any, c: any) => (c ? {
-      ...row, status: c.effective_status, objective: c.objective, dailyBudget: budget(c.daily_budget), lifetimeBudget: budget(c.lifetime_budget),
-      bidStrategy: c.bid_strategy || null, startTime: c.start_time || null,
-    } : row);
-    for (let i = 0; i < campaigns.length; i++) campaigns[i] = withMeta(campaigns[i], metaById[campaigns[i].id]);
-    const seen = new Set(campaigns.map((c: any) => c.id));
-    for (const c of campMeta || []) {
-      if (c.effective_status !== "ACTIVE" || seen.has(c.id)) continue;
-      campaigns.push(withMeta({ id: c.id, name: c.name, service: acc.services ? mapService(c.name) : null, idle: true, ...metrics(null) }, c));
-    }
-    return {
-      ...base,
-      currency: info.currency, status: info.account_status, disableReason: info.disable_reason,
-      amountSpent: num(info.amount_spent), spendCap: num(info.spend_cap), owed: info.is_prepay_account ? 0 : num(info.balance), prepay: !!info.is_prepay_account, timezone: info.timezone_name,
-      totals: metrics(tot[0]),
-      prev: prevTot ? metrics(prevTot[0]) : null,
-      daily: daily.map((d: any) => ({ date: d.date_start, ...metrics(d) })),
-      campaigns, services,
-      ads: ads.map((a: any) => ({
-        id: a.ad_id, name: a.ad_name, campaign: a.campaign_name, adset: a.adset_name || null,
-        quality: a.quality_ranking || null, engRank: a.engagement_rate_ranking || null, convRank: a.conversion_rate_ranking || null,
-        ...metrics(a),
-      })),
-      issues: (bad || []).map((a: any) => ({ name: a.name, status: a.effective_status })),
-      ...(conv ? {
-        adsets: (adsets || []).map((s: any) => ({ id: s.adset_id, name: s.adset_name, campaign: s.campaign_name, ...metrics(s) })).sort(bySpend),
-        byAgeGender: (byAG || []).map((r: any) => ({ age: r.age, gender: r.gender, ...metrics(r) })).filter((r: any) => r.spend > 0).sort(bySpend),
-        byPlacement: (byPl || []).map((r: any) => ({ platform: r.publisher_platform, position: r.platform_position, ...metrics(r) })).filter((r: any) => r.spend > 0).sort(bySpend),
-      } : {}),
-    };
+    const raw = await runSpecs(accountSpecs(acc, since, until, prev, light) as Spec[], acc.token);
+    return shapeAccount(acc, raw, { light });
   } catch (e) {
     return { ...base, error: String((e as Error).message || e) };
   }
 }
 
+// (2) 03/12: token ở Cài đặt bị Facebook từ chối → thử token Văn phòng AI của đúng TK; được thì thay luôn token ở Cài đặt (lần sau khỏi thử)
+async function fetchHealing(acc: any, since: string, until: string, prev: { since: string; until: string } | null) {
+  const r: any = await fetchAccount(acc, since, until, prev);
+  if (!r.error || !isTokenMsg(r.error)) return r;
+  const alt = (await officeTokens([String(acc.id)]).catch(() => ({} as Record<string, string>)))[String(acc.id)];
+  if (!alt || alt === acc.token) return r;
+  const r2: any = await fetchAccount({ ...acc, token: alt }, since, until, prev);
+  if (r2.error) return r;
+  await admin().from(TABLE).update({ token: alt }).eq("id", acc.id).then(() => null, () => null);
+  return { ...r2, tokenHealed: "office" };
+}
+
 // ---------- Ngày giờ VN ----------
 const vnNow = () => new Date(Date.now() + 7 * 3600000);
 const isoOf = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (iso: string, n: number) => isoOf(new Date(Date.parse(iso + "T00:00:00Z") + n * 86400000));
 const fmt = (v: number) => Math.round(v || 0).toLocaleString("vi-VN") + "đ";
 
 // ---------- Cảnh báo ----------
 // ===== PHẠM VI DỰ ÁN của thành viên (21/10) — chủ giới hạn mỗi người chỉ thấy khách/thương hiệu được giao =====
 // members[].scope = { all:false, customers:[id khách QWS] }. Khớp: nguồn đã gắn trong Văn phòng AI (office_client_sources.ref_id)
 // HOẶC tên / từ khoá thương hiệu nằm trong tên TK quảng cáo · domain web · tên page (bỏ dấu, bỏ khoảng trắng).
-const squash = (x: unknown) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
 type Scope = { keys: string[]; refs: Set<string>; custs: Set<string> } | null;
 async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope> {
   const sc = mem?.scope;
@@ -288,12 +210,6 @@ async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope>
   }
   return { keys: [...new Set(keys)], refs, custs: ids };
 }
-const inScope = (scope: Scope, text: unknown, ref?: unknown) =>
-  !scope || (ref != null && scope.refs.has(String(ref).replace(/^act_/, ""))) || scope.keys.some((k) => squash(text).includes(k));
-// TK quảng cáo: đã gắn "Dự án" (qws_customer_id) ở Cài đặt → chỉ theo gắn đó (chính xác); chưa gắn → đoán theo tên/nguồn như cũ
-const inScopeAcc = (scope: Scope, a: any) =>
-  !scope || (a.cust ? scope.custs.has(String(a.cust)) : inScope(scope, `${a.brand || ""} ${a.name || ""}`, a.platform === "google" || a.cid ? a.cid : a.id));
-
 function admin() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
@@ -364,10 +280,11 @@ async function metaBalance(acc: any, rows: any[] | undefined) {
   const anchor = [...(rows || [])].reverse().find((r) => r.kind === "anchor");
   if (!anchor || !acc.token) return null;
   const today = isoOf(vnNow());
-  const [since, week] = await Promise.all([
-    gall("act_" + acc.id + "/insights", { level: "account", fields: "spend", time_range: JSON.stringify({ since: vnDateOf(anchor.at), until: today }) }, acc.token, 1),
-    gall("act_" + acc.id + "/insights", { level: "account", fields: "spend", time_range: JSON.stringify({ since: addDays(today, -7), until: addDays(today, -1) }) }, acc.token, 1),
-  ]);
+  // 03/12: 2 lệnh gom 1 lượt batch
+  const [since, week] = await runSpecs([
+    { path: "act_" + acc.id + "/insights", params: { level: "account", fields: "spend", time_range: JSON.stringify({ since: vnDateOf(anchor.at), until: today }) }, max: 1 },
+    { path: "act_" + acc.id + "/insights", params: { level: "account", fields: "spend", time_range: JSON.stringify({ since: addDays(today, -7), until: addDays(today, -1) }) }, max: 1 },
+  ], acc.token);
   const spentSince = num(since[0]?.spend);
   return withDays(fromLedger(rows, () => spentSince), num(week[0]?.spend) / 7);
 }
@@ -386,26 +303,6 @@ type Bucket = { spend: number; n: number };
 async function campaignResults(acc: any, since: string, until: string) {
   const rows = await gall("act_" + acc.id + "/insights", { level: "campaign", fields: "campaign_id,objective,spend,actions", limit: "200", ...timeArgs(since, until) }, acc.token, 3);
   return rows.map((r: any) => ({ id: String(r.campaign_id), objective: String(r.objective || ""), spend: num(r.spend), msgs: act(r, MSG), leads: act(r, "lead") || act(r, "onsite_conversion.lead_grouped") }));
-}
-// Chiến dịch ra tin nhắn → nhóm tin nhắn, ra lead → nhóm lead (có cả hai thì theo cái nhiều hơn); chưa có kết quả nào thì theo mục tiêu chiến dịch.
-// Tiền nhóm nào chỉ chia cho kết quả nhóm đó (chiến dịch lead không đẩy giá tin nhắn lên).
-function splitByType(today: any[], base: any[]) {
-  const seen: Record<string, { m: number; l: number; o: string }> = {};
-  for (const r of [...base, ...today]) { const x = (seen[r.id] ||= { m: 0, l: 0, o: r.objective }); x.m += r.msgs; x.l += r.leads; }
-  const typeOf = (id: string) => {
-    const x = seen[id];
-    if (!x) return null;
-    if (x.m || x.l) return x.m >= x.l ? "msg" : "lead";
-    if (/LEAD/i.test(x.o)) return "lead";
-    if (/ENGAGEMENT|MESSAGES/i.test(x.o)) return "msg";
-    return null;
-  };
-  const sum = (rows: any[]) => {
-    const s: Record<"msg" | "lead", Bucket> = { msg: { spend: 0, n: 0 }, lead: { spend: 0, n: 0 } };
-    for (const r of rows) { const t = typeOf(r.id); if (!t) continue; s[t].spend += r.spend; s[t].n += t === "msg" ? r.msgs : r.leads; }
-    return s;
-  };
-  return { today: sum(today), base: sum(base) };
 }
 // Giá 1 kết quả tăng > 30% so kỳ nền (nền ≥ 3 kết quả, kỳ này chi ≥ 50k) · hoặc đã chi ≥ 100k (và ≥ 1,5 lần giá TB) mà chưa có kết quả nào
 function costAlert(found: { key: string; text: string }[], key: string, name: string, unit: string, baseLabel: string, cur: Bucket, base: Bucket, when = "hôm nay") {
@@ -749,12 +646,11 @@ Deno.serve(async (req) => {
   if (!OWNER || email !== OWNER) {
     // Thành viên được chủ cấp quyền "Quảng cáo" (Xem/Sửa trong Cài đặt → Người dùng) → CHỈ các chế độ ĐỌC số liệu
     // 01/11: CHỈ xét thành viên trong dòng workspace CỦA CHỦ (trước quét mọi dòng → người lạ tự thêm mình vào dòng riêng là xem được)
-    const READ_MODES = ["report", "alerts_list", "balance_list"];
     const { data: us } = OWNER ? await admin().auth.admin.listUsers({ page: 1, perPage: 200 }) : { data: null };
     const ownerUid = us?.users?.find((x: any) => (x.email || "").toLowerCase() === OWNER)?.id || "";
     const { data: row } = ownerUid ? await admin().from("qws_workspaces").select("members:data->members").eq("user_id", ownerUid).maybeSingle() : { data: null };
     const mem: any = (Array.isArray(row?.members) ? row.members : []).find((x: any) => String(x?.email || "").toLowerCase() === email) || null;
-    const acc = mem ? (mem.access?.ads ?? ((mem.perms || []).includes("ads") ? "edit" : "none")) : "none";
+    const acc = adsAccessOf(mem);
     if (acc === "none" || !READ_MODES.includes(mode)) return json({ error: "Chỉ chủ workspace (hoặc thành viên được cấp quyền Quảng cáo — chỉ xem số liệu) dùng được" }, 403);
     scope = await memberScopeOf(admin(), ownerUid, mem);
   }
@@ -769,8 +665,9 @@ Deno.serve(async (req) => {
   try {
     if (mode === "config_list") {
       const all = await loadAccounts(true);
-      const health = body.health ? await tokenHealth(all).catch(() => ({})) : {};
-      return json({ accounts: all.map((a: any) => { const h = health[String(a.token || "").slice(-6)]; return { ...safe(a), ...(h ? { tokenValid: h.valid, tokenExp: h.exp || 0, tokenErr: h.err || "" } : {}) }; }) });
+      const [health, off] = await Promise.all([body.health ? tokenHealth(all).catch(() => ({})) : {}, officeTokens().catch(() => ({}))]);
+      // 03/12: office = token bên Văn phòng AI của đúng TK (chỉ 6 ký tự cuối + có trùng token ở đây không) — để UI nói rõ 2 nơi
+      return json({ accounts: all.map((a: any) => { const h = (health as any)[String(a.token || "").slice(-6)], o = (off as any)[String(a.id)]; return { ...safe(a), ...(h ? { tokenValid: h.valid, tokenExp: h.exp || 0, tokenErr: h.err || "" } : {}), office: o ? { tail: tailOf(o), same: o === a.token } : null }; }) });
     }
 
     if (mode === "config_discover") {
@@ -799,7 +696,7 @@ Deno.serve(async (req) => {
       }));
       const { error } = await admin().from(TABLE).upsert(rows);
       if (error) throw new Error(error.message);
-      return json({ ok: true, saved: rows.length });
+      return json({ ok: true, saved: rows.length, officeSynced: await syncOfficeToken(token) });
     }
 
     if (mode === "config_update") {
@@ -817,7 +714,7 @@ Deno.serve(async (req) => {
       if (p.token) patch.token = String(p.token).trim();
       const { error } = await admin().from(TABLE).update(patch).eq("id", id);
       if (error) throw new Error(error.message);
-      return json({ ok: true });
+      return json({ ok: true, ...(patch.token ? { officeSynced: await syncOfficeToken(patch.token) } : {}) });
     }
 
     if (mode === "config_delete") {
@@ -899,17 +796,13 @@ Deno.serve(async (req) => {
     const until = /^\d{4}-\d{2}-\d{2}$/.test(body.until || "") ? body.until : since;
     const isToday = since === today && until === today;
     // Kỳ trước = cùng độ dài, ngay trước kỳ đang xem
-    let prev = null;
-    if (body.compare) {
-      const days = Math.round((Date.parse(until) - Date.parse(since)) / 86400000) + 1;
-      prev = { since: addDays(since, -days), until: addDays(since, -1) };
-    }
+    const prev = body.compare ? prevPeriod(since, until) : null;
     // 01/12: số dư (sổ nạp + chi từ mốc) chạy SONG SONG với số liệu kỳ — trước chạy nối đuôi sau cùng, cộng thêm ~1-2 giây mỗi lần tải
     const balP = ledgers(ACCOUNTS.map((a: any) => a.id))
       .then((mLed) => Promise.all(ACCOUNTS.map((a: any) => (mLed[a.id] ? metaBalance(a, mLed[a.id]).catch(() => null) : null))))
       .catch(() => ACCOUNTS.map(() => null));
     const [meta, google, mBal] = await Promise.all([
-      Promise.all(ACCOUNTS.map((a: any) => fetchAccount(a, isToday ? "today" : since, isToday ? "today" : until, prev))),
+      Promise.all(ACCOUNTS.map((a: any) => fetchHealing(a, isToday ? "today" : since, isToday ? "today" : until, prev))),
       gadsReport(since, until, prev).catch((e) => [{ id: "g-error", platform: "google", name: "Google Ads", group: "conv", error: String((e as Error).message || e) }]),
       balP,
     ]);

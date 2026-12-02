@@ -19,6 +19,8 @@ import ConnHint from "./ConnHint.jsx";
 import { saveFoundAccounts } from "../lib/metaAccounts.js";
 import { channelCacheVer } from "../lib/channelCache.js";
 import { jobKind } from "../lib/selectors.js";
+import { foldIncludes } from "../lib/text.js";
+import TokenNote from "./ads/TokenNote.jsx";
 
 const call = (body) => invokeFn("qws-meta-ads", body); // 02/12: lỗi → câu báo thật từ máy chủ (lib/fnError.js)
 // [tên nhóm, icon, đơn vị đếm]
@@ -106,11 +108,17 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
   const cid = customer.id;
   const nameOf = (id) => customerList.find((c) => c.id === id)?.name;
   const setLink = (kind, key, v) => { dropReportCache(); setSettings({ reportLinks: { ...links, [kind]: { ...(links[kind] || {}), [key]: v } } }); };
+  // 03/12: trả true khi lưu được (ô "Đổi token" chỉ xoá khi lưu thành công) · token Meta lưu xong báo có cập nhật luôn Văn phòng AI không
   const adsUpdate = async (a, patch) => {
     setBusy(a.id);
-    try { await call(a.kind === "gads" ? { mode: "gads_update", cid: a.id, patch } : { mode: "config_update", id: a.id, patch }); dropReportCache(); await reload(true); }
-    catch (e) { setToast?.({ text: "Không lưu được: " + (e.message || e) }); }
+    let ok = false;
+    try {
+      const r = await call(a.kind === "gads" ? { mode: "gads_update", cid: a.id, patch } : { mode: "config_update", id: a.id, patch });
+      dropReportCache(); await reload(true); ok = true;
+      if (patch.token) setToast?.({ text: r?.officeSynced ? `Đã lưu token — cập nhật luôn ${r.officeSynced} kết nối Facebook bên Văn phòng AI` : "Đã lưu token cho số liệu Quảng cáo" });
+    } catch (e) { setToast?.({ text: "Không lưu được: " + (e.message || e) }); }
     setBusy(null);
+    return ok;
   };
   const link = (kind, x, on) => (kind === "ads" ? adsUpdate(x, { cust: on ? cid : "none" }) : setLink(kind, keyOf(kind, x), on ? cid : "none"));
   const jobs = projects.filter((p) => p.customerId === cid && (!p.status || p.status === "doing"));
@@ -175,7 +183,7 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
             {ORDER.map((kind) => {
               const [lb, I] = KINDS[kind], m = mine(kind, cid);
               const others = of(kind).filter((x) => owner[kind](x) !== cid);
-              const shown = q ? others.filter((x) => label(kind, x).toLowerCase().includes(q.toLowerCase())) : others;
+              const shown = q ? others.filter((x) => foldIncludes(label(kind, x), q)) : others; // 03/12: tìm không dấu ("nong san" khớp "Nông sản")
               return (
                 <div key={kind} className="min-w-0 rounded-xl border border-slate-100 p-2">
                   <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold text-slate-600">
@@ -189,7 +197,7 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
                       : <div className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11.5px] text-slate-400">Chưa gắn {KINDS[kind][2]}</div>)}
                     {m.map((x) => kind === "ads" ? <AdsRow key={x.id} a={x} busy={busy === x.id} onPatch={(p) => adsUpdate(x, p)} onUnlink={() => link(kind, x, false)} />
                       : <div key={keyOf(kind, x)} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-[13px]"><I size={14} className="shrink-0 text-slate-400" /><span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{label(kind, x)}</span>
-                          <button type="button" onClick={() => link(kind, x, false)} title={`Bỏ gắn khỏi ${customer.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button></div>)}
+                          <button type="button" onClick={() => link(kind, x, false)} title={`Bỏ gắn khỏi ${customer.name}`} aria-label={`Bỏ gắn ${label(kind, x)} khỏi ${customer.name}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button></div>)}
                     {adding === kind && (
                       <div className="rounded-xl border border-dashed border-indigo-200 p-2">
                         {others.length > 8 && <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-slate-200 px-2"><Search size={12} className="text-slate-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Tìm ${KINDS[kind][2]}…`} className="w-full bg-transparent py-1.5 text-[12px] outline-none" /></div>}
@@ -261,8 +269,8 @@ function AdsRow({ a, busy, onPatch, onUnlink }) {
         <Badge tone={google ? "emerald" : "sky"}>{google ? "Google" : "Meta"}</Badge>
         {!a.active && <Badge tone="slate">Tắt</Badge>}
         {busy && <Loader2 size={13} className="animate-spin text-slate-400" />}
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Tuỳ chỉnh" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white"><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
-        <button type="button" onClick={onUnlink} title="Bỏ gắn khỏi thương hiệu này" className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} title="Tuỳ chỉnh" aria-label={`Tuỳ chỉnh ${a.name}`} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white"><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
+        <button type="button" onClick={onUnlink} title="Bỏ gắn khỏi thương hiệu này" aria-label={`Bỏ gắn ${a.name} khỏi thương hiệu này`} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500"><X size={14} /></button>
       </div>
       {open && (
         <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-[12px]">
@@ -270,7 +278,8 @@ function AdsRow({ a, busy, onPatch, onUnlink }) {
           <label className="flex items-center gap-1 text-slate-500"><input type="checkbox" checked={!!a.active} onChange={(e) => onPatch({ active: e.target.checked })} />Đang dùng</label>
           <span className="text-[11px] text-slate-400">{google ? String(a.id).replace(/(\d{3})(\d{3})(\d{4})/, "$1-$2-$3") : `ID ${a.id} · token ${a.tokenTail || "—"}`}</span>
           {!google && <span className="flex w-full items-center gap-1.5"><KeyRound size={12} className="shrink-0 text-slate-300" /><input type="password" autoComplete="off" value={tok} onChange={(e) => setTok(e.target.value)} placeholder="Đổi token (dán token mới)" className={`${inputCls} min-w-0 flex-1`} />
-            {tok && <button type="button" onClick={() => { onPatch({ token: tok }); setTok(""); }} className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 font-bold text-white">Lưu token</button>}</span>}
+            {tok && <button type="button" disabled={busy} onClick={async () => { if (await onPatch({ token: tok })) setTok(""); }} className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 font-bold text-white disabled:opacity-50">Lưu token</button>}</span>}
+          {!google && <TokenNote a={a} className="w-full" />}
         </div>
       )}
     </div>

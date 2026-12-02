@@ -14,13 +14,33 @@ async function proxy(body) {
 }
 
 // GET act_<id>/<edge> qua máy chủ; tự thử lại lỗi tạm thời của Facebook
+const TRANSIENT = /unexpected|temporar|try again|limit|quá thời gian/i;
 async function actGet(accountId, edge, params, tries = 3) {
   try { return await proxy({ action: "fbads", account_id: String(accountId), path: `act_${accountId}/${edge}`, params }); }
   catch (e) {
-    if (tries > 1 && /unexpected|temporar|try again|limit/i.test(e.message || "")) { await new Promise((r) => setTimeout(r, 1200)); return actGet(accountId, edge, params, tries - 1); }
+    if (tries > 1 && TRANSIENT.test(e.message || "")) { await new Promise((r) => setTimeout(r, 1200)); return actGet(accountId, edge, params, tries - 1); }
     throw e;
   }
 }
+// 03/12: GOM nhiều lệnh quảng cáo vào 1 lần gọi máy chủ (fbads_batch → Graph batch). reqs: [{ id, edge, params }]
+// → [{ ok, data } | { ok:false, error }] đúng thứ tự. Máy chủ chưa cập nhật (chưa có fbads_batch) → gọi lẻ như cũ.
+let BATCH_OK = true;
+export async function actBatch(reqs) {
+  const one = (r) => actGet(r.id, r.edge, r.params).then((data) => ({ ok: true, data }), (e) => ({ ok: false, error: e.message || String(e) }));
+  if (!reqs.length) return [];
+  if (!BATCH_OK || reqs.length === 1) return Promise.all(reqs.map(one));
+  let res;
+  try { res = (await proxy({ action: "fbads_batch", calls: reqs.map((r) => ({ account_id: String(r.id), path: `act_${r.id}/${r.edge}`, params: r.params })) })).results; }
+  catch (e) { if (/không hợp lệ|invalid/i.test(e.message || "")) BATCH_OK = false; return Promise.all(reqs.map(one)); }
+  if (!Array.isArray(res) || res.length !== reqs.length) return Promise.all(reqs.map(one));
+  return Promise.all(res.map((x, i) => {
+    const err = x?.data?.error;
+    const msg = !x ? "Máy chủ không trả kết quả" : typeof err === "string" ? err : err?.message || (x.status !== 200 ? `Lỗi ${x.status}` : "");
+    if (!msg) return { ok: true, data: x.data };
+    return TRANSIENT.test(msg) ? one(reqs[i]) : { ok: false, error: msg }; // lỗi tạm của Facebook → gọi lẻ (có tự thử lại)
+  }));
+}
+export const _resetBatch = () => { BATCH_OK = true; }; // cho kiểm thử
 
 const num = (v) => Number(v) || 0;
 const act = (row, ...types) => { for (const t of types) { const a = (row?.actions || []).find((x) => x.action_type === t); if (a) return num(a.value); } return 0; };
@@ -32,17 +52,33 @@ export const statusOf = (s) => STATUS[s] || [s || "—", "slate"];
 
 // Mục tiêu từng chiến dịch của 1 TK: { byId: {id: goal}, byName: {name: goal} } (theo optimization_goal của nhóm QC)
 const GOAL_CACHE = new Map();
-export async function loadCampaignGoals(accountId) {
-  // 01/12: mở lại trang (mất cache trong RAM) → dùng bản trong máy nếu chưa quá 30 phút, khỏi gọi Facebook lại (trước: 8 lượt ~2 giây mỗi lần mở)
+const GOAL_TTL = 1800000;
+const GOAL_REQ = { edge: "campaigns", params: { fields: "id,name,objective,adsets.limit(50){optimization_goal}", limit: "300" } };
+const goalCached = (accountId) => {
+  // 01/12: mở lại trang (mất cache trong RAM) → dùng bản trong máy nếu chưa quá 30 phút, khỏi gọi Facebook lại
   const c = GOAL_CACHE.get(accountId) || (() => { try { const x = JSON.parse(localStorage.getItem("qws-swr:goals:" + accountId) || "null"); if (x?.v) GOAL_CACHE.set(accountId, x); return x?.v ? x : null; } catch { return null; } })();
-  if (c && Date.now() - c.at < 1800000) return c.v;
-  const j = await actGet(accountId, "campaigns", { fields: "id,name,objective,adsets.limit(50){optimization_goal}", limit: "300" });
+  return c && Date.now() - c.at < GOAL_TTL ? c.v : null;
+};
+const goalSave = (accountId, j) => {
   const byId = {}, byName = {};
   for (const x of j.data || []) { const g = goalOf(x.objective, (x.adsets?.data || []).map((a) => a.optimization_goal)); byId[x.id] = g; if (x.name) byName[x.name] = g; }
   const v = { byId, byName };
   GOAL_CACHE.set(accountId, { at: Date.now(), v });
   try { localStorage.setItem("qws-swr:goals:" + accountId, JSON.stringify({ at: Date.now(), v })); } catch { /* bỏ qua */ }
   return v;
+};
+export async function loadCampaignGoals(accountId) {
+  const c = goalCached(accountId);
+  if (c) return c;
+  return goalSave(accountId, await actGet(accountId, GOAL_REQ.edge, GOAL_REQ.params));
+}
+// 03/12: mục tiêu của NHIỀU TK trong 1 lần gọi máy chủ (trước mỗi TK 1 lần ~1–2 giây) → { [id]: { v } | { error } }
+export async function loadCampaignGoalsMany(ids) {
+  const out = {}, need = [];
+  for (const id of ids) { const c = goalCached(id); if (c) out[id] = { v: c }; else need.push(id); }
+  const res = await actBatch(need.map((id) => ({ id, ...GOAL_REQ })));
+  need.forEach((id, i) => { out[id] = res[i].ok ? { v: goalSave(id, res[i].data) } : { error: res[i].error }; });
+  return out;
 }
 // 01/12: mục tiêu lần trước trong máy (≤3 ngày) — trang Quảng cáo hiện ngay rồi vẫn tải mới phía sau. Đăng xuất là xoá (auth.jsx).
 export function peekCampaignGoals(accountId) {
@@ -59,10 +95,14 @@ export async function loadAccountAds(accountId, since, until) {
   const spentIds = spentRows.map((r) => r.ad_id);
   // 02/12: mỗi loại chỉ lấy 100 QC đầu — có trang sau (paging.next) / quá 100 thì đánh dấu để UI báo "Hiển thị 100 đầu tiên"
   let runningCapped = false;
-  const [running, spent] = await Promise.all([
-    actGet(accountId, "ads", { fields: FIELDS, effective_status: ["ACTIVE"], limit: "100" }).then((j) => { const d = j.data || []; runningCapped = !!j.paging?.next || d.length >= 100; return d; }),
-    spentIds.length ? actGet(accountId, "ads", { fields: FIELDS, filtering: [{ field: "id", operator: "IN", value: spentIds.slice(0, 100) }], limit: "100" }).then((j) => j.data || []) : Promise.resolve([]),
-  ]);
+  // 03/12: "đang chạy" + "có chi tiêu" gom 1 lần gọi máy chủ (trước 2 lần)
+  const reqs = [{ id: accountId, edge: "ads", params: { fields: FIELDS, effective_status: ["ACTIVE"], limit: "100" } }];
+  if (spentIds.length) reqs.push({ id: accountId, edge: "ads", params: { fields: FIELDS, filtering: [{ field: "id", operator: "IN", value: spentIds.slice(0, 100) }], limit: "100" } });
+  const res = await actBatch(reqs);
+  const bad = res.find((r) => !r.ok);
+  if (bad) throw new Error(bad.error);
+  const running = res[0].data.data || [], spent = res[1]?.data?.data || [];
+  runningCapped = !!res[0].data.paging?.next || running.length >= 100;
   const map = new Map();
   for (const a of [...running, ...spent]) map.set(a.id, a);
   const out = [...map.values()].map((a) => {

@@ -49,10 +49,10 @@ export function LiveAds({ a, since, until, goalBase }) {
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
-        <button onClick={() => setMode("running")} className={chip(mode === "running")}>Đang chạy ({running.length})</button>
-        <button onClick={() => setMode("spent")} className={chip(mode === "spent")}>Có chi tiêu trong kỳ ({spent.length})</button>
+        <button type="button" onClick={() => setMode("running")} aria-pressed={mode === "running"} className={chip(mode === "running")}>Đang chạy ({running.length})</button>
+        <button type="button" onClick={() => setMode("spent")} aria-pressed={mode === "spent"} className={chip(mode === "spent")}>Có chi tiêu trong kỳ ({spent.length})</button>
         <span className="ml-auto text-[11px] text-slate-400">Xếp:</span>
-        {[["spend", "Chi tiêu"], ["cpr", "Hiệu quả nhất"], ["results", "Nhiều tin nhắn"]].map(([k, l]) => <button key={k} onClick={() => setSort(k)} className={chip(sort === k)}>{l}</button>)}
+        {[["spend", "Chi tiêu"], ["cpr", "Hiệu quả nhất"], ["results", "Nhiều tin nhắn"]].map(([k, l]) => <button key={k} type="button" onClick={() => setSort(k)} aria-pressed={sort === k} className={chip(sort === k)}>{l}</button>)}
       </div>
       {list.spentError && <div className="mb-2"><Warn onRetry={reload}>Không lấy được chi tiêu trong kỳ từ Facebook — mục "Có chi tiêu trong kỳ" có thể thiếu quảng cáo đã dừng ({list.spentError})</Warn></div>}
       {(mode === "running" ? list.runningCapped : list.spentCapped) && <div role="status" className="mb-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-amber-700">Hiển thị 100 quảng cáo đầu tiên — tài khoản có nhiều hơn 100 quảng cáo {mode === "running" ? "đang chạy" : "có chi tiêu trong kỳ"}, phần còn lại xem trên Trình quản lý quảng cáo.</div>}
@@ -176,7 +176,7 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
           {goalErr && <Warn onRetry={onRetryGoals}>Không lấy được mục tiêu chiến dịch từ Facebook — bảng đang tạm tính theo {a.group === "conv" ? "tin nhắn" : "tiếp cận"} ({goalErr})</Warn>}
           <div className="flex gap-1.5 overflow-x-auto">
             {(isG ? [["convs", "Loại chuyển đổi"], ["campaigns", "Chiến dịch"], ["keywords", "Từ khoá"]] : [["live", "Quảng cáo đang chạy"], a.services && ["services", "Theo dịch vụ"], ["campaigns", "Chiến dịch"], a.adsets?.length > 0 && ["adsets", "Nhóm QC"], ["ads", a.group === "conv" ? "QC rẻ / đắt" : "Top quảng cáo"], a.byAgeGender?.length > 0 && ["age", "Tuổi / giới"], a.byPlacement?.length > 0 && ["place", "Vị trí"]]).filter(Boolean).map(([k, l]) => (
-              <button key={k} onClick={() => setTab(k)} className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${tab === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>
+              <button key={k} type="button" onClick={() => setTab(k)} aria-pressed={tab === k} className={`min-h-7 shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${tab === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>
             ))}
           </div>
           {tab === "services" && <Table rows={vrows(a.services).map((x) => ({ ...x, info: goalInfo(x) }))} cols={goalCols || cols.filter(([k]) => !["reach", "frequency"].includes(k))} sub="info" csvName={csv("dich-vu")} />}

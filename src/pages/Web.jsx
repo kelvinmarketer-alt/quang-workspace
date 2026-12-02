@@ -648,7 +648,9 @@ export default function Web() {
 
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Hiệu quả Website.</div></Card>;
   const site = sel && sites?.find((s) => s.domain === sel);
-  const setHidden = (list) => setSettings({ webHidden: list });
+  // 03/12: ẩn VÀ hiện lại web đều báo Trung tâm báo cáo + thẻ khách tải lại (trước chỉ lúc ẩn)
+  const setHidden = (list) => { dropReportCache(); dropChannelCache(); setSettings({ webHidden: list }); };
+  const refresh = () => { CACHE.clear(); setTick((t) => t + 1); };
   const openSite = (d) => { const n = new URLSearchParams(sp); n.set("site", d); setSp(n, { state: { qwsList: true } }); };
   const closeSite = () => { if (loc.state?.qwsList) nav(-1); else { const n = new URLSearchParams(sp); n.delete("site"); setSp(n, { replace: true }); } };
   // Bỏ cache riêng 1 web (đổi GA4) — các web khác giữ nguyên số
@@ -662,17 +664,17 @@ export default function Web() {
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
           <span className="w-full text-[11px] text-slate-400 sm:w-auto">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
-          <button onClick={() => { CACHE.clear(); setTick((t) => t + 1); }} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
+          <button onClick={refresh} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
         </div>
         {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
-        {err && <div className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} /> {err}</div>}
+        {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>
 
       {site && (
         <SideDrawer onClose={closeSite} label={site.domain}>
         <Detail owner={isOwner} site={site} sum={sums[sk(site)]} R={R} tick={tick} gaProps={meta.gaProps} gaOverride={gaOverride} apiKey={settings.openaiKey} aiReady={settings.aiReady ?? !!settings.openaiKey}
           onGa={(v) => { dropSite(site.domain); dropReportCache(); dropChannelCache(); setSettings({ webGa: { ...gaOverride, [site.domain]: v } }); }}
-          onHide={() => { dropReportCache(); dropChannelCache(); setHidden([...hidden, site.domain]); closeSite(); }} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
+          onHide={() => { setHidden([...hidden, site.domain]); closeSite(); }} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
         </SideDrawer>
       )}
       {(<>
@@ -683,7 +685,7 @@ export default function Web() {
               {fd && <FreshTag compact items={[{ date: fd, until: R.until }]} />}</div>
           ))}
         </div>
-        {!sites ? <Card><div className="h-24 animate-pulse rounded-lg bg-slate-50" /></Card> : sites.length === 0 ? (
+        {!sites ? (err ? <Card><div className="py-6 text-center text-sm text-slate-500">Chưa tải được danh sách web — bấm <b>Thử lại</b> ở trên.</div></Card> : <Card><div className="h-24 animate-pulse rounded-lg bg-slate-50" aria-busy="true" aria-label="Đang tải danh sách web" /></Card>) : sites.length === 0 ? (
           <Card><div className="py-8 text-center text-sm text-slate-500">Chưa có web nào. Vào <b>Văn phòng AI → Kết nối → Google</b>, thêm email robot vào Search Console / GA4 của web rồi bấm Làm mới.</div></Card>
         ) : (
           <>
