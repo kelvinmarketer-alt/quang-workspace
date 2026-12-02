@@ -1,6 +1,6 @@
-// 10/11: tách tab "Đầu tư" khỏi Coin.jsx để thư viện biểu đồ (recharts ~350KB) chỉ tải khi mở tab này.
+// 10/11: tách tab "Đầu tư" khỏi Coin.jsx. 02/12: biểu đồ phân bổ vẽ bằng SVG (components/Donut.jsx) — tab này không còn tải recharts.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
+import Donut from "../components/Donut.jsx";
 import { Plus, X, Trash2, Pencil, TrendingUp, TrendingDown, RefreshCw, Coins, AlertTriangle, Bot, ChevronDown, History, Info, ChartPie } from "lucide-react";
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
@@ -104,17 +104,8 @@ function Allocation({ slices, total }) {
       <div className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-slate-800"><ChartPie size={15} className="text-amber-500" /> Phân bổ tài sản Binance</div>
       <div className="flex items-center gap-3 sm:gap-5">
         <div className="relative h-[124px] w-[124px] shrink-0 sm:h-[150px] sm:w-[150px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={slices} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" paddingAngle={slices.length > 1 ? 2 : 0} stroke="#fff" strokeWidth={2} isAnimationActive={false}>
-                {slices.map((s) => <Cell key={s.name} fill={s.color} />)}
-              </Pie>
-              <Tooltip formatter={(v, name) => [`${fmtUsd(v)} · ${fmtPct((v / total) * 100, 1)}`, name]} contentStyle={{ borderRadius: 12, fontSize: 12, padding: "6px 10px" }} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
-            <div><div className="text-[10px] font-semibold text-slate-400">Tổng</div><div className="text-[12px] font-extrabold tabular-nums text-slate-800">{fmtUsd(total, 0)}</div></div>
-          </div>
+          <Donut slices={slices} total={total} label="Phân bổ tài sản Binance" fmtValue={(v) => fmtUsd(v)} fmtShare={(p) => fmtPct(p, 1)}
+            center={<div><div className="text-[11px] font-semibold text-slate-500">Tổng</div><div className="text-[12px] font-extrabold tabular-nums text-slate-800">{fmtUsd(total, 0)}</div></div>} />
         </div>
         <ul className="min-w-0 flex-1 space-y-1">
           {slices.map((s) => (
@@ -249,6 +240,8 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   const [modal, setModal] = useState(null);
   const vnd = useUsdVnd(); // tỉ giá dùng chung với tab Tổng quan
   const badSyms = useRef(new Set()); // mã không có cặp USDT trên Binance → bỏ qua khi lấy giá
+  const [pxErr, setPxErr] = useState(""); // 02/12: lấy giá lỗi (mất mạng / Binance chặn) → hiện lỗi + "Thử lại" thay vì "Đang tải" mãi
+  const [pxBusy, setPxBusy] = useState(false);
 
   const wallet = bn?.balances || null;
   const isV2 = !!bn && (Number(bn.version) >= 2 || "futures" in bn);
@@ -262,7 +255,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   const loadPrices = async () => {
     const syms = [...new Set([...coins.map((c) => (c.symbol || "").toUpperCase()), ...walletAssets.map((a) => (a || "").toUpperCase())])]
       .filter((s) => s && !STABLES.has(s) && !badSyms.current.has(s));
-    if (!syms.length) return;
+    if (!syms.length) { setPxErr(""); return; }
     const map = {};
     const put = (d) => { if (d?.symbol) map[d.symbol.replace(/USDT$/, "")] = { price: Number(d.lastPrice), chg: Number(d.priceChangePercent) }; };
     try {
@@ -279,9 +272,11 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         }).catch(() => null)));
         each.forEach(put);
       }
-      if (Object.keys(map).length) setPrices((p) => ({ ...p, ...map }));
-    } catch { /* giữ giá cũ */ }
+      if (Object.keys(map).length) { setPrices((p) => ({ ...p, ...map })); setPxErr(""); }
+      else setPxErr("Không lấy được giá coin từ Binance");
+    } catch { setPxErr("Không lấy được giá coin từ Binance — kiểm tra mạng"); /* giữ giá cũ */ }
   };
+  const retryPrices = async () => { setPxBusy(true); try { await loadPrices(); } finally { setPxBusy(false); } };
   useEffect(() => { if (!active) return; loadPrices(); const t = setInterval(() => { if (!document.hidden) loadPrices(); }, 15000); return () => clearInterval(t);   }, [symKey, active]);
 
   // SỔ NẠP TIỀN CỘNG DỒN: Binance chỉ trả lịch sử P2P ~30 ngày gần nhất → khoản nạp cũ "rơi" khỏi tổng (đã nạp giảm dần).
@@ -386,7 +381,13 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-amber-200"><Coins size={14} /> {isOwner ? "Tổng tài sản Binance" : "Danh mục coin (nhập tay)"}</div>
-            {isOwner && (!bn || (binRows.length > 0 && tot.missing > 0)) ? (
+            {isOwner && ((!bn && wErr && !syncing) || (bn && binRows.length > 0 && tot.missing > 0 && pxErr)) ? (
+              <div className="mt-2 rounded-xl bg-white/10 p-3" role="alert">
+                <div className="flex items-center gap-1.5 text-sm font-bold text-amber-100"><AlertTriangle size={15} className="shrink-0" /> {!bn ? "Không tải được ví Binance" : "Không tải được giá coin"}</div>
+                <div className="mt-0.5 break-words text-[11px] text-amber-100/70">{!bn ? wErr : pxErr}</div>
+                <button onClick={() => { if (!bn) syncBinance(); retryPrices(); }} disabled={pxBusy || syncing} className="mt-2 inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-[12px] font-extrabold text-slate-900 disabled:opacity-60"><RefreshCw size={13} className={pxBusy || syncing ? "animate-spin" : ""} /> Thử lại</button>
+              </div>
+            ) : isOwner && (!bn || (binRows.length > 0 && tot.missing > 0)) ? (
               <div className="mt-2 space-y-2" aria-label="Đang tải ví Binance"><div className="h-8 w-44 animate-pulse rounded-lg bg-white/15" /><div className="h-3 w-56 animate-pulse rounded bg-white/10" /><div className="text-[11px] text-amber-100/60">{wErr && !bn ? wErr : "Đang tải ví Binance…"}</div></div>
             ) : <>
             <div className="mt-1 text-3xl font-extrabold tabular-nums sm:text-4xl">{fmtUsd(isOwner ? tot.binance : tot.manVal)}</div>
@@ -455,6 +456,12 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         </div>
       )}
 
+      {pxErr && [...binRows, ...manRows].some((r) => !r.stable && r.price == null) && (!isOwner || !(bn && tot.missing > 0)) && (
+        <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700 sm:mx-0" role="alert">
+          <AlertTriangle size={15} className="shrink-0" /> <span className="min-w-0 flex-1">{pxErr}</span>
+          <button onClick={retryPrices} disabled={pxBusy} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={pxBusy ? "animate-spin" : ""} /> Thử lại</button>
+        </div>
+      )}
       {wErr && rowsCount > 0 && <div className="mx-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700 sm:mx-0"><AlertTriangle size={15} className="shrink-0" /> {wErr}</div>}
 
       {/* Lãi/lỗ tách bạch + phân bổ */}
