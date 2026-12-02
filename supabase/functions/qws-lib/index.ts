@@ -123,9 +123,10 @@ async function embed(key, inputs) {
   const r = await fetch("https://api.openai.com/v1/embeddings", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(60000), // 03/12: OpenAI treo thì trả lỗi rõ thay vì chờ tới khi hàm bị cắt
     body: JSON.stringify({ model: EMBED_MODEL, input: inputs }),
   });
-  const d = await r.json();
+  const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error("OpenAI lỗi: " + (d?.error?.message || r.status));
   return { vectors: [...d.data].sort((a, b) => a.index - b.index).map((x) => x.embedding), tokens: d.usage?.total_tokens || 0 };
 }
@@ -219,9 +220,10 @@ Deno.serve(async (req) => {
       const r = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(60000), // 03/12: OpenAI treo thì trả lỗi rõ thay vì chờ tới khi hàm bị cắt
         body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 1200 }),
       });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
       if (!r.ok) return json({ error: "OpenAI lỗi: " + (data?.error?.message || r.status) }, 502);
       const pt = data.usage?.prompt_tokens || 0, ct = data.usage?.completion_tokens || 0;
       const [pi, po] = CHAT_PRICE[model];
@@ -262,9 +264,10 @@ Deno.serve(async (req) => {
         const r = await fetch("https://api.openai.com/v1/chat/completions", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(60000), // 03/12: OpenAI treo thì trả lỗi rõ thay vì chờ tới khi hàm bị cắt
           body: JSON.stringify({ model: "gpt-4o-mini", temperature: 0.3, max_tokens: 160, messages: [{ role: "system", content: IDEA_PROMPT }, { role: "user", content: `Tài liệu: ${row.doc_title}\n\nĐoạn:\n${String(row.content).slice(0, 2500)}` }] }),
         });
-        const data = await r.json();
+        const data = await r.json().catch(() => ({}));
         if (!r.ok) return json({ error: "OpenAI lỗi: " + (data?.error?.message || r.status) }, 502);
         tokens = [tokens[0] + (data.usage?.prompt_tokens || 0), tokens[1] + (data.usage?.completion_tokens || 0)];
         const idea = cleanIdea(data.choices?.[0]?.message?.content);
@@ -279,6 +282,7 @@ Deno.serve(async (req) => {
 
     return json({ error: "Thiếu mode (index | ask | search | idea)" }, 400);
   } catch (e) {
+    if (e?.name === "TimeoutError") return json({ error: "OpenAI phản hồi quá lâu — thử lại sau ít phút." }, 504);
     return json({ error: String(e?.message || e) }, 500);
   }
 });

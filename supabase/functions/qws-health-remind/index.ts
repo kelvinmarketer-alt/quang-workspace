@@ -4,11 +4,19 @@
 // nên không cần khoá bí mật cho người gọi — tắt "Verify JWT" khi tạo hàm.
 // Secrets dùng lại của qws-send-push: VAPID_PUBLIC, VAPID_PRIVATE.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { dueReminders, needsWeek, anyRemind, dayKeyOf } from "./logic.js";
 
-webpush.setVapidDetails("mailto:maiconglong1020@gmail.com", Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
+// 03/12: chỉ nạp web-push khi THỰC SỰ có nhắc cần gửi — phần lớn lượt gọi 5 phút/lần không gửi gì, khỏi tốn ~1–2 giây nạp thư viện
+let wp: { sendNotification: (sub: unknown, payload: string, opts: unknown) => Promise<unknown> } | null = null;
+async function webpush() {
+  if (!wp) {
+    const m = (await import("npm:web-push@3.6.7")).default;
+    m.setVapidDetails("mailto:maiconglong1020@gmail.com", Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
+    wp = m;
+  }
+  return wp!;
+}
 const supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const DAY = 86400000;
@@ -39,10 +47,11 @@ Deno.serve(async () => {
     await supa.from("qws_health").upsert({ user_id: uid, k: "rs", data: rs, updated_at: new Date(nowMs).toISOString() });
     const { data: subs } = await supa.from("qws_push_subs").select("endpoint, sub").eq("user_id", uid);
     const mine = (subs || []).filter((r) => r.sub?.app !== "office"); // máy của Văn phòng AI có nhãn riêng → không gửi sang đó
+    const push = mine.length ? await webpush() : null;
     for (const s of sends) {
       const payload = JSON.stringify(s);
       await Promise.all(mine.map(async (r) => {
-        try { await webpush.sendNotification(r.sub, payload, { TTL: 3600, urgency: "high" }); sent++; }
+        try { await push!.sendNotification(r.sub, payload, { TTL: 3600, urgency: "high" }); sent++; }
         catch (e) {
           const code = (e as { statusCode?: number })?.statusCode;
           if (code === 404 || code === 410) { await supa.from("qws_push_subs").delete().eq("endpoint", r.endpoint); removed++; }

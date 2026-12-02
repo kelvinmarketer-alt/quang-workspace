@@ -95,9 +95,10 @@ Deno.serve(async (req) => {
     const r = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(90000), // 03/12: OpenAI treo thì trả lỗi rõ thay vì chờ tới khi hàm bị cắt
       body: JSON.stringify(payload),
     });
-    const data = await r.json();
+    const data = await r.json().catch(() => ({}));
     if (!r.ok) return json({ error: "OpenAI lỗi: " + (data?.error?.message || r.status) }, 502);
 
     const pt = data.usage?.prompt_tokens || 0, ct = data.usage?.completion_tokens || 0;
@@ -106,6 +107,8 @@ Deno.serve(async (req) => {
     await admin.from("qws_ai_usage").insert({ owner_id: ownerId, actor_email: email, feature: String(feature).slice(0, 40), model, prompt_tokens: pt, completion_tokens: ct, cost_usd: cost });
     return json(data);
   } catch (e) {
-    return json({ error: String((e as Error)?.message || e) }, 500);
+    const err = e as Error;
+    if (err?.name === "TimeoutError") return json({ error: "OpenAI phản hồi quá lâu (90 giây) — thử lại sau ít phút." }, 504);
+    return json({ error: String(err?.message || e) }, 500);
   }
 });
