@@ -584,11 +584,11 @@ function BottomBar({ items, onMenu }) {
   return (
     <nav aria-label="Menu nhanh" className={`no-print fixed inset-x-0 bottom-0 z-30 ${typing ? "hidden" : "flex"} justify-around rounded-t-3xl bg-slate-900 px-2 pt-1.5 lg:hidden`} style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {list.map((n) => (
-        <NavLink key={navKey(n)} to={n.to} end={n.end} className={({ isActive }) => `flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[10.5px] font-semibold ${isActive || n.match?.some((t) => inPath(loc.pathname, t)) ? "rail-active bg-indigo-400/25 text-white" : "text-slate-400"}`}>
+        <NavLink key={navKey(n)} to={n.to} end={n.end} className={({ isActive }) => `flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-semibold ${isActive || n.match?.some((t) => inPath(loc.pathname, t)) ? "rail-active bg-indigo-400/25 text-white" : "text-slate-400"}`}>
           <n.icon size={20} />{short[navKey(n)] || n.label}
         </NavLink>
       ))}
-      <button onClick={onMenu} className="flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[10.5px] font-semibold text-slate-400"><MoreHorizontal size={20} />Thêm</button>
+      <button onClick={onMenu} className="flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-semibold text-slate-400"><MoreHorizontal size={20} />Thêm</button>
     </nav>
   );
 }

@@ -69,6 +69,8 @@ pre, code, textarea { text-wrap-style: auto; }
 @layer base {
   @media (pointer: coarse), (max-width: 639px) {
     button, [role="button"], select, summary, a[href] { min-height: 24px; min-width: 24px; }
+    /* 03/12: ô nhập chữ (tìm kiếm Khách / Dự án / Tài nguyên cao 23px) cũng tối thiểu 24px */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]) { min-height: 24px; }
   }
 }
 
