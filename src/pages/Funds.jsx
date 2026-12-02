@@ -155,7 +155,7 @@ function FundsMain() {
       )}
 
       {/* 01/12: Quỹ ngân hàng — số dư thật từng tài khoản / quỹ nhóm Techcombank (chỉ chủ tài khoản) */}
-      {isOwner && <BankAccounts cats={spendCats} setToast={setToast} />}
+      {isOwner && <BankAccounts cats={spendCats} setToast={setToast} settings={settings} onManageCats={() => setCatMgr(true)} />}
 
       {/* 11/11: thanh năm chuyển xuống nhóm "Theo năm" bên dưới — đầu trang chỉ còn số chính (quỹ công ty + quỹ cá nhân) */}
       {/* QUỸ CÔNG TY — nguồn = Lợi nhuận gộp, người dùng điều phối ra các quỹ */}

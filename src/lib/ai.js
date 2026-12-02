@@ -291,6 +291,67 @@ SCHEMA: { "transactions": [ { "amount": 42000, "type": "out", "date": "${today}"
   return { transactions };
 }
 
+async function visionJson(sys, ask, imageDataUrl, apiKey, model, feature) {
+  const body = {
+    model: model || "gpt-4.1-mini", // đọc số tiền / số tài khoản cần chính xác từng chữ số
+    messages: [{ role: "system", content: sys }, { role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: imageDataUrl } }] }],
+    response_format: { type: "json_object" },
+    temperature: 0,
+  };
+  const res = await chat(body, (apiKey || "").trim(), feature);
+  if (!res.ok) {
+    let msg = res.status + "";
+    try { const e = await res.json(); msg = e.error?.message || JSON.stringify(e); } catch { /* bỏ qua */ }
+    throw new Error("AI lỗi: " + msg);
+  }
+  try { return JSON.parse((await res.json()).choices?.[0]?.message?.content || "{}"); } catch { throw new Error("Không đọc được kết quả từ AI."); }
+}
+const toMoney = (v) => { if (v == null || v === "") return null; const n = Number(String(v).replace(/[^\d-]/g, "")); return Number.isFinite(n) && String(v).match(/\d/) ? Math.abs(n) : null; };
+
+// 02/12: ảnh chụp DANH SÁCH TÀI KHOẢN / QUỸ trên app ngân hàng → [{ name, tail, balance, kind }]
+export async function aiReadBankBalances({ imageDataUrl, apiKey, model }) {
+  if (!imageDataUrl) throw new Error("Cần ảnh để đọc.");
+  const sys = `Bạn đọc ảnh chụp màn hình APP NGÂN HÀNG (thường là Techcombank) đang hiện DANH SÁCH TÀI KHOẢN / QUỸ NHÓM / TIẾT KIỆM kèm SỐ DƯ, hoặc màn chi tiết 1 tài khoản/quỹ. CHỈ trả JSON, không giải thích.
+Mỗi tài khoản / quỹ nhìn thấy = 1 phần tử:
+- name: tên hiển thị đúng như trên ảnh (vd "Tài khoản thanh toán", "Tiền điện nước", "Tết 2027").
+- tail: 4 CHỮ SỐ CUỐI của số tài khoản nếu thấy (vd "**** 2666" / "...2666" / "1903...2666" → "2666"). Không thấy số tài khoản → "".
+- balance: số dư, SỐ nguyên đồng, bỏ dấu chấm/phẩy/chữ VND: "1.091.235 VND" → 1091235. Số dư bị ẩn (***) hoặc không có → null. Đọc CHÍNH XÁC từng chữ số.
+- kind: "main" = tài khoản thanh toán; "group" = quỹ nhóm do chủ quản lý; "member" = quỹ nhóm chủ là thành viên; không rõ → "".
+Không bịa tài khoản không có trên ảnh. Bỏ qua thẻ tín dụng, khoản vay, quảng cáo.
+SCHEMA: { "accounts": [ { "name": "Tài khoản thanh toán", "tail": "1234", "balance": 1500000, "kind": "main" } ] }`;
+  const p = await visionJson(sys, "Đọc tất cả tài khoản / quỹ và số dư trong ảnh này.", imageDataUrl, apiKey, model, "bank-balance");
+  const raw = Array.isArray(p.accounts) ? p.accounts : [];
+  return raw
+    .map((a) => ({ name: String(a.name || "").slice(0, 80), tail: String(a.tail || "").replace(/\D/g, "").slice(-4), balance: toMoney(a.balance), kind: ["main", "group", "member"].includes(a.kind) ? a.kind : "" }))
+    .filter((a) => a.name || a.tail);
+}
+
+// 02/12: ảnh BIÊN LAI / CHUYỂN KHOẢN / LỊCH SỬ GIAO DỊCH ngân hàng → [{ amount, type, date, time, note, tail }]
+export async function aiReadBankTx({ imageDataUrl, apiKey, model }) {
+  if (!imageDataUrl) throw new Error("Cần ảnh để đọc.");
+  const today = iso(new Date());
+  const sys = `Bạn đọc ảnh chụp BIÊN LAI CHUYỂN KHOẢN / HOÁ ĐƠN THANH TOÁN / LỊCH SỬ GIAO DỊCH của app ngân hàng hoặc ví. Ảnh có thể là 1 giao dịch HOẶC danh sách nhiều giao dịch. Mỗi giao dịch = 1 phần tử. Hôm nay ${today}. CHỈ trả JSON.
+- amount: số tiền, SỐ nguyên đồng DƯƠNG, bỏ dấu chấm/phẩy/ký hiệu: "-500.000 VND" → 500000. "42,0"/"42K" trong lịch sử giao dịch rút gọn = 42000.
+- type: "out" nếu tiền RA (chuyển đi, thanh toán, dấu −, "Chuyển tiền thành công" tới người khác); "in" nếu tiền VÀO (nhận tiền, dấu +). Không chắc → "out".
+- date: "YYYY-MM-DD"; không rõ → "${today}". time: "HH:MM" (24h) nếu có trên ảnh, không có → "".
+- note: tên người nhận/người gửi + nội dung chuyển khoản, ngắn gọn (vd "NGUYEN VAN A - tien nha thang 12").
+- tail: 4 CHỮ SỐ CUỐI tài khoản NGUỒN (tài khoản của chủ ảnh, dòng "Từ tài khoản"/"Tài khoản nguồn") nếu thấy, không thấy → "". KHÔNG lấy số tài khoản người nhận.
+Không bịa; dòng không đọc được số tiền thì bỏ.
+SCHEMA: { "transactions": [ { "amount": 250000, "type": "out", "date": "${today}", "time": "14:05", "note": "NGUYEN VAN A - tien dien", "tail": "1234" } ] }`;
+  const p = await visionJson(sys, "Đọc tất cả giao dịch trong ảnh này.", imageDataUrl, apiKey, model, "bank-tx");
+  const raw = Array.isArray(p.transactions) ? p.transactions : (p.amount != null ? [p] : []);
+  return raw
+    .map((t) => ({
+      amount: toMoney(t.amount) || 0,
+      type: t.type === "in" ? "in" : "out",
+      date: /^\d{4}-\d{2}-\d{2}$/.test(t.date || "") ? t.date : today,
+      time: /^\d{1,2}:\d{2}$/.test(t.time || "") ? t.time.padStart(5, "0") : "",
+      note: String(t.note || "").slice(0, 160),
+      tail: String(t.tail || "").replace(/\D/g, "").slice(-4),
+    }))
+    .filter((t) => t.amount > 0);
+}
+
 // Phân tích Quảng cáo (module /quang-cao). Số liệu + chấm điểm đã TÍNH SẴN bằng code (lib/adsDiagnose.js) →
 // AI chỉ diễn giải + ra hành động cụ thể, trả JSON (app tự trình bày, không còn markdown **).
 export async function aiAdsAnalysis({ diagnosis, group, apiKey }) {

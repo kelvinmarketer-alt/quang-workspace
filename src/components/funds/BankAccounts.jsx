@@ -1,17 +1,19 @@
 // 01/12/2026: Quỹ ngân hàng — mỗi tài khoản / quỹ nhóm Techcombank là 1 quỹ; số dư + tiền vào/ra lấy từ tin báo biến động số dư
 // (bộ nghe Zalo trên máy bàn ghi vào qws_bank_tx). Chỉ chủ tài khoản thấy. Xem src/lib/bank.js.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, Landmark, Pencil, RefreshCw, Repeat, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Camera, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
-import { KIND_LABEL, accountsView, internalIds, loadBank, monthSummary, saveAccount, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { KIND_LABEL, accountsView, deleteBankTx, internalIds, isManualTx, loadBank, monthSummary, saveAccount, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
+import { ask } from "../ConfirmDialog.jsx";
 
 const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return t.toISOString().slice(0, 7); };
 const monthVi = (m) => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
 const signed = (n) => (n > 0 ? "+" : "−") + formatVND(Math.abs(n)).replace(/^-/, "");
 
-export default function BankAccounts({ cats = [], setToast }) {
+export default function BankAccounts({ cats = [], setToast, settings, onManageCats }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,6 +21,8 @@ export default function BankAccounts({ cats = [], setToast }) {
   const [sel, setSel] = useState(null); // tài khoản đang lọc
   const [edit, setEdit] = useState(null); // { tail, name }
   const [balEdit, setBalEdit] = useState(null); // { tail, value } — sửa số dư tay (chuyển giữa các quỹ của sếp ngân hàng không báo)
+  const [balImg, setBalImg] = useState(false); // 02/12: cập nhật số dư các quỹ từ ảnh
+  const [txImg, setTxImg] = useState(null); // 02/12: { tail } — thêm giao dịch từ ảnh / nhập tay
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -68,6 +72,12 @@ export default function BankAccounts({ cats = [], setToast }) {
     try { await saveAccount(tail, { opening_balance: n, opening_at: at }); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
   };
 
+  const delTx = async (t) => {
+    if (!(await ask(`Xoá giao dịch ${t.amount != null ? signed(t.amount) : ""} "${t.content || ""}"? Số dư quỹ tính lại theo.`))) return;
+    setData((d) => ({ ...d, txs: d.txs.filter((x) => x.id !== t.id) }));
+    try { await deleteBankTx(t.id); } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); load(); }
+  };
+
   if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ ngân hàng…</div></Card>;
 
   const groups = ["main", "group", "member"].map((k) => [k, accounts.filter((a) => a.kind === k)]).filter(([, a]) => a.length);
@@ -83,6 +93,7 @@ export default function BankAccounts({ cats = [], setToast }) {
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${lsnOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`} title="Bộ nghe Zalo trên máy bàn Windows đọc tin Techcombank gửi qua Zalo">
             {lsnOk ? <Wifi size={12} /> : <WifiOff size={12} />}{lsnOk ? "Đang tự cập nhật" : `Máy bàn mất tín hiệu từ ${timeVN(lsn?.updated_at)}`}
           </span>
+          <button onClick={() => setBalImg(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Camera size={13} /> Cập nhật số dư từ ảnh</button>
           <button onClick={load} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
@@ -135,7 +146,10 @@ export default function BankAccounts({ cats = [], setToast }) {
                       <button type="button" onClick={() => setBalEdit(null)} aria-label="Huỷ" title="Huỷ" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={15} /></button>
                     </form>
                   ) : (
-                    <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
+                      {a.kind !== "member" && <button onClick={() => setTxImg({ tail: a.tail })} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"><Plus size={11} /> Giao dịch</button>}
+                    </div>
                   )}
                 </div>
               );
@@ -148,9 +162,10 @@ export default function BankAccounts({ cats = [], setToast }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-sm font-extrabold text-slate-900">Dòng tiền {sel ? `· ${nameOf[sel]}` : "· tất cả tài khoản"}</div>
-            <div className="text-[11px] text-slate-400">Chỉ có giao dịch với người khác — Techcombank không báo khi sếp chuyển giữa các tài khoản / quỹ của mình</div>
+            <div className="text-[11px] text-slate-400">Tự có giao dịch Techcombank báo · chi tiêu khác (tiền mặt, thẻ, ví) bấm Thêm giao dịch rồi tải ảnh biên lai</div>
           </div>
           <div className="flex items-center gap-1">
+            <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : null })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
             {sel && <button onClick={() => setSel(null)} className="mr-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Xem tất cả</button>}
             <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
             <span className="min-w-24 text-center text-xs font-bold text-slate-700">{monthVi(month)}</span>
@@ -184,9 +199,10 @@ export default function BankAccounts({ cats = [], setToast }) {
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${t.amount > 0 ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{isInt ? <Repeat size={13} /> : t.amount > 0 ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-bold text-slate-800">{t.content || (t.amount == null ? "Tin chưa đọc được số tiền" : "—")}</div>
-                  <div className="text-[11px] text-slate-400">{timeVN(t.sent_at)} · {nameOf[t.account_tail] || `••${t.account_tail || "?"}`}{t.balance != null && ` · số dư ${formatShort(t.balance)}`}{isInt && <> · <Badge tone="slate">Chuyển nội bộ</Badge></>}</div>
+                  <div className="text-[11px] text-slate-400">{timeVN(t.sent_at)} · {nameOf[t.account_tail] || `••${t.account_tail || "?"}`}{t.balance != null && ` · số dư ${formatShort(t.balance)}`}{isManualTx(t) && (t.msg_id.startsWith("img:") ? " · từ ảnh" : " · nhập tay")}{isInt && <> · <Badge tone="slate">Chuyển nội bộ</Badge></>}</div>
                 </div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${t.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{t.amount != null ? signed(t.amount) : "?"}</span>
+                {isManualTx(t) && <button onClick={() => delTx(t)} aria-label="Xoá giao dịch sếp thêm" title="Xoá (giao dịch sếp thêm)" className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}
                 {t.amount < 0 && !isInt && (
                   <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                     {sug && <button onClick={() => pickCat(t, sug)} className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán danh mục gợi ý">✓ {sug}</button>}
@@ -202,6 +218,8 @@ export default function BankAccounts({ cats = [], setToast }) {
           })}
         </div>
       </Card>
+      {balImg && <BankBalanceImageModal accounts={accounts} settings={settings} setToast={setToast} onSaved={load} onClose={() => setBalImg(false)} />}
+      {txImg && <BankTxImageModal accounts={accounts} txs={txs} tail={txImg.tail} cats={cats} settings={settings} onManageCats={onManageCats} setToast={setToast} onSaved={load} onClose={() => setTxImg(null)} />}
     </section>
   );
 }
