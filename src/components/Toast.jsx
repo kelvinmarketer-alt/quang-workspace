@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { Undo2, X } from "lucide-react";
-import { useData } from "../lib/store.jsx";
+import { useToast } from "../lib/storeSignals.jsx";
 
 // Thông báo nổi dùng chung: "Đã xoá … · Hoàn tác" (10 giây), "Bạn chỉ có quyền xem", khôi phục bản sửa chưa lưu…
 export function ToastHost() {
-  const { toast, setToast, undoLast } = useData();
+  const { toast, setToast, undoLast } = useToast(); // context riêng: chỉ ToastHost vẽ lại khi có thông báo
   useEffect(() => {
     if (!toast) return undefined;
     const t = setTimeout(() => setToast(null), toast.undo ? 10000 : 6000);

@@ -12,6 +12,7 @@ const PomodoroPill = lazy(() => import("./PomodoroPill.jsx"));
 const KBD_HINT = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "⌘K" : "Ctrl K";
 import { lunarInfo } from "../lib/lunar.js";
 import { useData } from "../lib/store.jsx";
+import { useSyncStatus } from "../lib/storeSignals.jsx";
 import { tasksOn } from "../lib/features.js";
 import { useTheme, useSkin, SKINS } from "../lib/theme.js";
 import { useAuth } from "../lib/auth.jsx";
@@ -346,7 +347,7 @@ function SearchButton({ onOpen }) {
 
 // Trạng thái lưu: Mất mạng / Đang lưu / Chưa đồng bộ / Đã lưu (hiện cả trên điện thoại)
 function SyncBadge() {
-  const { syncStatus } = useData();
+  const syncStatus = useSyncStatus(); // context riêng (02/12): đổi trạng thái lưu không vẽ lại cả app
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
   const [savedAt, setSavedAt] = useState(0), prev = useRef(syncStatus);
   useEffect(() => {

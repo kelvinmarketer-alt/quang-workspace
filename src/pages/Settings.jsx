@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Upload, RotateCcw, Database, ShieldCheck, AlertTriangle, Cloud, LogOut, UserCircle, Bell, BellRing, Send, Users2, Plug } from "lucide-react";
 import { Card, SectionTitle } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
+import { useSyncStatus } from "../lib/storeSignals.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import AiImport from "../components/AiImport.jsx";
 import CloudBackups, { snapshotNow } from "../components/CloudBackups.jsx";
@@ -69,7 +70,8 @@ function PushCard({ userId }) {
 }
 
 export default function Settings() {
-  const { tasks, family, customerList, projects, exportData, importData, reset, isOwner, syncStatus } = useData();
+  const { tasks, family, customerList, projects, exportData, importData, reset, isOwner } = useData();
+  const syncStatus = useSyncStatus();
   const { user, signOut, changePassword } = useAuth();
   const [newPw, setNewPw] = useState("");
   const [pwMsg, setPwMsg] = useState(null);
