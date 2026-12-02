@@ -140,7 +140,7 @@ export const toSnapRow = (tail, balance, at, how = "ảnh") => ({ msg_id: `snap:
 
 // ---- đọc / ghi Supabase ----
 // 02/12: đọc theo trang 1000 dòng (trước cắt cứng 1000 dòng → tháng cũ / nhiều giao dịch bị thiếu); trần 6000 dòng
-const TX_COLS = "id,msg_id,account_tail,amount,balance,content,sent_at,cat,note,status";
+const TX_COLS = "id,msg_id,account_tail,amount,balance,content,sent_at,cat,note,status,fund_tx_id";
 async function loadTxSince(since, max = 6000) {
   const out = [];
   for (let from = 0; from < max; from += 1000) {
@@ -194,4 +194,22 @@ export async function renameBankCat(oldName, newName) {
 export async function saveBalanceSnapshot(tail, balance, at, how = "ảnh", extra = {}) {
   await saveAccount(tail, { opening_balance: Math.round(balance), opening_at: at, ...extra });
   await addBankTx([toSnapRow(tail, balance, at, how)]);
+}
+
+// 02/12: TỔNG CHI TIÊU 1 chỗ = chi từ quỹ (khối app) + tiền ra ngân hàng (TK chi tiêu, không có thì mọi TK thanh toán/quỹ nhóm của sếp).
+// Bỏ: chuyển nội bộ giữa TK của sếp, giao dịch ngân hàng đã gắn với phiếu chi quỹ (fund_tx_id) → không đếm 2 lần.
+export function combinedSpend(fundRows, bankTxs, { from, to, spendTail = null, internal = new Set(), ownTails = null } = {}) {
+  const UN = "Chưa phân loại";
+  const by = new Map();
+  const add = (cat, k, v) => { const o = by.get(cat || UN) || { cat: cat || UN, fund: 0, bank: 0 }; o[k] += v; by.set(o.cat, o); };
+  let fund = 0, bank = 0;
+  for (const t of fundRows || []) if (t.date >= from && t.date <= to) { fund += t.amount; add(t.cat, "fund", t.amount); }
+  for (const t of bankTxs || []) {
+    if (!(t.amount < 0) || internal.has(t.id) || t.fund_tx_id) continue;
+    if (spendTail ? t.account_tail !== spendTail : ownTails && !ownTails.has(t.account_tail)) continue;
+    const d = vnDay(t.sent_at);
+    if (d < from || d > to) continue;
+    bank -= t.amount; add(t.cat, "bank", -t.amount);
+  }
+  return { fund, bank, total: fund + bank, byCat: [...by.values()].sort((a, b) => b.fund + b.bank - (a.fund + a.bank)) };
 }

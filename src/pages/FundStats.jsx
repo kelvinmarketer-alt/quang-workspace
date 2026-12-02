@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
 import { Receipt, Layers, Tag, Tags, ArrowUp, ArrowDown, Wallet, Sparkles, Plus, Check, X, ChevronDown } from "lucide-react";
 import { Card, SectionTitle, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { fundSpends } from "../lib/selectors.js";
+import { combinedSpend, daysToCover, internalIds, loadBank } from "../lib/bank.js";
 import { fmtDateVI } from "../lib/format.js";
 import { FUND_COLORS } from "../data/seed.js";
 import { guardClose, markDirty } from "../components/ConfirmDialog.jsx";
@@ -161,7 +162,7 @@ function CategorizeModal({ rows, funds, cats, onAddCat, onSave, onClose }) {
 }
 
 export default function FundStats() {
-  const { fundTx, funds, spendCats, addSpendCat, categorizeFundTx } = useData();
+  const { fundTx, funds, spendCats, addSpendCat, categorizeFundTx, isOwner, settings } = useData();
   const now = new Date();
   // Kỳ đang xem — nhớ localStorage (mặc định "Tháng này"); kỳ Tùy chọn nhớ luôn ngày từ/đến
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem("qws_fstats_period") || "{}") || {}; } catch { return {}; } }, []);
@@ -192,6 +193,21 @@ export default function FundStats() {
   const inPeriod = useMemo(() => spends.filter((t) => t.date >= from && t.date <= to && matchFund(t)), [spends, from, to, fundId]);
   const prevTotal = useMemo(() => spends.filter((t) => t.date >= prev.from && t.date <= prev.to && matchFund(t)).reduce((a, t) => a + t.amount, 0), [spends, prev.from, prev.to, fundId]);
   const total = inPeriod.reduce((a, t) => a + t.amount, 0);
+
+  // 02/12: Tổng chi tiêu = quỹ + ngân hàng (chỉ chủ; ngân hàng đọc khi mở trang, đủ tới đầu kỳ đang xem)
+  const [bank, setBank] = useState(null);
+  const bankDays = daysToCover(from.slice(0, 7));
+  useEffect(() => {
+    if (!isOwner) return undefined;
+    let off = false;
+    loadBank(bankDays).then((b) => { if (!off) setBank(b); }).catch(() => { if (!off) setBank({ error: true }); });
+    return () => { off = true; };
+  }, [isOwner, bankDays]);
+  const allSpend = useMemo(() => {
+    if (!bank?.txs) return null;
+    const own = (bank.accounts || []).filter((a) => a.kind !== "member").map((a) => a.tail);
+    return combinedSpend(spends, bank.txs, { from, to, spendTail: settings?.bankSpendTail || null, internal: internalIds(bank.txs, (bank.accounts || []).map((a) => a.tail)), ownTails: new Set(own) });
+  }, [bank, spends, from, to, settings?.bankSpendTail]);
 
   const byCat = useMemo(() => {
     const m = new Map();
@@ -281,6 +297,29 @@ export default function FundStats() {
         </button>
       )}
 
+      {isOwner && allSpend && allSpend.total > 0 && (
+        <Card>
+          <SectionTitle action={<span className="text-xs font-bold text-slate-400">{periodLabel(preset, from, to)}</span>}>Tổng chi tiêu · quỹ + ngân hàng</SectionTitle>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Tổng chi</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(allSpend.total)}</div></div>
+            <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Từ quỹ</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-slate-800">{formatShort(allSpend.fund)}</div></div>
+            <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">{settings?.bankSpendTail ? "TK chi tiêu" : "Ngân hàng"}</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-slate-800">{formatShort(allSpend.bank)}</div></div>
+          </div>
+          <div className="mt-3 space-y-1.5">
+            {allSpend.byCat.slice(0, 8).map((c) => (
+              <div key={c.cat} className="flex items-center gap-2 text-xs">
+                <span className="w-28 shrink-0 truncate text-slate-600">{c.cat}</span>
+                <span className="flex h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100">
+                  <span className="block h-full bg-indigo-400" style={{ width: `${(c.fund / allSpend.total) * 100}%` }} />
+                  <span className="block h-full bg-rose-400" style={{ width: `${(c.bank / allSpend.total) * 100}%` }} />
+                </span>
+                <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(c.fund + c.bank)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-400"><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-indigo-400" />chi từ quỹ</span><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-rose-400" />tiền ra ngân hàng</span><span>bỏ chuyển nội bộ giữa TK của sếp và giao dịch đã gắn phiếu chi quỹ</span></div>
+        </Card>
+      )}
       {noneEver ? (
         <Card><div className="py-12 text-center"><Wallet size={30} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có khoản chi nào từ quỹ</div><div className="mt-1 text-xs text-slate-400">Bấm "Chi" ở một quỹ (hoặc ghi chi từ ảnh) để bắt đầu thống kê.</div></div></Card>
       ) : (

@@ -390,17 +390,30 @@ function IdleSelect({ value, onChange }) {
 }
 
 /* ---- KHOÁ PIN: màn mở khoá + thanh quản lý PIN ---- */
+// 02/12: nhập sai nhiều lần → chờ tăng dần (3 lần sai: 30 giây, rồi gấp đôi mỗi lần, tối đa 15 phút) — chống dò PIN
+const FAIL_KEY = "qws_pin_fail";
+const readFail = () => { try { const v = JSON.parse(localStorage.getItem(FAIL_KEY) || "null"); return v && typeof v.n === "number" ? v : { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
+const writeFail = (v) => { try { if (v) localStorage.setItem(FAIL_KEY, JSON.stringify(v)); else localStorage.removeItem(FAIL_KEY); } catch { /* chế độ riêng tư */ } };
+export const pinWaitMs = (n) => (n < 3 ? 0 : Math.min(15 * 60_000, 30_000 * 2 ** (n - 3)));
 function PinUnlock({ onUnlock }) {
   const [pin, setPin] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const fail = readFail();
+  const wait = Math.max(0, fail.until - now);
+  useEffect(() => { if (!wait) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [wait > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const go = async (e) => {
     e?.preventDefault();
-    if (!pin) return;
+    if (!pin || readFail().until > Date.now()) return;
     setBusy(true); setErr("");
     const ok = await onUnlock(pin);
     setBusy(false);
-    if (!ok) { setErr("Sai mã PIN"); setPin(""); }
+    if (ok) { writeFail(null); return; }
+    const n = readFail().n + 1;
+    writeFail({ n, until: Date.now() + pinWaitMs(n) });
+    setNow(Date.now());
+    setErr(n >= 3 ? `Sai mã PIN (${n} lần) — chờ một lúc rồi thử lại` : "Sai mã PIN"); setPin("");
   };
   return (
     <Card>
@@ -408,9 +421,10 @@ function PinUnlock({ onUnlock }) {
         <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white"><LockKeyhole size={26} /></div>
         <div className="mt-3 text-base font-extrabold text-slate-800">Kho Tài khoản & Thẻ đang khoá</div>
         <div className="mt-1 text-xs text-slate-400">Nhập mã PIN để mở. Tự khoá lại khi không dùng hoặc rời app quá {loadIdle()} phút.</div>
-        <input autoFocus type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Mã PIN" className="mt-4 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-center text-lg tracking-[0.4em]" />
+        <input id="vault-pin" autoFocus type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Mã PIN" className="mt-4 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-center text-lg tracking-[0.4em]" />
         {err && <div className="mt-2 text-sm font-bold text-rose-600">{err}</div>}
-        <button disabled={busy || !pin} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />} Mở khoá</button>
+        {wait > 0 && <div className="mt-1 text-xs font-bold text-amber-600">Thử lại sau {Math.ceil(wait / 1000)} giây</div>}
+        <button disabled={busy || !pin || wait > 0} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />} Mở khoá</button>
       </form>
     </Card>
   );
@@ -422,7 +436,7 @@ function PinBar({ hasPin, setVaultPin, lockVault }) {
   const [p2, setP2] = useState("");
   const [msg, setMsg] = useState("");
   const save = async () => {
-    if (p1.length < 4) { setMsg("PIN tối thiểu 4 ký tự"); return; }
+    if (p1.length < 6) { setMsg("PIN tối thiểu 6 ký tự (dùng được cả chữ và số)"); return; } // 02/12: trước 4 số — dễ dò
     if (p1 !== p2) { setMsg("2 lần nhập không khớp"); return; }
     const ok = await setVaultPin(p1);
     setMsg(ok ? "✓ Đã khoá bằng PIN" : "Không đặt được PIN");
@@ -443,8 +457,8 @@ function PinBar({ hasPin, setVaultPin, lockVault }) {
       </div>
       {mode === "set" && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input type="password" inputMode="numeric" value={p1} onChange={(e) => setP1(e.target.value)} placeholder="PIN mới" className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700" />
-          <input type="password" inputMode="numeric" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Nhập lại" className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700" />
+          <input id="vault-pin-new" type="password" autoComplete="new-password" value={p1} onChange={(e) => setP1(e.target.value)} placeholder="PIN mới (≥ 6 ký tự)" className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700" />
+          <input id="vault-pin-new2" type="password" autoComplete="new-password" value={p2} onChange={(e) => setP2(e.target.value)} placeholder="Nhập lại" className="w-36 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700" />
           <button onClick={save} className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-bold text-white">Lưu PIN</button>
           <span className="w-full text-[11px] font-semibold text-rose-600">⚠️ Quên PIN = KHÔNG khôi phục được kho này. Hãy ghi nhớ kỹ.</span>
         </div>

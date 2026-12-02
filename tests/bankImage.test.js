@@ -81,3 +81,22 @@ describe("02/12 chốt số dư + chống trùng", () => {
     expect(daysToCover("2026-01", 120, new Date("2026-12-02T05:00:00Z"))).toBeGreaterThan(330);
   });
 });
+
+describe("02/12 tổng chi tiêu quỹ + ngân hàng", () => {
+  it("cộng 2 nguồn, bỏ nội bộ + giao dịch đã gắn phiếu quỹ, gộp theo danh mục", async () => {
+    const { combinedSpend } = await import("../src/lib/bank.js");
+    const fund = [{ date: "2026-11-05", amount: 300, cat: "Ăn uống" }, { date: "2026-10-30", amount: 999, cat: "Ăn uống" }];
+    const tx = [
+      { id: 1, account_tail: "1234", amount: -200, cat: "Ăn uống", sent_at: "2026-11-06T03:00:00Z" },
+      { id: 2, account_tail: "1234", amount: -500, cat: null, sent_at: "2026-11-07T03:00:00Z" },
+      { id: 3, account_tail: "1234", amount: -700, sent_at: "2026-11-08T03:00:00Z", fund_tx_id: "f1" },
+      { id: 4, account_tail: "1234", amount: -900, sent_at: "2026-11-09T03:00:00Z" },
+      { id: 5, account_tail: "9999", amount: -50, sent_at: "2026-11-09T03:00:00Z" },
+    ];
+    const r = combinedSpend(fund, tx, { from: "2026-11-01", to: "2026-11-30", spendTail: "1234", internal: new Set([4]) });
+    expect(r.fund).toBe(300);
+    expect(r.bank).toBe(700);
+    expect(r.byCat.find((c) => c.cat === "Chưa phân loại")).toEqual({ cat: "Chưa phân loại", fund: 0, bank: 500 });
+    expect(r.byCat.find((c) => c.cat === "Ăn uống")).toEqual({ cat: "Ăn uống", fund: 300, bank: 200 });
+  });
+});
