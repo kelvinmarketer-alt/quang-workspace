@@ -1,12 +1,13 @@
 // 01/12/2026: Quỹ ngân hàng — mỗi tài khoản / quỹ nhóm Techcombank là 1 quỹ; số dư + tiền vào/ra lấy từ tin báo biến động số dư
 // (bộ nghe Zalo trên máy bàn ghi vào qws_bank_tx). Chỉ chủ tài khoản thấy. Xem src/lib/bank.js.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Camera, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
 import { KIND_LABEL, accountsView, deleteBankTx, internalIds, isManualTx, loadBank, monthSummary, saveAccount, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
 import { ask } from "../ConfirmDialog.jsx";
+import { useData } from "../../lib/store.jsx";
 
 const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return t.toISOString().slice(0, 7); };
@@ -18,7 +19,12 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [month, setMonth] = useState(() => vnMonth(new Date().toISOString()));
-  const [sel, setSel] = useState(null); // tài khoản đang lọc
+  const { setSettings } = useData();
+  // 02/12: tài khoản sếp hay chi tiêu (lưu trong cài đặt, không ghi số vào code) → đứng đầu, mặc định khi thêm giao dịch + khi xem dòng tiền
+  const spendTail = settings?.bankSpendTail || null;
+  const [sel, setSel] = useState(spendTail); // tài khoản đang lọc
+  useEffect(() => { if (spendTail) setSel(spendTail); }, [spendTail]); // cài đặt tải xong sau → vẫn mở đúng TK chi tiêu
+  const setSpend = (tail) => { const t = spendTail === tail ? null : tail; setSettings({ bankSpendTail: t }); setSel(t); setToast?.({ text: t ? "Đã đặt làm tài khoản chi tiêu" : "Đã bỏ đánh dấu tài khoản chi tiêu" }); };
   const [edit, setEdit] = useState(null); // { tail, name }
   const [balEdit, setBalEdit] = useState(null); // { tail, value } — sửa số dư tay (chuyển giữa các quỹ của sếp ngân hàng không báo)
   const [balImg, setBalImg] = useState(false); // 02/12: cập nhật số dư các quỹ từ ảnh
@@ -39,7 +45,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const txs = useMemo(() => data?.txs || [], [data]);
   const ownTails = useMemo(() => (data?.accounts || []).map((a) => a.tail), [data]);
   const internal = useMemo(() => internalIds(txs, ownTails), [txs, ownTails]);
-  const accounts = useMemo(() => accountsView(data?.accounts, txs, month, internal), [data, txs, month, internal]);
+  const accounts = useMemo(() => accountsView(data?.accounts, txs, month, internal).sort((x, y) => (y.tail === spendTail) - (x.tail === spendTail)), [data, txs, month, internal, spendTail]);
   const sum = useMemo(() => monthSummary(sel ? txs.filter((t) => t.account_tail === sel) : txs, month, internal), [txs, month, internal, sel]);
   const list = useMemo(() => txs.filter((t) => vnMonth(t.sent_at) === month && (!sel || t.account_tail === sel)), [txs, month, sel]);
   const nameOf = useMemo(() => Object.fromEntries(accounts.map((a) => [a.tail, a.name])), [accounts]);
@@ -86,7 +92,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
     <section className="space-y-3" aria-label="Quỹ ngân hàng">
       <div className="flex flex-wrap items-end justify-between gap-2 px-3 sm:px-0">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ ngân hàng · Techcombank</h2>
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Techcombank</h2>
           <div className="mt-0.5 text-xs text-slate-500">Tổng tài khoản & quỹ nhóm sếp quản lý: <b className="text-slate-900">{formatVND(total)}</b>{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)}</>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -117,9 +123,10 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                     ) : (
                       <button onClick={() => setSel(on ? null : a.tail)} aria-pressed={on} className="min-w-0 text-left">
                         <div className="truncate text-sm font-extrabold text-slate-900">{a.name}</div>
-                        <div className="text-[11px] text-slate-400">••{a.tail}{a.unknown && " · tài khoản mới"}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">••{a.tail}{a.unknown && " · tài khoản mới"}{a.tail === spendTail && <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600"><ShoppingBag size={10} /> Chi tiêu hằng ngày</span>}</div>
                       </button>
                     )}
+                    {edit?.tail !== a.tail && a.kind === "main" && <button onClick={() => setSpend(a.tail)} aria-pressed={a.tail === spendTail} aria-label={a.tail === spendTail ? "Bỏ đánh dấu tài khoản chi tiêu" : "Đặt làm tài khoản chi tiêu"} title={a.tail === spendTail ? "Bỏ đánh dấu tài khoản chi tiêu" : "Đặt làm tài khoản chi tiêu hằng ngày"} className={`shrink-0 rounded-lg p-1 hover:bg-rose-50 ${a.tail === spendTail ? "text-rose-500" : "text-slate-300 hover:text-rose-500"}`}><ShoppingBag size={13} /></button>}
                     {edit?.tail !== a.tail && <button onClick={() => setEdit({ tail: a.tail, name: a.name })} aria-label={`Đổi tên ${a.name}`} title="Đổi tên" className="shrink-0 rounded-lg p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600"><Pencil size={13} /></button>}
                   </div>
                   <button onClick={() => setSel(on ? null : a.tail)} className="mt-2 block w-full text-left">
@@ -148,7 +155,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                   ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
-                      {a.kind !== "member" && <button onClick={() => setTxImg({ tail: a.tail })} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"><Plus size={11} /> Giao dịch</button>}
+                      {a.kind === "main" && <button onClick={() => setTxImg({ tail: a.tail })} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"><Plus size={11} /> Giao dịch</button>}
                     </div>
                   )}
                 </div>
@@ -165,7 +172,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
             <div className="text-[11px] text-slate-400">Tự có giao dịch Techcombank báo · chi tiêu khác (tiền mặt, thẻ, ví) bấm Thêm giao dịch rồi tải ảnh biên lai</div>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : null })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
+            <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : spendTail })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
             {sel && <button onClick={() => setSel(null)} className="mr-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Xem tất cả</button>}
             <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
             <span className="min-w-24 text-center text-xs font-bold text-slate-700">{monthVi(month)}</span>
