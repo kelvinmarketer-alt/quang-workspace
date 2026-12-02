@@ -131,7 +131,8 @@ function migrate(s) {
   // Lương: tên đợt luôn theo tháng của ngày thu (sửa dữ liệu cũ bị giữ label sai khi nhân bản)
   const monthLabel = (iso) => { const [y, m] = (iso || "").split("-"); return m ? `Th${Number(m)}/${y}` : "Lương"; };
   merged.projects = merged.projects.map((p) =>
-    p.category === "Lương" ? { ...p, installments: (p.installments || []).map((i) => ({ ...i, label: monthLabel(i.date) })) } : p
+    // 03/12: đợt thiếu id → gắn id CỐ ĐỊNH theo dự án + vị trí (2 máy tính ra cùng id) — thiếu id thì thu nợ sửa nhầm mọi đợt thiếu id, gộp 2 máy mất dữ liệu
+    p.category === "Lương" ? { ...p, installments: (p.installments || []).map((i, k) => ({ ...i, id: i.id != null && i.id !== "" ? i.id : `i-${p.id}-${k}`, label: monthLabel(i.date) })) } : p
   );
   // Sự kiện "1 lần" chưa có năm → gắn năm hiện tại để KHÔNG bị trôi sang năm sau (đã qua = hoàn thành)
   const nowY = new Date().getFullYear();

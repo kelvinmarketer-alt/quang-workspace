@@ -4,12 +4,13 @@ import { Receipt, Layers, Tag, Tags, ArrowUp, ArrowDown, Wallet, Sparkles, Plus,
 import { Card, SectionTitle, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { fundSpends } from "../lib/selectors.js";
-import { combinedSpend, daysToCover, internalIds, loadBank } from "../lib/bank.js";
+import { combinedSpend, daysToCover, internalIds, loadBankCached } from "../lib/bank.js";
+import { vnPeriod, vnPrevPeriod } from "../lib/ketoanMonthly.js";
+import { vnToday } from "../lib/vnTime.js";
 import { fmtDateVI } from "../lib/format.js";
 import { FUND_COLORS } from "../data/seed.js";
 import { guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const UNCAT = "Chưa phân loại";
 
 const TONE_BG = { indigo: "bg-indigo-500", emerald: "bg-emerald-500", rose: "bg-rose-500", sky: "bg-sky-500", amber: "bg-amber-500", violet: "bg-violet-500", teal: "bg-teal-500", pink: "bg-pink-500", slate: "bg-slate-400" };
@@ -17,32 +18,12 @@ const HEX = { indigo: "#6366f1", emerald: "#10b981", rose: "#f43f5e", sky: "#0ea
 
 const PRESETS = [["thisMonth", "Tháng này"], ["lastMonth", "Tháng trước"], ["thisQuarter", "Quý này"], ["thisYear", "Năm nay"], ["lastYear", "Năm trước"], ["custom", "Tùy chọn"]];
 
-function periodFor(preset, cf, ct) {
-  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-  switch (preset) {
-    case "thisMonth": return { from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) };
-    case "lastMonth": return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) };
-    case "thisQuarter": { const q = Math.floor(m / 3); return { from: iso(new Date(y, q * 3, 1)), to: iso(new Date(y, q * 3 + 3, 0)) }; }
-    case "thisYear": return { from: iso(new Date(y, 0, 1)), to: iso(new Date(y, 11, 31)) };
-    case "lastYear": return { from: iso(new Date(y - 1, 0, 1)), to: iso(new Date(y - 1, 11, 31)) };
-    case "custom": return { from: cf, to: ct };
-    default: return { from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) };
-  }
-}
-function prevPeriod(preset, from, to) {
-  const f = new Date(from), t = new Date(to);
-  if (preset === "thisMonth" || preset === "lastMonth") return { from: iso(new Date(f.getFullYear(), f.getMonth() - 1, 1)), to: iso(new Date(f.getFullYear(), f.getMonth(), 0)) };
-  if (preset === "thisQuarter") return { from: iso(new Date(f.getFullYear(), f.getMonth() - 3, 1)), to: iso(new Date(f.getFullYear(), f.getMonth(), 0)) };
-  if (preset === "thisYear" || preset === "lastYear") return { from: iso(new Date(f.getFullYear() - 1, 0, 1)), to: iso(new Date(f.getFullYear() - 1, 11, 31)) };
-  const days = Math.round((t - f) / 86400000) + 1;
-  const pt = new Date(f.getTime() - 86400000), pf = new Date(pt.getTime() - (days - 1) * 86400000);
-  return { from: iso(pf), to: iso(pt) };
-}
+// 03/12: kỳ theo giờ VN, chỉ làm việc với chuỗi ngày (vnPeriod / vnPrevPeriod trong lib/ketoanMonthly.js)
 function periodLabel(preset, from, to) {
-  const f = new Date(from);
-  if (preset === "thisMonth" || preset === "lastMonth") return `Tháng ${f.getMonth() + 1}/${f.getFullYear()}`;
-  if (preset === "thisQuarter") return `Quý ${Math.floor(f.getMonth() / 3) + 1}/${f.getFullYear()}`;
-  if (preset === "thisYear" || preset === "lastYear") return `Năm ${f.getFullYear()}`;
+  const y = from.slice(0, 4), m = Number(from.slice(5, 7));
+  if (preset === "thisMonth" || preset === "lastMonth") return `Tháng ${m}/${y}`;
+  if (preset === "thisQuarter") return `Quý ${Math.floor((m - 1) / 3) + 1}/${y}`;
+  if (preset === "thisYear" || preset === "lastYear") return `Năm ${y}`;
   return `${fmtDateVI(from)} – ${fmtDateVI(to)}`;
 }
 
@@ -163,12 +144,12 @@ function CategorizeModal({ rows, funds, cats, onAddCat, onSave, onClose }) {
 
 export default function FundStats() {
   const { fundTx, funds, spendCats, addSpendCat, categorizeFundTx, isOwner, settings } = useData();
-  const now = new Date();
+  const today = vnToday();
   // Kỳ đang xem — nhớ localStorage (mặc định "Tháng này"); kỳ Tùy chọn nhớ luôn ngày từ/đến
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem("qws_fstats_period") || "{}") || {}; } catch { return {}; } }, []);
   const [preset, setPreset0] = useState(() => (PRESETS.some(([k]) => k === saved.preset) ? saved.preset : "thisMonth"));
-  const [cf, setCf0] = useState(saved.cf || iso(new Date(now.getFullYear(), now.getMonth(), 1)));
-  const [ct, setCt0] = useState(saved.ct || iso(now));
+  const [cf, setCf0] = useState(saved.cf || `${today.slice(0, 7)}-01`);
+  const [ct, setCt0] = useState(saved.ct || today);
   const persist = (patch) => { try { localStorage.setItem("qws_fstats_period", JSON.stringify({ preset, cf, ct, ...patch })); } catch {} };
   const setPreset = (v) => { setPreset0(v); persist({ preset: v }); };
   const setCf = (v) => { setCf0(v); persist({ cf: v }); };
@@ -186,8 +167,8 @@ export default function FundStats() {
   const uncat = useMemo(() => spends.filter((t) => !t.cat).sort((a, b) => b.amount - a.amount), [spends]);
   const uncatTotal = uncat.reduce((a, t) => a + t.amount, 0);
   const [catOpen, setCatOpen] = useState(false);
-  const { from, to } = periodFor(preset, cf, ct);
-  const prev = prevPeriod(preset, from, to);
+  const { from, to } = vnPeriod(preset, cf, ct, today);
+  const prev = vnPrevPeriod(preset, from, to);
   const matchFund = (t) => fundId === "all" || t.fundId === fundId;
 
   const inPeriod = useMemo(() => spends.filter((t) => t.date >= from && t.date <= to && matchFund(t)), [spends, from, to, fundId]);
@@ -196,13 +177,15 @@ export default function FundStats() {
 
   // 02/12: Tổng chi tiêu = quỹ + ngân hàng (chỉ chủ; ngân hàng đọc khi mở trang, đủ tới đầu kỳ đang xem)
   const [bank, setBank] = useState(null);
+  const [bankTry, setBankTry] = useState(0); // 03/12: bấm "Thử lại" khi đọc ngân hàng lỗi
   const bankDays = daysToCover(from.slice(0, 7));
   useEffect(() => {
     if (!isOwner) return undefined;
     let off = false;
-    loadBank(bankDays).then((b) => { if (!off) setBank(b); }).catch(() => { if (!off) setBank({ error: true }); });
+    // 03/12: dùng chung bộ nhớ đệm với tab Dòng tiền / Thụ động — không đọc lại 6 trang giao dịch mỗi lần đổi kỳ
+    loadBankCached(bankDays, { force: bankTry > 0 }).then((b) => { if (!off) setBank(b); }).catch((e) => { if (!off) setBank({ error: e?.message || "lỗi mạng" }); });
     return () => { off = true; };
-  }, [isOwner, bankDays]);
+  }, [isOwner, bankDays, bankTry]);
   const allSpend = useMemo(() => {
     if (!bank?.txs) return null;
     const own = (bank.accounts || []).filter((a) => a.kind !== "member").map((a) => a.tail);
@@ -227,7 +210,7 @@ export default function FundStats() {
   }, [inPeriod]);
 
   // Biểu đồ theo tháng của năm đang xem (stacked theo 5 danh mục lớn + Khác)
-  const year = new Date(from).getFullYear();
+  const year = Number(from.slice(0, 4));
   const trend = useMemo(() => {
     const yl = spends.filter((t) => Number(t.date.slice(0, 4)) === year && matchFund(t));
     const catTot = new Map();
@@ -297,6 +280,7 @@ export default function FundStats() {
         </button>
       )}
 
+      {isOwner && bank?.error && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Chưa đọc được giao dịch ngân hàng ({bank.error}) — tổng chi quỹ + ngân hàng tạm ẩn. <button onClick={() => { setBank(null); setBankTry((x) => x + 1); }} className="rounded-lg bg-white px-2 py-1 font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Thử lại</button></div>}
       {isOwner && allSpend && allSpend.total > 0 && (
         <Card>
           <SectionTitle action={<span className="text-xs font-bold text-slate-400">{periodLabel(preset, from, to)}</span>}>Tổng chi tiêu · quỹ + ngân hàng</SectionTitle>

@@ -4,42 +4,22 @@ import { Gem, Sprout, Wallet, TrendingUp, HandCoins, Receipt, ArrowUp, ArrowDown
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, fundSpends, collectedInRange } from "../lib/selectors.js";
-import { vnDaysAgo } from "../lib/vnTime.js";
-import { fmtDateVI, todayISO } from "../lib/format.js";
+import { vnDaysAgo, vnToday } from "../lib/vnTime.js";
+import { fmtDateVI } from "../lib/format.js";
+import { vnPeriod, vnPrevPeriod, addDaysISO } from "../lib/ketoanMonthly.js";
 import Expenses from "./Expenses.jsx";
 import { AnswerCard } from "../components/ReportKit.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
-const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const todayISO = () => vnToday(); // 03/12: "hôm nay" theo giờ VN cho mọi số tiền của Kế toán
 const num = (v) => Number(v) || 0;
 
 const PRESETS = [
   ["thisMonth", "Tháng này"], ["lastMonth", "Tháng trước"], ["thisQuarter", "Quý này"],
   ["thisYear", "Năm nay"], ["lastYear", "Năm trước"], ["custom", "Tùy chọn"],
 ];
-
-function periodFor(preset, cf, ct) {
-  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-  switch (preset) {
-    case "thisMonth": return { from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) };
-    case "lastMonth": return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) };
-    case "thisQuarter": { const q = Math.floor(m / 3); return { from: iso(new Date(y, q * 3, 1)), to: iso(new Date(y, q * 3 + 3, 0)) }; }
-    case "thisYear": return { from: iso(new Date(y, 0, 1)), to: iso(new Date(y, 11, 31)) };
-    case "lastYear": return { from: iso(new Date(y - 1, 0, 1)), to: iso(new Date(y - 1, 11, 31)) };
-    case "custom": return { from: cf, to: ct };
-    default: return { from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0)) };
-  }
-}
-function prevPeriod(preset, from, to) {
-  const f = new Date(from), t = new Date(to);
-  if (preset === "thisMonth" || preset === "lastMonth") return { from: iso(new Date(f.getFullYear(), f.getMonth() - 1, 1)), to: iso(new Date(f.getFullYear(), f.getMonth(), 0)) };
-  if (preset === "thisQuarter") return { from: iso(new Date(f.getFullYear(), f.getMonth() - 3, 1)), to: iso(new Date(f.getFullYear(), f.getMonth(), 0)) };
-  if (preset === "thisYear" || preset === "lastYear") return { from: iso(new Date(f.getFullYear() - 1, 0, 1)), to: iso(new Date(f.getFullYear() - 1, 11, 31)) };
-  const days = Math.round((t - f) / 86400000) + 1;
-  const pt = new Date(f.getTime() - 86400000), pf = new Date(pt.getTime() - (days - 1) * 86400000);
-  return { from: iso(pf), to: iso(pt) };
-}
+// 03/12: kỳ báo cáo tính theo giờ VN (lib/ketoanMonthly.js vnPeriod / vnPrevPeriod) — trước dùng giờ của máy
 
 function Delta({ cur, prev }) {
   if (prev === 0) return cur > 0 ? <span className="text-[11px] font-bold text-emerald-600">mới</span> : null;
@@ -102,25 +82,25 @@ function Waterfall({ rev, gp, op, opN, net, prevNet }) {
 
 function KetoanReport() {
   const { projects, expenses } = useData();
-  const now = new Date();
+  const today = todayISO();
   // Kỳ báo cáo — nhớ localStorage. Mặc định GIỮ "Năm nay": báo cáo này dạng năm (biểu đồ + nhóm theo tháng)
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem("qws_kt_period") || "{}") || {}; } catch { return {}; } }, []);
   const [preset, setPreset0] = useState(() => (PRESETS.some(([k]) => k === saved.preset) ? saved.preset : "thisYear"));
-  const [cf, setCf0] = useState(saved.cf || iso(new Date(now.getFullYear(), now.getMonth(), 1)));
-  const [ct, setCt0] = useState(saved.ct || iso(now));
+  const [cf, setCf0] = useState(saved.cf || `${today.slice(0, 7)}-01`);
+  const [ct, setCt0] = useState(saved.ct || today);
   const persist = (patch) => { try { localStorage.setItem("qws_kt_period", JSON.stringify({ preset, cf, ct, ...patch })); } catch {} };
   const setPreset = (v) => { setPreset0(v); persist({ preset: v }); };
   const setCf = (v) => { setCf0(v); persist({ cf: v }); };
   const setCt = (v) => { setCt0(v); persist({ ct: v }); };
   const [compare, setCompare] = useState(true);
 
-  const { from, to: to0 } = periodFor(preset, cf, ct);
+  const { from, to: to0 } = vnPeriod(preset, cf, ct, today);
   // 01/11: kỳ chứa hôm nay chỉ tính TỚI HÔM NAY (doanh thu khớp chi phí — đợt nhập trước ngày tương lai không làm lãi ảo);
   // kỳ so sánh cắt cùng số ngày cho công bằng
-  const today = todayISO(), to = to0 > today && from <= today ? today : to0;
-  const prev0 = prevPeriod(preset, from, to0);
-  const prev = to === to0 ? prev0 : { from: prev0.from, to: (() => { const d = new Date(prev0.from + "T00:00:00"); d.setDate(d.getDate() + Math.round((Date.parse(to) - Date.parse(from)) / 86400000)); const x = iso(d); return x < prev0.to ? x : prev0.to; })() };
-  const future = useMemo(() => (to === to0 ? [] : installmentsInRange(projects, iso(new Date(Date.parse(today + "T00:00:00") + 86400000)), to0)), [projects, to, to0, today]);
+  const to = to0 > today && from <= today ? today : to0;
+  const prev0 = vnPrevPeriod(preset, from, to0);
+  const prev = to === to0 ? prev0 : { from: prev0.from, to: (() => { const x = addDaysISO(prev0.from, Math.round((Date.parse(to) - Date.parse(from)) / 86400000)); return x < prev0.to ? x : prev0.to; })() };
+  const future = useMemo(() => (to === to0 ? [] : installmentsInRange(projects, addDaysISO(today, 1), to0)), [projects, to, to0, today]);
 
   const list = useMemo(() => installmentsInRange(projects, from, to), [projects, from, to]);
   const cur = useMemo(() => sumInstallments(list), [list]);
@@ -249,7 +229,7 @@ function KetoanReport() {
                 {open && (
                   <div className="space-y-2 border-t border-slate-100 p-2">
                     {g.items.map((x) => (
-                      <div key={x.id} className="rounded-xl border border-slate-100 p-3">
+                      <div key={x.key} className="rounded-xl border border-slate-100 p-3">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5"><Badge tone={CAT_TONE[x.service || x.category] || "slate"}>{x.service || x.category}</Badge><span className="truncate text-sm font-bold text-slate-800">{x.customerName}</span></div>
@@ -305,7 +285,7 @@ function KetoanReport() {
                       </td>
                     </tr>
                     {open && g.items.map((x) => (
-                      <tr key={x.id} className="hover:bg-slate-50/70">
+                      <tr key={x.key} className="hover:bg-slate-50/70">
                         <td className="px-5 py-3 whitespace-nowrap text-slate-500">{fmtDateVI(x.date)}</td>
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-2"><Badge tone={CAT_TONE[x.service || x.category] || "slate"}>{x.service || x.category}</Badge><span className="font-semibold text-slate-700">{x.customerName}</span></div>
@@ -354,8 +334,8 @@ function PayHistory({ item, onDelete }) {
   if (!ps.length) return <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-center text-[12px] text-slate-400">Chưa có lần thu nào.</div>;
   return (
     <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
-      {ps.map((p) => (
-        <div key={p.id} className="flex items-center gap-2 py-1 pl-3 pr-1">
+      {ps.map((p, i) => (
+        <div key={p.id || `#${i}`} className="flex items-center gap-2 py-1 pl-3 pr-1">
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-bold text-slate-700">{p.date ? fmtDateVI(p.date) : "Trước đây"}</div>
             {p.note && <div className="truncate text-[11px] text-slate-400">{p.note}</div>}
@@ -390,7 +370,8 @@ function CollectModal({ item, onClose, onSave, onDelete }) {
             <MoneyInput value={amt} onChange={setAmt} autoFocus className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-lg font-bold outline-none focus:border-indigo-400" placeholder="0" />
             <div className="mt-1.5 flex items-center justify-between text-[11px]">
               <button type="button" onClick={() => setAmt(String(remain))} className="font-bold text-indigo-600">Thu đủ ({formatShort(remain)})</button>
-              <span className="text-slate-400">Còn nợ sau thu: <b className="text-slate-600">{formatShort(remain - val)}</b></span>
+              {/* 03/12: gõ quá số còn nợ → báo rõ chỉ ghi tối đa phần còn nợ (trước tự cắt, không nói) */}
+              <span className={num(amt) > remain ? "font-semibold text-amber-600" : "text-slate-400"}>{num(amt) > remain ? `Chỉ ghi tối đa ${formatShort(remain)}` : <>Còn nợ sau thu: <b className="text-slate-600">{formatShort(remain - val)}</b></>}</span>
             </div>
             <div className="mt-3 grid grid-cols-[auto_1fr] gap-2">
               <DateField value={date} onChange={(v) => setDate(v || todayISO())} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
@@ -454,22 +435,26 @@ function DebtPanel() {
 
   const allInst = useMemo(() => allInstallments(projects), [projects]);
   // Đợt đang mở popup — lấy bản MỚI NHẤT từ store để lịch sử cập nhật ngay khi xoá/thu
-  const live = collect ? allInst.find((x) => x.id === collect.id && x.projectId === collect.projectId) || collect : null;
+  const live = collect ? allInst.find((x) => x.key === collect.key) || collect : null;
+  // 03/12: đợt thiếu mã (dữ liệu rất cũ, chưa tải lại) → không ghi, tránh sửa nhầm mọi đợt thiếu mã của dự án
+  const noId = (it) => { if (it?.id != null && it.id !== "") return false; setToast?.({ text: "Đợt này chưa có mã — tải lại trang rồi thu lại", at: Date.now() }); return true; };
   const addPay = (it, val, date, note) => {
     const amount = Math.min(num(it.debt), val);
-    if (amount <= 0) return;
+    if (amount <= 0 || noId(it)) return;
     updateInstallment(it.projectId, it.id, { payments: [...storedPays(it), { id: payId(), date: date || todayISO(), amount, note: note || "" }], collected: num(it.collected) + amount });
   };
   const doCollect = (val, date, note) => { addPay(live, val, date, note); setCollect(null); };
   const collectFull = (it) => addPay(it, num(it.debt), todayISO(), "Thu đủ");
   const delPay = async (it, p) => {
+    if (noId(it)) return;
     if (!(await ask(`Xoá lần thu ${formatVND(Math.abs(p.amount))}${p.date ? ` ngày ${fmtDateVI(p.date)}` : ""}?\nĐã thu của đợt sẽ tính lại, công nợ tăng tương ứng.`))) return;
     if (p.legacy) updateInstallment(it.projectId, it.id, { collected: paySum(storedPays(it)) }); // bỏ phần "đã thu trước đây"
-    else { const rest = storedPays(it).filter((q) => q.id !== p.id); updateInstallment(it.projectId, it.id, { payments: rest, collected: Math.max(0, num(it.collected) - num(p.amount)) }); }
+    // 03/12: lần thu cũ thiếu id → xoá đúng 1 dòng (trước xoá mọi dòng thiếu id)
+    else { const rest = storedPays(it).filter((q) => (p.id ? q.id !== p.id : q !== p)); updateInstallment(it.projectId, it.id, { payments: rest, collected: Math.max(0, num(it.collected) - num(p.amount)) }); }
   };
   // Các lần thu gần đây (mọi đợt, kể cả đã thu đủ) để xem/xoá nhầm
   const [moreHist, setMoreHist] = useState(false);
-  const recentPays = useMemo(() => allInst.flatMap((x) => storedPays(x).map((p) => ({ p, x }))).sort((a, b) => (b.p.date || "").localeCompare(a.p.date || "")), [allInst]);
+  const recentPays = useMemo(() => allInst.flatMap((x) => storedPays(x).map((p, i) => ({ p, x, k: `${x.key}:${p.id || `#${i}`}` }))).sort((a, b) => (b.p.date || "").localeCompare(a.p.date || "")), [allInst]);
 
   return (
     <div className="space-y-4">
@@ -508,7 +493,7 @@ function DebtPanel() {
                   {open && (
                     <div className="divide-y divide-slate-50 border-t border-slate-100">
                       {g.items.map((x) => (
-                        <div key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:flex-nowrap sm:gap-3 sm:px-4">
+                        <div key={x.key} className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-3 sm:flex-nowrap sm:gap-3 sm:px-4">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5"><Badge tone={CAT_TONE[x.service || x.category] || "slate"}>{x.service || x.category}</Badge><span className="truncate text-sm font-semibold text-slate-700">{x.projectName}</span></div>
                             <div className="text-[11px] text-slate-400 sm:truncate">{lateDays(x) > 0 && <b className={`mr-1 rounded px-1 py-0.5 font-extrabold ${x.snooze ? "bg-slate-100 text-slate-500" : "bg-rose-100 text-rose-600"}`}>{x.snooze ? "đã gác nhắc" : `quá hạn ${lateDays(x)} ngày`}</b>}{x.label} · {fmtDateVI(x.date)} · đã thu {formatShort(x.collected)}/{formatShort(x.contractValue)}{storedPays(x).length > 0 && <button onClick={() => setCollect(x)} className="ml-1 font-bold text-indigo-500 hover:underline">· {storedPays(x).length} lần thu</button>}</div>
@@ -537,8 +522,8 @@ function DebtPanel() {
         <Card className="!p-0 overflow-hidden">
           <div className="flex items-center gap-1.5 px-4 pb-2 pt-3.5 text-sm font-extrabold text-slate-800"><History size={15} className="text-indigo-500" /> Lịch sử thu nợ <Badge tone="slate">{recentPays.length}</Badge></div>
           <div className="divide-y divide-slate-50">
-            {(moreHist ? recentPays : recentPays.slice(0, 10)).map(({ p, x }) => (
-              <div key={x.id + p.id} className="flex items-center gap-2 py-1.5 pl-4 pr-2">
+            {(moreHist ? recentPays : recentPays.slice(0, 10)).map(({ p, x, k }) => (
+              <div key={k} className="flex items-center gap-2 py-1.5 pl-4 pr-2">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-bold text-slate-700">{x.customerName || "Khách lẻ"} <span className="font-semibold text-slate-400">· {x.projectName}</span></div>
                   <div className="truncate text-[11px] text-slate-400">{fmtDateVI(p.date)} · {x.label}{p.note ? ` · ${p.note}` : ""}</div>

@@ -163,30 +163,53 @@ export async function loadBank(days = 120) {
   if (acc.error) throw new Error(acc.error.message);
   return { accounts: acc.data || [], txs, listener: hb.data || null, days };
 }
+// 03/12: bộ nhớ đệm DÙNG CHUNG cho mọi trang đọc ngân hàng (Quỹ, Chi phí, Thụ động, Tài sản, Đối soát) — trước mỗi trang/thẻ
+// tự gọi loadBank (6 truy vấn trang 1000 dòng mỗi lần). Đã đọc đủ số ngày cần + còn mới (≤ 60 giây) → dùng lại; đang đọc dở → chờ chung.
+// Mọi lần GHI (danh mục, tên, số dư, thêm/xoá giao dịch) xoá bộ nhớ đệm → lần đọc sau lấy số mới.
+let bankCache = null; // { days, at, promise }
+export function invalidateBankCache() { bankCache = null; }
+export function loadBankCached(days = 120, { force = false, maxAge = 60_000, now = Date.now() } = {}) {
+  if (!force && bankCache && bankCache.days >= days && now - bankCache.at < maxAge) return bankCache.promise;
+  const want = Math.max(days, force && bankCache ? bankCache.days : 0); // tải lại tay: giữ đủ số ngày trang khác đang cần
+  const entry = { days: want, at: now, promise: null };
+  entry.promise = loadBank(want).catch((e) => { if (bankCache === entry) bankCache = null; throw e; });
+  bankCache = entry;
+  return entry.promise;
+}
 export async function setTxCat(id, cat) {
+  invalidateBankCache();
   const { error } = await supabase.from("qws_bank_tx").update({ cat: cat || null, status: "done", handled_at: new Date().toISOString() }).eq("id", id);
+  invalidateBankCache(); // cả SAU khi ghi: trang khác đọc trong lúc đang ghi không giữ số cũ
   if (error) throw new Error(error.message);
 }
 export async function saveAccount(tail, patch) {
+  invalidateBankCache();
   const { error } = await supabase.from("qws_bank_accounts").upsert({ tail, ...patch, updated_at: new Date().toISOString() }, { onConflict: "owner_id,tail" });
+  invalidateBankCache();
   if (error) throw new Error(error.message);
 }
 // Ghi giao dịch thêm từ ảnh / nhập tay. Trùng mã (đã ghi từ cùng ảnh) thì bỏ qua → trả số dòng ghi mới
 export async function addBankTx(rows) {
   if (!rows.length) return 0;
+  invalidateBankCache();
   const uid = (await supabase.auth.getSession()).data?.session?.user?.id;
   if (!uid) throw new Error("Phiên đăng nhập hết hạn, tải lại trang");
   const { data, error } = await supabase.from("qws_bank_tx").upsert(rows.map((r) => ({ ...r, owner_id: uid })), { onConflict: "owner_id,msg_id", ignoreDuplicates: true }).select("id");
+  invalidateBankCache();
   if (error) throw new Error(error.message);
   return (data || []).length;
 }
 export async function deleteBankTx(id) {
+  invalidateBankCache();
   const { error } = await supabase.from("qws_bank_tx").delete().eq("id", id).or("msg_id.like.img:*,msg_id.like.tay:*,msg_id.like.snap:*");
+  invalidateBankCache();
   if (error) throw new Error(error.message);
 }
 // Đổi tên / xoá danh mục chi → giao dịch ngân hàng đang gắn tên cũ đi theo (null = về chưa phân loại)
 export async function renameBankCat(oldName, newName) {
+  invalidateBankCache();
   const { error } = await supabase.from("qws_bank_tx").update({ cat: newName || null }).eq("cat", oldName);
+  invalidateBankCache();
   if (error) throw new Error(error.message);
 }
 
@@ -225,4 +248,40 @@ export function combinedSpend(fundRows, bankTxs, { from, to, spendTail = null, i
     bank -= t.amount; add(t.cat, "bank", -t.amount);
   }
   return { fund, bank, total: fund + bank, byCat: [...by.values()].sort((a, b) => b.fund + b.bank - (a.fund + a.bank)) };
+}
+
+// 03/12: ĐỐI CHIẾU TK chi tiêu (CHỈ ĐỌC, không tự sửa gì). Quỹ phân bổ lợi nhuận là tiền khác loại → KHÔNG gộp vào đây.
+// Mốc số dư THẬT = dòng có số dư (tin ngân hàng Zalo kèm số dư / chốt số dư từ ảnh, sửa tay) + số dư ban đầu.
+// Giữa 2 mốc liên tiếp: app tính = mốc trước + các giao dịch đã ghi không kèm số dư (ảnh / nhập tay) + số tiền của chính mốc sau (nếu là tin Zalo).
+// Lệch = số dư thật − app tính → dương: có tiền VÀO chưa ghi; âm: có tiền RA chưa ghi (hoặc ghi trùng).
+export function spendRecon(account, txs, tail) {
+  if (!tail) return { status: "noTail" };
+  const t0 = (iso) => new Date(iso).getTime();
+  const mine = (txs || []).filter((t) => t.account_tail === tail && t.sent_at);
+  const pts = mine.filter((t) => t.balance != null).map((t) => ({ at: t.sent_at, balance: Number(t.balance), amount: isSnap(t) ? 0 : Number(t.amount) || 0, id: t.id, source: isSnap(t) ? t.content || "Chốt số dư" : "Tin ngân hàng (Zalo)" }));
+  if (account?.opening_at && account.opening_balance != null && !pts.some((p) => Math.abs(t0(p.at) - t0(account.opening_at)) < 1000)) {
+    pts.push({ at: new Date(account.opening_at).toISOString(), balance: Number(account.opening_balance), amount: 0, id: "_open", source: "Số dư ban đầu" });
+  }
+  if (!pts.length) return { status: "noReal" };
+  pts.sort((a, b) => t0(a.at) - t0(b.at) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
+  const flows = mine.filter((t) => t.balance == null && t.amount);
+  const sumIn = (from, to) => flows.reduce((s, t) => { const x = t0(t.sent_at); return x > from && (to == null || x <= to) ? s + Number(t.amount) : s; }, 0);
+  const gaps = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const expected = a.balance + sumIn(t0(a.at), t0(b.at)) + b.amount;
+    gaps.push({ at: b.at, fromAt: a.at, expected, real: b.balance, gap: b.balance - expected, source: b.source });
+  }
+  const last = pts[pts.length - 1];
+  const after = flows.filter((t) => t0(t.sent_at) > t0(last.at));
+  const lastGap = gaps[gaps.length - 1] || null;
+  return {
+    status: "ok",
+    real: { balance: last.balance, at: last.at, source: last.source },
+    app: lastGap ? { balance: lastGap.expected, at: last.at, fromAt: lastGap.fromAt } : null, // app tính tới lúc có số dư thật mới nhất
+    gap: lastGap ? lastGap.gap : null,
+    now: { balance: last.balance + sumIn(t0(last.at), null), at: after.length ? after.map((t) => t.sent_at).sort().pop() : last.at, extra: after.length },
+    gaps: gaps.filter((g) => Math.abs(g.gap) >= 1).slice(-5).reverse(), // 5 lần lệch gần nhất (mới → cũ)
+    points: pts.length,
+  };
 }

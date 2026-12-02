@@ -1,11 +1,13 @@
 // 11/11: Đối soát cuối tháng — tóm tắt tiền vào / ra, số dư quỹ đầu & cuối tháng, cảnh báo lệch + checklist chốt sổ.
 // Checklist lưu ở settings.monthClose[yyyy-mm] (đồng bộ cùng dữ liệu app, chỉ chủ tick được).
-import { useMemo, useState } from "react";
-import { AlertTriangle, AlertCircle, Info, CheckCircle2, CheckSquare, Square, ArrowDownToLine, ArrowUpFromLine, Sparkles } from "lucide-react";
-import { Card, Badge, formatShort } from "../components/ui.jsx";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, AlertCircle, Info, CheckCircle2, CheckSquare, Square, ArrowDownToLine, ArrowUpFromLine, Sparkles, Landmark, RefreshCw } from "lucide-react";
+import { Card, Badge, formatShort, formatVND } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
-import { todayISO, fmtDateVI } from "../lib/format.js";
+import { fmtDateVI } from "../lib/format.js";
+import { vnToday as todayISO } from "../lib/vnTime.js"; // 03/12: tháng / hôm nay theo giờ VN
 import { monthRecon, reconMonths, monthName, monthKeyOf, shiftMonth, CLOSE_CHECKS } from "../lib/ketoanMonthly.js";
+import { loadBankCached, spendRecon } from "../lib/bank.js";
 
 const TONE_BG = { indigo: "bg-indigo-500", emerald: "bg-emerald-500", rose: "bg-rose-500", sky: "bg-sky-500", amber: "bg-amber-500", violet: "bg-violet-500", teal: "bg-teal-500", pink: "bg-pink-500" };
 const LEVEL = {
@@ -13,6 +15,81 @@ const LEVEL = {
   warn: ["bg-amber-50 text-amber-700", AlertCircle],
   info: ["bg-slate-50 text-slate-600", Info],
 };
+
+const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "2-digit" }) : "—");
+const signedVND = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + formatVND(Math.abs(v));
+
+// 03/12: ĐỐI CHIẾU tài khoản chi tiêu hằng ngày ↔ số dư ngân hàng thật. CHỈ ĐỌC — không tự điều chỉnh gì.
+// Quỹ phân bổ lợi nhuận (Quỹ công ty / quỹ cá nhân) là tiền khác loại → không gộp vào đây. Mục đích: thấy ngay giao dịch quên ghi / ghi trùng.
+export function SpendBankCheck({ tail }) {
+  const [st, setSt] = useState({ data: null, err: "", busy: false });
+  const load = useCallback(async (force = false) => {
+    if (!tail) return;
+    setSt((x) => ({ ...x, busy: true }));
+    try { const data = await loadBankCached(120, { force }); setSt({ data, err: "", busy: false }); }
+    catch (e) { setSt((x) => ({ ...x, err: e?.message || "Không đọc được ngân hàng", busy: false })); }
+  }, [tail]);
+  useEffect(() => { load(); }, [load]);
+  const acc = (st.data?.accounts || []).find((a) => a.tail === tail) || null;
+  const r = useMemo(() => (st.data ? spendRecon(acc, st.data.txs, tail) : null), [st.data, acc, tail]);
+  const name = acc?.name ? (String(acc.name).includes(tail || "") ? acc.name : `${acc.name} ••${tail}`) : `••${tail}`;
+  const gapTone = (g) => (Math.abs(g) < 1 ? "text-emerald-600" : "text-rose-600");
+  return (
+    <Card>
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 text-base font-extrabold text-slate-900"><Landmark size={16} className="shrink-0 text-rose-600" /> Đối chiếu TK chi tiêu ↔ ngân hàng</h2>
+          <p className="mt-0.5 text-[11px] text-slate-400">Chỉ đọc · so số app tính từ giao dịch đã ghi với số dư thật — quỹ phân bổ lợi nhuận là tiền khác, không gộp</p>
+        </div>
+        {tail && <button onClick={() => load(true)} disabled={st.busy} aria-label="Đọc lại số dư ngân hàng" title="Đọc lại" className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={st.busy ? "animate-spin" : ""} /></button>}
+      </div>
+      {!tail ? (
+        <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600">Chưa chọn tài khoản chi tiêu hằng ngày. Vào tab <b>Quỹ</b>, bấm biểu tượng túi mua sắm ở thẻ tài khoản ngân hàng để đặt.</div>
+      ) : st.err && !st.data ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[13px] font-semibold text-rose-700">Chưa đọc được ngân hàng: {st.err}<button onClick={() => load(true)} className="rounded-lg bg-white px-2 py-1 text-xs font-bold ring-1 ring-rose-200 hover:bg-rose-100">Thử lại</button></div>
+      ) : !r ? (
+        <div className="flex items-center gap-2 py-3 text-sm text-slate-400"><RefreshCw size={14} className="animate-spin" /> Đang đọc số dư {name}…</div>
+      ) : r.status === "noReal" ? (
+        <div className="rounded-xl bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600">{name} chưa có số dư thật nào (tin ngân hàng kèm số dư / ảnh chốt số dư) trong 120 ngày — cập nhật số dư ở tab Quỹ để đối chiếu.</div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-3">
+            <div className="min-w-0 rounded-xl bg-slate-50 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-slate-500">App tính</div>
+              <div className="mt-0.5 break-words text-base font-extrabold tabular-nums text-slate-800">{r.app ? formatVND(r.app.balance) : "—"}</div>
+              <div className="text-[11px] leading-snug text-slate-400">{r.app ? <>mốc {timeVN(r.app.fromAt)} + giao dịch đã ghi, tới {timeVN(r.app.at)}</> : "cần ít nhất 2 mốc số dư"}</div>
+            </div>
+            <div className="min-w-0 rounded-xl bg-slate-50 p-2.5">
+              <div className="text-[10px] font-bold uppercase text-slate-500">Số dư thật mới nhất</div>
+              <div className="mt-0.5 break-words text-base font-extrabold tabular-nums text-slate-800">{formatVND(r.real.balance)}</div>
+              <div className="text-[11px] leading-snug text-slate-400">{timeVN(r.real.at)} · {r.real.source}</div>
+            </div>
+            <div className={`min-w-0 rounded-xl p-2.5 ${r.gap == null ? "bg-slate-50" : Math.abs(r.gap) < 1 ? "bg-emerald-50" : "bg-rose-50"}`}>
+              <div className="text-[10px] font-bold uppercase text-slate-500">Lệch</div>
+              <div className={`mt-0.5 break-words text-base font-extrabold tabular-nums ${r.gap == null ? "text-slate-400" : gapTone(r.gap)}`}>{r.gap == null ? "—" : Math.abs(r.gap) < 1 ? "Khớp" : signedVND(r.gap)}</div>
+              <div className="text-[11px] leading-snug text-slate-500">{r.gap == null ? "" : Math.abs(r.gap) < 1 ? "giao dịch đã ghi đủ" : r.gap > 0 ? "có tiền VÀO chưa ghi" : "có tiền RA chưa ghi (hoặc ghi trùng)"}</div>
+            </div>
+          </div>
+          {r.now.extra > 0 && <div className="mt-2 text-[12px] text-slate-500">Sau mốc số dư thật đã ghi thêm {r.now.extra} giao dịch → app ước tính hiện có <b className="tabular-nums text-slate-800">{formatVND(r.now.balance)}</b> ({timeVN(r.now.at)}).</div>}
+          {r.gaps.length > 0 && (
+            <div className="mt-3">
+              <div className="mb-1 text-[11px] font-bold uppercase text-slate-400">Các lần lệch gần đây</div>
+              <div className="divide-y divide-slate-50 rounded-xl border border-slate-100">
+                {r.gaps.map((g) => (
+                  <div key={g.at} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-[12px]">
+                    <span className="min-w-0 flex-1 text-slate-500">{timeVN(g.fromAt)} → {timeVN(g.at)}</span>
+                    <b className={`tabular-nums ${gapTone(g.gap)}`}>{signedVND(g.gap)}</b>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-400">Lệch trong khoảng nào thì xem lại giao dịch ngân hàng khoảng đó rồi thêm ở tab Quỹ → Lịch sử chi tiêu → Thêm giao dịch.</p>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
 
 export default function FundRecon() {
   const { projects, expenses, funds, fundTx, settings, setSettings, isOwner, setToast } = useData();
@@ -116,6 +193,8 @@ export default function FundRecon() {
           </div>
         )}
       </Card>
+
+      {isOwner && <SpendBankCheck tail={settings?.bankSpendTail || null} />}
 
       {/* Checklist chốt sổ */}
       <Card>

@@ -5,9 +5,10 @@ import FundRecon from "./FundRecon.jsx";
 import BankAccounts from "../components/funds/BankAccounts.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { debtToDate, expensesInRange, fundBalance, grossProfitToDate, monthlyFundInflow, monthlyGrossProfit, monthlyOpex, projectYears } from "../lib/selectors.js";
-import { fmtDateVI, todayISO } from "../lib/format.js";
+import { fmtDateVI } from "../lib/format.js";
+import { vnToday as todayISO } from "../lib/vnTime.js"; // 03/12: hôm nay theo giờ VN (quỹ công ty, lịch chuyển)
 import { useData } from "../lib/store.jsx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AllocateModal, ExpenseImageModal, FundModal, ScheduleModal, SpendCatManager, TransferModal, TxEditModal, TxModal } from "../components/funds/FundModals.jsx";
 import { Fold, FundDetail } from "../components/funds/FundDetail.jsx";
 import { TONE_BG, TONE_GRAD, catTone, everyLabel, nextOcc, num, pendingOccs, plainVi } from "../components/funds/fundUtil.js";
@@ -120,11 +121,20 @@ function FundsMain() {
   // Lịch chuyển định kỳ: kỳ đã đến hạn (chờ xác nhận) + danh sách lịch
   const schedules = fundSchedules || [];
   const due = useMemo(() => schedules.map((sc) => ({ sc, occs: pendingOccs(sc, today) })).filter((d) => d.occs.length > 0), [schedules, today]);
+  // 03/12: bấm "Chuyển ngay" 2 lần nhanh (trước khi banner kịp ẩn) → tạo 2 cặp phiếu chuyển. Nhớ kỳ đã xử lý trong phiên này.
+  const ranOcc = useRef(new Set());
+  const runOnce = (sc, occ, skip) => {
+    const k = `${sc.id}|${occ}`;
+    if (ranOcc.current.has(k) || (sc.lastDone || "") >= occ) return;
+    ranOcc.current.add(k);
+    if (skip) skipFundSchedule(sc.id, occ);
+    else { runFundSchedule(sc.id, occ); setToast?.({ text: `Đã chuyển ${formatShort(sc.amount)} · ${fundName(sc.fromId)} → ${fundName(sc.toId)}`, at: Date.now() }); }
+  };
   const detailFund = (funds || []).find((f) => f.id === detailId);
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {!canW && <div className="mx-3 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[12px] font-semibold text-slate-600 sm:mx-0">Bạn chỉ có quyền <b>xem</b> Quỹ & dòng tiền — các nút nạp / chi / chuyển sẽ không lưu.</div>}
+      {!canW && <div className="mx-3 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[12px] font-semibold text-slate-600 sm:mx-0">Bạn chỉ có quyền <b>xem</b> Quỹ & dòng tiền — các nút nạp / chi / chuyển đã ẩn.</div>}
       {/* Banner: lịch chuyển đã đến hạn (chờ xác nhận) */}
       {canW && due.length > 0 && (
         <div className="rounded-none border-y border-amber-200 sm:rounded-2xl sm:border bg-gradient-to-r from-amber-50 to-orange-50 p-4">
@@ -144,8 +154,8 @@ function FundsMain() {
                     <div className="text-[11px] text-slate-400">Đến hạn {fmtDateVI(occ)}{occs.length > 1 ? ` · còn ${occs.length - 1} kỳ quá hạn` : ""}</div>
                   </div>
                   <div className="flex shrink-0 gap-1.5">
-                    <button onClick={() => runFundSchedule(sc.id, occ)} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-xs font-bold text-white shadow"><ArrowLeftRight size={13} /> Chuyển ngay</button>
-                    <button onClick={() => skipFundSchedule(sc.id, occ)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50"><SkipForward size={13} /> Bỏ qua</button>
+                    <button onClick={() => runOnce(sc, occ)} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-xs font-bold text-white shadow"><ArrowLeftRight size={13} /> Chuyển ngay</button>
+                    <button onClick={() => runOnce(sc, occ, true)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50"><SkipForward size={13} /> Bỏ qua</button>
                   </div>
                 </div>
               );
@@ -187,7 +197,7 @@ function FundsMain() {
               </div>
             </div>
             <div className="flex shrink-0 gap-2">
-              <button onClick={() => setAllocOpen(true)} className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-indigo-700 shadow hover:bg-indigo-50"><Sparkles size={15} /> Phân bổ</button>
+              {canW && <button onClick={() => setAllocOpen(true)} className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-indigo-700 shadow hover:bg-indigo-50"><Sparkles size={15} /> Phân bổ</button>}
               <button onClick={() => setDetailId(companyFund.id)} className="rounded-xl border border-white/30 px-3 py-2 text-sm font-bold text-white hover:bg-white/10">Chi tiết</button>
             </div>
           </div>
@@ -200,8 +210,8 @@ function FundsMain() {
           <h2 className="min-w-0 text-base font-extrabold text-slate-900">{isOwner ? "Quỹ phân bổ lợi nhuận" : "Các quỹ cá nhân"} <span className="text-slate-400">({personalWithBal.length})</span> · Tổng <span className="text-indigo-600">{formatShort(totalPersonal)}</span></h2>
           <div className="flex flex-wrap items-center gap-2">
             {pctTotal !== 100 && personalWithBal.length > 0 && <Badge tone={pctTotal > 100 ? "rose" : "amber"}>Tổng % = {pctTotal}</Badge>}
-            {allWithBal.length >= 2 && <button onClick={() => setTransferInit({})} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><ArrowLeftRight size={15} /> Chuyển quỹ</button>}
-            <button onClick={() => setFundModal({})} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><Plus size={15} /> Thêm quỹ</button>
+            {canW && allWithBal.length >= 2 && <button onClick={() => setTransferInit({})} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><ArrowLeftRight size={15} /> Chuyển quỹ</button>}
+            {canW && <button onClick={() => setFundModal({})} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><Plus size={15} /> Thêm quỹ</button>}
           </div>
         </div>
 
@@ -213,10 +223,10 @@ function FundsMain() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {personalWithBal.map((f) => (
               <div key={f.id} className="card group relative flex flex-col p-4">
-                <span className="absolute right-3 top-3 z-10 flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                {canW && <span className="absolute right-3 top-3 z-10 flex items-center gap-1 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
                   <button aria-label="Sửa" title="Sửa" onClick={() => setFundModal(f)} className="rounded-lg p-2 sm:p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"><Pencil size={15} /></button>
                   <button aria-label="Xoá" title="Xoá" onClick={async () => { if (await ask(`Xoá quỹ "${f.name}" và toàn bộ giao dịch của quỹ?`)) deleteFund(f.id); }} className="rounded-lg p-2 sm:p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button>
-                </span>
+                </span>}
                 <button onClick={() => setDetailId(f.id)} className="flex flex-col text-left">
                   <div className="flex items-center gap-2.5">
                     <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-lg ${TONE_GRAD[f.color] || TONE_GRAD.indigo}`}><PiggyBank size={18} /></span>
@@ -229,11 +239,11 @@ function FundsMain() {
                   {f.note && <div className="mt-0.5 truncate text-[11px] text-slate-400">{f.note}</div>}
                   <div className="mt-1 text-[11px] font-semibold text-indigo-500">{(fundTx || []).filter((t) => t.fundId === f.id).length} giao dịch · Xem lịch sử →</div>
                 </button>
-                <div className="mt-3 flex gap-2">
+                {canW && <div className="mt-3 flex gap-2">
                   <button onClick={() => setTxModal({ fund: f, type: "in" })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-50 py-2 text-xs font-bold text-emerald-600 hover:bg-emerald-100"><ArrowDownToLine size={14} /> Nạp</button>
                   <button onClick={() => setTxModal({ fund: f, type: "out" })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-50 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100"><ArrowUpFromLine size={14} /> Chi</button>
                   <button onClick={() => setImgFund(f)} title="Ghi giao dịch từ ảnh (nạp/chi)" className="flex shrink-0 items-center justify-center rounded-xl bg-fuchsia-50 px-2.5 text-fuchsia-600 hover:bg-fuchsia-100"><Camera size={15} /></button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>

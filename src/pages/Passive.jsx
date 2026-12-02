@@ -7,7 +7,8 @@ import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Link2, Pencil, 
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
-import { internalIds, loadBank, vnDay, vnMonth } from "../lib/bank.js";
+import { daysToCover, internalIds, loadBankCached, vnDay, vnMonth } from "../lib/bank.js";
+import { diffPatch } from "../lib/financeUtil.js";
 import { EVERY, PASSIVE_TYPES, coverage, goalProgress, lastMonths, matchSource, monthStatus, monthlyPassive, monthlySpend, normPassive, receipts, shiftMonth, sourceYield } from "../lib/passive.js";
 
 const monthVi = (m) => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
@@ -117,11 +118,15 @@ export default function Passive() {
   const [incModal, setIncModal] = useState(null);
   const [goalModal, setGoalModal] = useState(false);
 
-  const load = useCallback(async () => {
+  // 03/12: đọc đủ 12 tháng gần nhất + tháng đang xem (trước cố định 400 ngày → lùi quá 13 tháng ra số 0), qua bộ nhớ đệm dùng chung
+  const oldest = [month, shiftMonth(thisMonth, -11)].sort()[0];
+  const need = daysToCover(oldest);
+  const load = useCallback(async (force = false) => {
     setBusy(true);
-    try { setBank(await loadBank(400)); setErr(""); } catch (e) { setErr(e.message || "Không đọc được giao dịch ngân hàng"); } finally { setBusy(false); }
-  }, []);
+    try { setBank(await loadBankCached(need, { force })); setErr(""); } catch (e) { setErr(e.message || "Không đọc được giao dịch ngân hàng"); } finally { setBusy(false); }
+  }, [need]);
   useEffect(() => { load(); }, [load]);
+  const loading = !bank && !err; // chưa có số ngân hàng → đừng báo "trễ hẹn" / cho bấm "Đã nhận" (dễ ghi trùng)
 
   const txs = useMemo(() => bank?.txs || [], [bank]);
   const accounts = useMemo(() => bank?.accounts || [], [bank]);
@@ -159,10 +164,11 @@ export default function Passive() {
         <div className="flex flex-wrap items-center gap-2">
           {hasSources && <button onClick={() => setIncModal({})} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><Plus size={15} /> Ghi tiền về</button>}
           <button onClick={() => setSrcModal({})} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm nguồn thu</button>
-          <button onClick={load} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
+          <button onClick={() => load(true)} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
-      {err && <div className="mx-3 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được giao dịch ngân hàng: {err} — số tiền về từ ngân hàng tạm chưa tính.</div>}
+      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được giao dịch ngân hàng: {err} — {bank ? "đang hiện số lần đọc trước." : "số tiền về từ ngân hàng tạm chưa tính."}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
+      {loading && hasSources && <div className="mx-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 sm:mx-0"><RefreshCw size={13} className="animate-spin" /> Đang đọc tiền về từ ngân hàng — số "đã về" và trạng thái trễ hẹn sẽ cập nhật sau ít giây.</div>}
 
       {!hasSources ? (
         <Card>
@@ -227,7 +233,7 @@ export default function Passive() {
                       <div className="font-extrabold text-slate-900">{formatShort(r.received)}{r.expected > 0 && <span className="font-semibold text-slate-400"> / {formatShort(r.expected)}</span>}</div>
                       <Badge tone={tone}>{label}</Badge>
                     </div>
-                    {(r.status === "late" || r.status === "upcoming" || r.status === "short") && <button onClick={() => setIncModal({ sourceId: r.source.id, amount: Math.max(0, r.expected - r.received) || "", quick: month, quickBank: r.items.filter((x) => x.from === "bank").reduce((a, x) => a + x.amount, 0) })} className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50">Đã nhận</button>}
+                    {!loading && (r.status === "late" || r.status === "upcoming" || r.status === "short") && <button onClick={() => setIncModal({ sourceId: r.source.id, amount: Math.max(0, r.expected - r.received) || "", quick: month, quickBank: r.items.filter((x) => x.from === "bank").reduce((a, x) => a + x.amount, 0) })} className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50">Đã nhận</button>}
                   </div>
                 );
               })}
@@ -331,7 +337,8 @@ export default function Passive() {
         </>
       )}
 
-      {srcModal && <SourceModal src={srcModal.id ? srcModal : null} accounts={accounts} bankTxs={txs} onSave={(s) => { savePassiveSource(s); setToast?.({ text: s.id ? "Đã lưu nguồn thu" : `Đã thêm nguồn "${s.name}"` }); }} onClose={() => setSrcModal(null)} />}
+      {/* 03/12: sửa nguồn chỉ gửi trường đã đổi → máy khác vừa bật/tắt nguồn không bị ghi đè */}
+      {srcModal && <SourceModal src={srcModal.id ? srcModal : null} accounts={accounts} bankTxs={txs} onSave={(s) => { if (s.id) { const patch = diffPatch(srcModal, s); if (Object.keys(patch).length) savePassiveSource({ id: s.id, ...patch }); } else savePassiveSource(s); setToast?.({ text: s.id ? "Đã lưu nguồn thu" : `Đã thêm nguồn "${s.name}"` }); }} onClose={() => setSrcModal(null)} />}
       {incModal && <IncomeModal sources={passive.sources} init={incModal} onSave={(r) => { addPassiveIncome(r); setToast?.({ text: `Đã ghi +${formatShort(r.amount)}` }); }} onClose={() => setIncModal(null)} />}
       {goalModal && <GoalModal goal={passive.goal} onSave={setPassiveGoal} onClose={() => setGoalModal(false)} />}
     </div>

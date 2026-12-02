@@ -5,7 +5,8 @@ import { FUND_COLORS } from "../../data/seed.js";
 import { MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { aiReadExpense, imageToDataUrl } from "../../lib/ai.js";
 import { ask, guardClose, markDirty } from "../ConfirmDialog.jsx";
-import { todayISO } from "../../lib/format.js";
+import { vnToday as todayISO } from "../../lib/vnTime.js"; // 03/12: ngày mặc định theo giờ VN
+import { splitByPct as splitPct } from "../../lib/financeUtil.js";
 import { usePasteImages } from "../../lib/paste.js";
 import { useState } from "react";
 
@@ -95,7 +96,7 @@ export function FundModal({ initial, onClose, onSave }) {
           <input type="number" min="0" max="100" value={f.percent} onChange={(e) => set("percent", e.target.value)} className={inputCls} placeholder="VD: 30" /></label>
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="Mục đích của quỹ" /></label>
-        <button onClick={() => { if (f.name.trim()) { onSave({ ...f, name: f.name.trim(), percent: Number(f.percent) || 0 }); onClose(); } }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu quỹ</button>
+        <button onClick={() => { if (f.name.trim()) { onSave({ ...f, name: f.name.trim(), percent: Math.min(100, Math.max(0, Number(f.percent) || 0)) }); onClose(); } }} disabled={!f.name.trim()} className="w-full disabled:opacity-40 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu quỹ</button>
       </div>
     </div>
   );
@@ -118,7 +119,8 @@ export function TxModal({ fund, type, cats, onManage, onClose, onSave }) {
   const save = async () => {
     if (!valid.length) return;
     if (over && !(await ask(`Chi vượt số dư quỹ ${fund.name}\nSố dư ${formatVND(fund.balance)}, chi ${formatVND(total)} → quỹ âm ${formatVND(total - fund.balance)}.\nVẫn ghi khoản chi?`, { title: "Vượt số dư quỹ", ok: "Vẫn ghi", danger: true }))) return;
-    onSave(valid.map((r) => ({ fundId: fund.id, amount: num(r.amount), date: r.date, type, note: r.note.trim() || (isIn ? "Nạp tiền" : "Khoản chi"), ...(isIn ? {} : { cat: r.cat || "" }) })));
+    // 03/12: xoá trống ngày → hôm nay (phiếu không ngày bị loại khỏi thống kê chi)
+    onSave(valid.map((r) => ({ fundId: fund.id, amount: num(r.amount), date: r.date || todayISO(), type, note: r.note.trim() || (isIn ? "Nạp tiền" : "Khoản chi"), ...(isIn ? {} : { cat: r.cat || "" }) })));
     onClose();
   };
   return (
@@ -168,7 +170,7 @@ export function TxEditModal({ tx, fund, cats, onManage, onClose, onSave }) {
   const isIn = f.type === "in";
   const save = () => {
     if (num(f.amount) <= 0) return;
-    const patch = { amount: num(f.amount), date: f.date, note: f.note.trim() };
+    const patch = { amount: num(f.amount), date: f.date || tx.date || todayISO(), note: f.note.trim() };
     if (!isXfer) { patch.type = f.type; patch.cat = isIn ? "" : (f.cat || ""); }
     onSave(tx.id, patch);
     onClose();
@@ -227,7 +229,7 @@ export function TransferModal({ funds, initialFrom, onClose, onSave }) {
     if (!valid.length) return;
     // 02/12: chuyển vượt số dư quỹ nguồn → phải xác nhận rõ (trước chỉ hiện chữ đỏ, bấm là chuyển)
     if (over && !(await ask(`Chuyển vượt số dư quỹ ${fromFund?.name || "nguồn"}\nSố dư ${formatVND(balance)}, chuyển ${formatVND(total)} → quỹ nguồn âm ${formatVND(total - balance)}.\nVẫn chuyển?`, { title: "Vượt số dư quỹ", ok: "Vẫn chuyển", danger: true }))) return;
-    onSave(from, valid.map((r) => ({ toId: r.to, amount: num(r.amount), note: r.note.trim() })), date);
+    onSave(from, valid.map((r) => ({ toId: r.to, amount: num(r.amount), note: r.note.trim() })), date || todayISO());
     onClose();
   };
   return (
@@ -283,7 +285,7 @@ export function TransferModal({ funds, initialFrom, onClose, onSave }) {
 export function ScheduleModal({ initial, funds, onClose, onSave }) {
   const [f, setF] = useState(initial || { fromId: funds[0]?.id || "", toId: funds[1]?.id || funds[0]?.id || "", amount: "", every: "2week", startDate: todayISO(), note: "", active: true });
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
-  const bad = !f.fromId || !f.toId || f.fromId === f.toId || num(f.amount) <= 0;
+  const bad = !f.fromId || !f.toId || f.fromId === f.toId || num(f.amount) <= 0 || !f.startDate; // 03/12: thiếu ngày bắt đầu → lịch không bao giờ nhắc
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -327,15 +329,8 @@ export function AllocateModal({ funds, defaultAmount, maxAmount, onClose, onSave
   const start = Math.min(cap, Math.max(0, defaultAmount || 0));
   const [date, setDate] = useState(todayISO());
   const [amount, setAmount] = useState(String(start || ""));
-  // Chia theo %: các quỹ đầu làm tròn, quỹ CUỐI nhận phần dư → tổng luôn KHỚP total (hết lệch làm tròn)
-  const splitByPct = (total) => {
-    const out = {}; let acc = 0;
-    funds.forEach((f, i) => {
-      if (i === funds.length - 1) out[f.id] = Math.max(0, total - acc);
-      else { const v = Math.round((total * (f.percent || 0)) / 100); out[f.id] = v; acc += v; }
-    });
-    return out;
-  };
+  // 03/12: chia theo tỷ lệ % (lib/financeUtil.js) — tổng luôn KHỚP total; trước quỹ CUỐI nhận hết phần dư kể cả khi đặt 0%
+  const splitByPct = (total) => splitPct(total, funds);
   const [rows, setRows] = useState(() => splitByPct(start));
   const setTotal = (v) => { const t = num(v); setAmount(v); setRows(splitByPct(t)); };
   const allocated = Object.values(rows).reduce((a, b) => a + (Number(b) || 0), 0);
