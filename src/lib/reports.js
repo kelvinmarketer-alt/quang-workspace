@@ -184,20 +184,6 @@ export function adsSpendSummary(data) {
   return { spend: data.ads.reduce((a, x) => a + (Number(x.spend) || 0), 0), prev: data.ads.reduce((a, x) => a + (Number(x.prevSpend) || 0), 0), error: false };
 }
 
-// Phiếu thu gần đây = TIỀN ĐÃ THU THẬT, ngày ≤ hôm nay (giờ VN): mỗi lần thu trong đợt (payments[]) là 1 dòng;
-// đợt cũ chưa có payments mà "Đã thu" > tổng các lần thu → 1 dòng phần chênh, lấy ngày của đợt. Đợt ghi ngày tương lai / chưa thu → không hiện.
-export function recentReceipts(installments, { today = vnToday(), limit = 5, customerId = null } = {}) {
-  const out = [];
-  for (const x of installments || []) {
-    if (customerId && x.customerId !== customerId) continue;
-    const pays = Array.isArray(x.payments) ? x.payments.filter((p) => p && Number(p.amount) > 0) : [];
-    for (const p of pays) if (p.date && p.date <= today) out.push({ ...x, key: `${x.projectId}:${x.id}:${p.id || p.date}`, date: p.date, amount: Number(p.amount) });
-    const rest = (Number(x.collected) || 0) - pays.reduce((a, p) => a + Number(p.amount), 0);
-    if (rest > 0 && x.date && x.date <= today) out.push({ ...x, key: `${x.projectId}:${x.id}:_legacy`, amount: rest });
-  }
-  return out.sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
-}
-
 export function buildBrandRows({ customers = [], projects = [], tasks = [], data, links, reportLog = {}, today = vnToday() }) {
   const L = linkChannels(data, customers, links);
   const [m0, m1] = monthRange(), [p0, p1] = monthRange(new Date(), 1), mk = monthKey();

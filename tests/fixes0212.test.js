@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 import { vnToday, vnMonth, vnDaysAgo } from "../src/lib/vnTime.js";
 import { fold, foldIncludes } from "../src/lib/text.js";
 import { csvSplit, parseEventsCSV, parseEventsCSVDetailed, validateEvent, solarDate, generateCalendarEvents } from "../src/lib/events.js";
-import { squash, isFresh, settingsSig, reportKey, lateTasksFor, reportStatus, adsSpendSummary, channelError, recentReceipts } from "../src/lib/reports.js";
+import { squash, isFresh, settingsSig, reportKey, lateTasksFor, reportStatus, adsSpendSummary, channelError } from "../src/lib/reports.js";
+import { recentReceipts, collectedInRange } from "../src/lib/selectors.js";
 
 describe("vnTime", () => {
   it("lấy ngày theo giờ VN (UTC+7), không phải ngày UTC", () => {
@@ -96,5 +97,17 @@ describe("báo cáo: cache, chi QC, đếm chung", () => {
     const r = recentReceipts(inst, { today: "2026-12-02" });
     expect(r.map((x) => [x.key, x.date, x.amount])).toEqual([["p2:i3:a", "2026-11-25", 6], ["p3:i4:_legacy", "2026-11-01", 7]]);
     expect(recentReceipts(inst, { today: "2026-12-02", customerId: "c1" }).map((x) => x.id)).toEqual(["i4"]);
+  });
+});
+
+describe("thực thu trong kỳ (theo ngày thu)", () => {
+  it("cộng các lần thu có ngày thu trong kỳ, phần đã thu cũ lấy ngày đợt", () => {
+    const inst = [
+      { projectId: "p1", id: "i1", date: "2026-10-28", collected: 10, payments: [{ id: "a", date: "2026-10-30", amount: 4 }, { id: "b", date: "2026-11-03", amount: 6 }] },
+      { projectId: "p2", id: "i2", date: "2026-11-15", collected: 5 },
+      { projectId: "p3", id: "i3", date: "2026-11-20", collected: 0 },
+    ];
+    expect(collectedInRange(inst, "2026-11-01", "2026-11-30")).toBe(11);
+    expect(collectedInRange(inst, "2026-10-01", "2026-10-31")).toBe(4);
   });
 });

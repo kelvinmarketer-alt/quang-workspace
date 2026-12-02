@@ -7,12 +7,12 @@ import { RefreshCw, Printer, Sparkles, Loader2, ChevronDown, ArrowLeft, Check, C
 import { Badge, FitMoney, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import BrandJump from "../components/BrandJump.jsx";
-import { useReportData, buildBrandRows, linkChannels, monthKey, missingMeasure, reportCompleteness, completenessText, lateTasksFor, reportStatus, recentReceipts } from "../lib/reports.js";
+import { useReportData, buildBrandRows, linkChannels, monthKey, missingMeasure, reportCompleteness, completenessText, lateTasksFor, reportStatus } from "../lib/reports.js";
 import { MeasurePanel } from "../components/MeasureAlerts.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { AnswerCard, BrandAvatar } from "../components/ReportKit.jsx";
 export { BrandAvatar };
-import { allInstallments } from "../lib/selectors.js";
+import { allInstallments, recentReceipts } from "../lib/selectors.js";
 import { aiBrandReport } from "../lib/ai.js";
 import { fmtDateVI } from "../lib/format.js";
 import { vnToday } from "../lib/vnTime.js";
