@@ -21,6 +21,8 @@ export function reportPeriod(days = 30) {
 
 // Bỏ dấu + ký tự lạ → so tên (vuadonggoi.vn ↔ "Vua Đóng Gói")
 export const squash = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]/g, "");
+// TK quảng cáo → khách: gắn tay (cust) > "none" = sếp đã bỏ gắn (KHÔNG đoán lại theo tên, 02/12: trước bấm X xong tự gắn lại) > đoán theo tên
+export const adsCustomer = (a, customers) => (a.cust === "none" ? null : a.cust || guessCustomer(a.name, customers));
 export function guessCustomer(name, customers) {
   const a = squash(name); if (a.length < 3) return null;
   const hit = customers.find((c) => { const b = squash(c.name); return b.length >= 3 && (a.includes(b) || b.includes(a)); });
@@ -58,7 +60,7 @@ async function loadAll(P, settings, adsResults) {
     const accounts = (data.accounts || []).filter((a) => !a.error);
     const diag = diagnose(accounts, { targets: settings.adsTargets || {}, adsResults: adsResults || [], since: P.since, until: P.until });
     const v = new Map(diag.accounts.map((d) => [d.id, d]));
-    return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust || null,
+    return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust && a.cust !== "none" ? a.cust : null,
       spend: a.totals?.spend || 0, results: a.totals?.results || 0, prevSpend: a.prev?.spend ?? null, prevResults: a.prev?.results ?? null,
       verdict: v.get(a.id)?.verdict || null }));
   })().catch((e) => { errors.push("Quảng cáo: " + e.message); return []; });
@@ -138,7 +140,7 @@ export function linkChannels(data, customers, links = {}) {
   for (const s of data?.web || []) { const v = links.web?.[s.domain]; web[s.domain] = v === "none" ? null : v || guessCustomer(siteKey(s.domain), customers); }
   for (const p of data?.pages || []) { const v = links.page?.[p.id]; page[p.id] = v === "none" ? null : v || guessCustomer(p.name, customers); }
   const ads = {};
-  for (const a of data?.ads || []) ads[a.id] = a.cust || guessCustomer(a.name, customers);
+  for (const a of data?.ads || []) ads[a.id] = adsCustomer(a, customers);
   return { web, page, ads };
 }
 

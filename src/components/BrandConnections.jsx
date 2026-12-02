@@ -8,7 +8,7 @@ import { Megaphone, Globe, ThumbsUp, Plus, X, Loader2, Search, Save, KeyRound, G
 import { Badge } from "./ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { supabase } from "../lib/supabase.js";
-import { guessCustomer, siteKey, dropReportCache } from "../lib/reports.js";
+import { guessCustomer, adsCustomer, siteKey, dropReportCache } from "../lib/reports.js";
 import { listGoogleProps } from "../lib/google.js";
 import { buildSites } from "../lib/webData.js";
 import { listPages } from "../lib/fbPages.js";
@@ -50,7 +50,7 @@ function useChannels() {
   useEffect(() => { if (isOwner) reload(false); }, [isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
   const links = settings.reportLinks || {};
   const owner = {
-    ads: (a) => a.cust || guessCustomer(a.name, customerList),
+    ads: (a) => adsCustomer(a, customerList),
     web: (d) => { const v = links.web?.[d]; return v === "none" ? null : v || guessCustomer(siteKey(d), customerList); },
     page: (p) => { const v = links.page?.[p.id]; return v === "none" ? null : v || guessCustomer(p.name, customerList); },
   };
@@ -94,7 +94,7 @@ export default function BrandConnections({ customer, startOpen = 0 }) {
     catch (e) { setToast?.({ text: "Không lưu được: " + (e.message || e) }); }
     setBusy(null);
   };
-  const link = (kind, x, on) => (kind === "ads" ? adsUpdate(x, { cust: on ? cid : null }) : setLink(kind, keyOf(kind, x), on ? cid : "none"));
+  const link = (kind, x, on) => (kind === "ads" ? adsUpdate(x, { cust: on ? cid : "none" }) : setLink(kind, keyOf(kind, x), on ? cid : "none"));
   const jobs = projects.filter((p) => p.customerId === cid && (!p.status || p.status === "doing"));
   const gaps = lists ? jobs.map((p) => ({ p, g: jobGap(p, mine, cid) })) : [];
   const missing = gaps.filter((x) => x.g?.length && !skip[x.p.id]);

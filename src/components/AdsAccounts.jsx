@@ -26,8 +26,9 @@ function CustSelect({ value, onChange }) {
   return (
     <select value={value || ""} onChange={(e) => onChange(e.target.value || null)} title="Dự án của tài khoản — nhân viên chỉ được giao dự án này mới thấy" className={`${inputCls} min-w-[11rem] flex-1 sm:min-w-0 sm:max-w-44 sm:flex-none ${value ? "border-indigo-200 bg-indigo-50 font-bold text-indigo-700" : "text-slate-500"}`}>
       <option value="">Dự án: tự nhận theo tên</option>
+      <option value="none">Không thuộc dự án nào</option>
       {list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-      {value && !list.some((c) => String(c.id) === String(value)) && <option value={value}>(khách đã xoá)</option>}
+      {value && value !== "none" && !list.some((c) => String(c.id) === String(value)) && <option value={value}>(khách đã xoá)</option>}
     </select>
   );
 }
