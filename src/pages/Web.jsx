@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, useLocation, useNavigate } from "react-router-dom";
 import { Globe, RefreshCw, ArrowLeft, Sparkles, Loader2, AlertTriangle, TrendingUp, TrendingDown, EyeOff, Eye, ExternalLink, Lightbulb, Search, MousePointerClick, Users, Target, Info, Download } from "lucide-react";
 import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
@@ -6,12 +6,15 @@ import { Card, Badge, DateField } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { dropReportCache } from "../lib/reports.js";
 import { dropChannelCache } from "../lib/channelCache.js";
-import { buildSites, loadSiteSummary, loadSiteDetail, rangesOf, pctChange, expectedCtr, freshText, lagDays, latestOf, lastDataDate } from "../lib/webData.js";
+import { buildSites, loadSiteDetail, rangesOf, pctChange, expectedCtr, freshText, lagDays, latestOf, lastDataDate } from "../lib/webData.js";
 import { listGoogleProps } from "../lib/google.js";
+import { cached, clearWebCache, dropWebCache, hasErrors, useSiteSums } from "../lib/webSums.js";
+import { useVisibleRefresh } from "../lib/visibleRefresh.js";
 import { Star, Bot, CalendarClock } from "lucide-react";
 import { aiWebAnalysis } from "../lib/ai.js";
 import { downloadCSV } from "../lib/format.js";
 import InfoTip from "../components/InfoTip.jsx";
+import { ask } from "../components/ConfirmDialog.jsx";
 import { AnswerCard, Leaderboard, SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
 
 // ---------- định dạng ----------
@@ -63,14 +66,15 @@ export function RangePicker({ value, onChange }) {
   const btn =(on) => `shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${on ? "bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`;
   return (
     <>
-      {PERIODS.map(([k, l]) => <button key={k} onClick={() => { setOpen(false); onChange(makePeriod(k)); }} className={btn(!open && value?.key === k)}>{l}</button>)}
-      <button onClick={() => { setDraft({ since: value?.since, until: value?.until }); setOpen(true); }} className={btn(open || value?.key === "custom")}>Tuỳ chọn</button>
+      {/* 03/12: aria-pressed — trình đọc màn hình biết kỳ nào đang chọn */}
+      {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={!open && value?.key === k} onClick={() => { setOpen(false); onChange(makePeriod(k)); }} className={btn(!open && value?.key === k)}>{l}</button>)}
+      <button type="button" aria-pressed={open || value?.key === "custom"} aria-expanded={open} onClick={() => { setDraft({ since: value?.since, until: value?.until }); setOpen(true); }} className={btn(open || value?.key === "custom")}>Tuỳ chọn</button>
       {open && (
         <div className="flex w-full flex-wrap items-center gap-1.5 text-[12px] sm:w-auto">
           <DateField value={draft.since} onChange={(v) => setDraft((d) => ({ since: v, until: d.until < v ? v : d.until }))} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5" />
           <span className="text-slate-400">→</span>
           <DateField value={draft.until} onChange={(v) => setDraft((d) => ({ since: d.since > v ? v : d.since, until: v }))} className="rounded-lg border border-slate-200 bg-white px-2 py-1.5" />
-          <button onClick={() => onChange({ key: "custom", ...draft })} className="rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white">Xem</button>
+          <button type="button" onClick={() => onChange({ key: "custom", ...draft })} className="rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white">Xem</button>
         </div>
       )}
     </>
@@ -84,7 +88,9 @@ export function Delta({ cur, prev, lowerBetter, abs }) {
   if (d == null || !isFinite(d) || Math.abs(d) < (abs ? 0.05 : 0.5)) return <span className="text-[10.5px] font-bold text-slate-400">0</span>;
   const up = d > 0, good = lowerBetter ? !up : up;
   const I = up ? TrendingUp : TrendingDown;
-  return <span className={`inline-flex items-center gap-0.5 text-[10.5px] font-bold ${good ? "text-emerald-600" : "text-rose-600"}`}><I size={11} />{abs ? Math.abs(d).toFixed(1).replace(".", ",") : Math.abs(d).toFixed(0) + "%"}</span>;
+  // 03/12: % lớn có dấu chấm nghìn kiểu Việt (1.234%, trước "1234%")
+  const txt = abs ? Math.abs(d).toFixed(1).replace(".", ",") : Math.round(Math.abs(d)).toLocaleString("vi-VN") + "%";
+  return <span className={`inline-flex items-center gap-0.5 text-[10.5px] font-bold ${good ? "text-emerald-600" : "text-rose-600"}`} aria-label={`${up ? "tăng" : "giảm"} ${txt} so kỳ trước`}><I size={11} aria-hidden="true" />{txt}</span>;
 }
 
 // "Số tới ngày dd/mm" (11/11) — ngày mới nhất THỰC có trong dữ liệu. Thiếu ngày cuối kỳ → màu hổ phách + nhắc đừng đọc là tụt.
@@ -107,38 +113,36 @@ export function Spark({ data, field = "clicks" }) {
   if (!data?.length || data.length < 3) return null;
   const v = data.map((d) => d[field] || 0), max = Math.max(...v, 1), W = 120, H = 28;
   const pts = v.map((x, i) => `${(i / (v.length - 1)) * W},${H - (x / max) * (H - 2) - 1}`).join(" ");
-  return <svg viewBox={`0 0 ${W} ${H}`} className="h-7 w-full" preserveAspectRatio="none"><polyline points={pts} fill="none" stroke="#6366f1" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>;
+  return <svg viewBox={`0 0 ${W} ${H}`} className="h-7 w-full" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts} fill="none" stroke="#6366f1" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>;
 }
 
-// ---------- cache trong phiên (10 phút) ----------
-// Lưu cả lời hứa đang chạy → 2 nơi cùng hỏi 1 khoá chỉ tải 1 lần; lỗi thì bỏ khỏi cache để lần sau thử lại
-const CACHE = new Map();
-const cached = (key, fn) => {
-  const c = CACHE.get(key);
-  if (c && Date.now() - c.at < 600000) return c.p;
-  const p = Promise.resolve().then(fn);
-  CACHE.set(key, { at: Date.now(), p });
-  p.catch(() => { if (CACHE.get(key)?.p === p) CACHE.delete(key); });
-  return p;
-};
+// ---------- cache trong phiên (10 phút): lib/webSums.js (03/12 — kết quả có lỗi không giữ, bấm Thử lại là tải thật) ----------
 
 // Thanh tỉ lệ nguồn truy cập (theo phiên) + chú thích — chạm vào màu/nhãn để xem số phiên (điện thoại không rê chuột được)
-function SourceBar({ groups, max = 5, big }) {
+// 03/12: chú thích là <button> thật (Tab + Enter/Space, aria-pressed) — trước là <span role="button"> chỉ bấm chuột được,
+// lại nằm TRONG nút thẻ web (nút lồng nút). Thanh màu chỉ là hình (aria-hidden): mỗi màu đã có nút chú thích tương ứng;
+// chạm vào thanh vẫn xem được (tiện cho điện thoại) nhưng không thành nút — đoạn màu nhỏ mà ép ≥24px sẽ méo tỉ lệ.
+export function SourceBar({ groups, max = 5, big }) {
   const [pick, setPick] = useState(null);
   if (!groups?.length) return null;
   const ai = groups.find((g) => g.key === "ai");
   const sel = pick && groups.find((g) => g.key === pick);
-  const tap = (kk) => (e) => { e.stopPropagation(); setPick((p) => (p === kk ? null : kk)); };
+  const tap = (kk) => () => setPick((p) => (p === kk ? null : kk));
+  // Hàm vẽ (không phải component lồng) → bấm xong nút không bị dựng lại, giữ được tiêu điểm bàn phím
+  const btn = (g, children, className = "") => (
+    <button key={g.key} type="button" onClick={tap(g.key)} aria-pressed={pick === g.key} aria-label={`${g.label}: ${pct1(g.share)} phiên — bấm xem số phiên`}
+      className={`inline-flex min-h-6 cursor-pointer items-center gap-1 rounded px-0.5 hover:text-slate-800 ${className}`}>{children}</button>
+  );
   return (
     <div>
-      <div className={`flex w-full overflow-hidden rounded-full bg-slate-100 ${big ? "h-3" : "h-2"}`}>
-        {groups.filter((g) => g.share >= 0.5).map((g) => <div key={g.key} role="button" onClick={tap(g.key)} title={`${g.label}: ${int(g.cur.sessions)} phiên (${pct1(g.share)})`} className="cursor-pointer" style={{ width: g.share + "%", background: g.color }} />)}
+      <div className={`flex w-full overflow-hidden rounded-full bg-slate-100 ${big ? "h-3" : "h-2"}`} aria-hidden="true">
+        {groups.filter((g) => g.share >= 0.5).map((g) => <div key={g.key} onClick={tap(g.key)} title={`${g.label}: ${int(g.cur.sessions)} phiên (${pct1(g.share)})`} className="cursor-pointer" style={{ width: g.share + "%", background: g.color }} />)}
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10.5px] text-slate-500">
-        {groups.slice(0, max).map((g) => <span key={g.key} role="button" onClick={tap(g.key)} className={`flex cursor-pointer items-center gap-1 ${pick === g.key ? "font-bold text-slate-800" : ""}`}><span className="h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label.replace(/ \(.*\)/, "")} <b className="text-slate-700">{pct1(g.share)}</b></span>)}
-        {ai && groups.indexOf(ai) >= max && <span role="button" onClick={tap(ai.key)} className="flex cursor-pointer items-center gap-1 font-bold text-violet-600"><Bot size={11} />AI {pct1(ai.share)}</span>}
+      <div className="mt-0.5 flex flex-wrap gap-x-1.5 text-[10.5px] text-slate-500">
+        {groups.slice(0, max).map((g) => btn(g, <><span className="h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label.replace(/ \(.*\)/, "")} <b className="text-slate-700">{pct1(g.share)}</b></>, pick === g.key ? "font-bold text-slate-800" : ""))}
+        {ai && groups.indexOf(ai) >= max && btn(ai, <><Bot size={11} aria-hidden="true" />AI {pct1(ai.share)}</>, "font-bold text-violet-600")}
       </div>
-      {sel && <div className="mt-0.5 text-[10.5px] font-semibold text-slate-600">{sel.label}: {int(sel.cur.sessions)} phiên ({pct1(sel.share)}){sel.cur.keyEvents ? ` · ${int(sel.cur.keyEvents)} chuyển đổi` : ""}</div>}
+      {sel && <div className="mt-0.5 text-[10.5px] font-semibold text-slate-600" aria-live="polite">{sel.label}: {int(sel.cur.sessions)} phiên ({pct1(sel.share)}){sel.cur.keyEvents ? ` · ${int(sel.cur.keyEvents)} chuyển đổi` : ""}</div>}
     </div>
   );
 }
@@ -149,16 +153,27 @@ const freshItems = (site, sum, R, det) => [
   site.ga && { src: "GA4", date: latestOf([sum?.fresh?.ga?.last, lastDataDate(det?.gaDaily, ["activeUsers", "sessions"])]), until: R.until },
 ].filter(Boolean);
 
-function SiteCard({ site, sum, onOpen, R }) {
+const CardMetric = ({ label, v, d }) => (
+  <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{v}</span>{d}</div></div>
+);
+// 03/12: THẺ WEB KHÔNG CÒN LÀ 1 NÚT LỚN — trước cả thẻ là <button> nên không đặt được nút "Thử lại" (nút lồng nút) và chú thích
+// nguồn truy cập nằm lồng bên trong. Giờ: thẻ là <div>, tên web là nút "mở chi tiết" có lớp phủ ::after phủ kín thẻ
+// (bấm chỗ nào trên thẻ cũng mở như cũ); nút Thử lại + chú thích nguồn nổi lên trên lớp phủ (relative z-10) — không lồng nhau.
+// !static + after:!inset-0: màn cảm ứng index.css gắn `position: relative; ::after inset -6px` cho MỌI nút (nới vùng bấm) →
+// lớp phủ sẽ chỉ bọc tên web; ép lại để lớp phủ bám thẻ (thẻ là khung relative).
+// memo: 1 web có số mới chỉ vẽ lại thẻ đó (onOpen/onRetry ổn định từ trang cha).
+export const SiteCard = memo(function SiteCard({ site, sum, onOpen, onRetry, busy, R }) {
   const g = sum?.gsc, a = sum?.ga;
-  const M = ({ label, v, d }) => (
-    <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{v}</span>{d}</div></div>
-  );
+  const errs = sum?.errors || [];
   return (
-    <button onClick={onOpen} className="card block w-full p-3 text-left transition hover:bg-indigo-50/30">
+    <div className="card relative w-full p-3 text-left transition hover:bg-indigo-50/30" aria-busy={!sum || busy ? true : undefined}>
       <div className="flex items-center gap-2">
-        <Globe size={15} className="shrink-0 text-indigo-500" />
-        <span className="truncate text-[14px] font-extrabold text-slate-800">{site.domain}</span>
+        <Globe size={15} className="shrink-0 text-indigo-500" aria-hidden="true" />
+        <h3 className="min-w-0 truncate text-[14px] font-extrabold text-slate-800">
+          <button type="button" onClick={() => onOpen(site.domain)} aria-label={`Xem chi tiết ${site.domain}`}
+            className="!static max-w-full truncate text-left outline-none after:absolute after:!inset-0 after:rounded-[inherit] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-indigo-400">{site.domain}</button>
+        </h3>
+        {busy && sum && <Loader2 size={12} className="shrink-0 animate-spin text-slate-300" aria-label="Đang làm mới số" />}
         {sum?.verdict && <span className="ml-auto shrink-0"><Badge tone={sum.verdict.tone}>{sum.verdict.label}</Badge></span>}
       </div>
       <div className="mt-1 flex gap-1 text-[10px] font-bold">
@@ -168,22 +183,30 @@ function SiteCard({ site, sum, onOpen, R }) {
       {!sum ? <div className="mt-3 h-16 animate-pulse rounded-lg bg-slate-100" /> : (
         <>
           <div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1.5">
-            <M label="Click Google" v={k(g?.cur.clicks)} d={g && <Delta cur={g.cur.clicks} prev={g.prev.clicks} />} />
-            <M label="Hiển thị" v={k(g?.cur.impressions)} d={g && <Delta cur={g.cur.impressions} prev={g.prev.impressions} />} />
-            <M label="Vị trí TB" v={pos1(g?.cur.position)} d={g && <Delta cur={g.cur.position} prev={g.prev.position} lowerBetter abs />} />
-            <M label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
-            <M label="Tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
-            <M label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
+            <CardMetric label="Click Google" v={k(g?.cur.clicks)} d={g && <Delta cur={g.cur.clicks} prev={g.prev.clicks} />} />
+            <CardMetric label="Hiển thị" v={k(g?.cur.impressions)} d={g && <Delta cur={g.cur.impressions} prev={g.prev.impressions} />} />
+            <CardMetric label="Vị trí TB" v={pos1(g?.cur.position)} d={g && <Delta cur={g.cur.position} prev={g.prev.position} lowerBetter abs />} />
+            <CardMetric label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
+            <CardMetric label="Tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
+            <CardMetric label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
           </div>
           {g?.daily && <div className="mt-2"><Spark data={g.daily} /></div>}
           {R && <FreshTag compact className="mt-1" items={freshItems(site, sum, R)} />}
-          {sum.sources?.length > 0 && <div className="mt-2 border-t border-slate-100 pt-2"><div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">Nguồn truy cập</div><SourceBar groups={sum.sources} max={4} /></div>}
-          {sum.errors.length > 0 && <div className="mt-1 truncate text-[10.5px] font-semibold text-amber-600" title={sum.errors.join("\n")}>⚠ {sum.errors[0]}</div>}
+          {sum.sources?.length > 0 && <div className="relative z-10 mt-2 border-t border-slate-100 pt-2"><div className="mb-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">Nguồn truy cập</div><SourceBar groups={sum.sources} max={4} /></div>}
+          {errs.length > 0 && (
+            <div className="relative z-10 mt-1.5 flex items-center gap-2 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-700">
+              <AlertTriangle size={12} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate" title={errs.join("\n")}>{errs[0]}{errs.length > 1 ? ` (+${errs.length - 1} lỗi)` : ""}</span>
+              {onRetry && <button type="button" onClick={() => onRetry(site)} disabled={busy} aria-label={`Thử lại tải số ${site.domain}`}
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-md bg-amber-600 px-2 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50">
+                {busy ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={11} aria-hidden="true" />} Thử lại</button>}
+            </div>
+          )}
         </>
       )}
-    </button>
+    </div>
   );
-}
+});
 
 // ---------- sắp xếp theo cột + xuất CSV (dùng chung Website / Fanpage / Quảng cáo) ----------
 const numOf = (x) => (typeof x === "number" ? (isFinite(x) ? x : null) : typeof x === "string" && x.trim() !== "" && !isNaN(+x) ? +x : null);
@@ -202,11 +225,13 @@ export function sortRows(rows, get, dir = "desc") {
 // sort = { i, dir } · bấm cột số lần đầu = giảm dần, cột chữ = A→Z; bấm lại đảo chiều
 export function useSort() {
   const [st, setSt] = useState(null);
-  const toggle = (i, numeric) => setSt((s) => (s?.i === i ? { i, dir: s.dir === "asc" ? "desc" : "asc" } : { i, dir: numeric ? "desc" : "asc" }));
-  return [st, toggle, () => setSt(null)];
+  // 03/12: hàm ổn định (useCallback) → Table bỏ xếp theo resetKey không cần tắt cảnh báo phụ thuộc hook
+  const toggle = useCallback((i, numeric) => setSt((s) => (s?.i === i ? { i, dir: s.dir === "asc" ? "desc" : "asc" } : { i, dir: numeric ? "desc" : "asc" })), []);
+  const reset = useCallback(() => setSt(null), []);
+  return [st, toggle, reset];
 }
 export function SortTh({ label, on, dir, onClick, className = "" }) {
-  return <th className={className}><button type="button" onClick={onClick} className={`inline-flex items-center gap-0.5 uppercase tracking-wide hover:text-slate-600 ${on ? "text-slate-700" : ""}`}>{label}{on && <span className="text-[10px]">{dir === "asc" ? "▲" : "▼"}</span>}</button></th>;
+  return <th className={className} aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : undefined}><button type="button" onClick={onClick} className={`inline-flex items-center gap-0.5 uppercase tracking-wide hover:text-slate-600 ${on ? "text-slate-700" : ""}`}>{label}{on && <span className="text-[10px]">{dir === "asc" ? "▲" : "▼"}</span>}</button></th>;
 }
 export const CsvButton = ({ onClick }) => (
   <button type="button" onClick={onClick} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-700"><Download size={12} /> Xuất CSV</button>
@@ -216,7 +241,7 @@ export const CsvButton = ({ onClick }) => (
 // csv(r) / csvH = giá trị / tiêu đề khi xuất, csvOnly = chỉ có trong CSV. csvName → hiện nút "Xuất CSV". resetKey đổi → bỏ xếp theo cột.
 export function Table({ rows, cols, empty = "Không có dữ liệu trong kỳ", csvName, resetKey }) {
   const [st, toggle, reset] = useSort();
-  useEffect(() => { reset();   }, [resetKey]);
+  useEffect(() => { reset(); }, [resetKey, reset]);
   if (!rows?.length) return <div className="py-4 text-center text-xs text-slate-400">{empty}</div>;
   const shown = cols.filter((c) => !c.csvOnly);
   const sc = st && shown[st.i]?.s ? shown[st.i] : null;
@@ -246,7 +271,7 @@ export function Table({ rows, cols, empty = "Không có dữ liệu trong kỳ",
 }
 const short = (u) => { try { const x = new URL(u); return decodeURIComponent(x.pathname + x.search) || "/"; } catch { return u; } };
 const Name = ({ t, href }) => (
-  <div className="flex min-w-0 items-center gap-1"><span className="truncate font-semibold text-slate-700" title={t}>{t}</span>{href && <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="shrink-0 text-slate-300 hover:text-indigo-600"><ExternalLink size={11} /></a>}</div>
+  <div className="flex min-w-0 items-center gap-1"><span className="truncate font-semibold text-slate-700" title={t}>{t}</span>{href && <a href={href} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={`Mở ${t} (tab mới)`} className="inline-grid min-h-6 min-w-6 shrink-0 place-items-center text-slate-300 hover:text-indigo-600"><ExternalLink size={11} aria-hidden="true" /></a>}</div>
 );
 
 // Danh sách dạng thanh ngang (tỉ trọng) — gọn, dễ đọc trên cả điện thoại lẫn máy tính
@@ -299,7 +324,7 @@ export function AiBox({ r, titles = ["SEO & thứ hạng", "Ý tưởng nội du
           ))}
         </ol>
       )}
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <List title={titles[0]} items={r.seo} icon={Search} tone="text-slate-700" />
         <List title={titles[1]} items={r.content} icon={Lightbulb} tone="text-indigo-700" />
         <List title={titles[2]} items={r.conversion} icon={Target} tone="text-slate-700" />
@@ -329,21 +354,39 @@ function aiPayload(site, sum, det, R) {
   };
 }
 
-function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, onBack, aiState, setAiState, apiKey, aiReady }) {
+// Bảng nguồn truy cập: [tiêu đề, giá trị xếp, cột số, ẩn trên điện thoại]
+const SRC_COLS = [["Nguồn", (g) => g.label], ["Phiên", (g) => g.cur.sessions, 1], ["Tỉ trọng", (g) => g.share, 1, 1], ["Người dùng", (g) => g.cur.activeUsers, 1, 1], ["Tương tác", (g) => g.cur.engagementRate, 1], ["Chuyển đổi", (g) => g.cur.keyEvents, 1]];
+const DetailKpi = ({ label, v, d, icon: I }) => (
+  <div className="bg-white px-3 py-2"><div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{I && <I size={11} aria-hidden="true" />}{label}</div><div className="flex items-baseline gap-1.5"><span className="text-lg font-extrabold tabular-nums text-slate-900">{v}</span>{d}</div></div>
+);
+// Biểu đồ: số kiểu Việt (1.234) ở trục + ô chú thích khi rê/chạm
+const chartTip = (v) => int(v);
+
+function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, onBack, aiState, setAiState, apiKey, aiReady }) {
   const [det, setDet] = useState(null);
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [tab, setTab] = useState(site.ga ? "sources" : "opp");
   const [openSrc, setOpenSrc] = useState(null);
   const [showAuto, setShowAuto] = useState(false);
   const [srcSort, toggleSrc] = useSort();
-  // tick (Làm mới) nằm trong khoá cache → bấm Làm mới là tải lại cả bảng chi tiết
+  // gen (Làm mới tay / tự động) nằm trong khoá cache → làm mới là tải lại cả bảng chi tiết.
+  // 03/12: làm mới CÙNG web + CÙNG kỳ thì giữ bảng cũ trên màn hình tới khi có số mới (trước xoá trắng → nháy khung xám);
+  // đổi web / đổi kỳ mới xoá. Kết quả có lỗi không giữ trong cache → bấm Thử lại là tải thật. `alive` chặn kết quả lượt cũ về muộn.
+  const base = `${site.domain}|${site.gsc}|${site.ga}|${R.key}`;
+  const baseRef = useRef(base);
+  const siteRef = useRef(site);
+  useEffect(() => { siteRef.current = site; });
   useEffect(() => {
-    let alive = true; setDet(null); setErr("");
-    cached(`d|${site.domain}|${site.gsc}|${site.ga}|${R.key}|${tick}`, () => loadSiteDetail(site, R)).then((v) => alive && setDet(v)).catch((e) => alive && setErr(e.message || String(e)));
+    let alive = true;
+    if (baseRef.current !== base) { baseRef.current = base; setDet(null); }
+    setErr(""); setBusy(true);
+    cached(`d|${base}|${gen}`, () => loadSiteDetail(siteRef.current, R), (v) => !hasErrors(v))
+      .then((v) => { if (alive) setDet(v); }, (e) => { if (alive) setErr(e.message || String(e)); })
+      .finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site.domain, site.gsc, site.ga, R.key, tick, retry]);
+  }, [base, R, gen, retry]);
   const g = sum?.gsc, a = sum?.ga;
   const fr = freshItems(site, sum, R, det), frG = fr.filter((x) => x.src === "Google"), frA = fr.filter((x) => x.src === "GA4");
   const chart = useMemo(() => {
@@ -360,9 +403,6 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
     catch (e) { setAiState((s) => ({ ...s, [key]: { err: e.message || String(e) } })); }
   };
 
-  const KPI = ({ label, v, d, icon: I }) => (
-    <div className="bg-white px-3 py-2"><div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{I && <I size={11} />}{label}</div><div className="flex items-baseline gap-1.5"><span className="text-lg font-extrabold tabular-nums text-slate-900">{v}</span>{d}</div></div>
-  );
   const TABS = [
     site.ga && ["sources", "Nguồn truy cập"], site.ga && ["events", "Sự kiện"],
     site.gsc && ["opp", "Cơ hội SEO"], site.gsc && ["queries", "Từ khoá"], site.gsc && ["pages", "Trang (Google)"], site.ga && ["channels", "Nhóm kênh GA4"], site.ga && ["landing", "Trang đích"], ["device", "Thiết bị & khu vực"],
@@ -377,8 +417,7 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
   const csvOf = (name) => `${name}-${site.domain}-${R.key}`;
   const er100 = (c) => (c?.engagementRate != null && c.engagementRate !== "" ? c.engagementRate * 100 : "");
   // Bảng nguồn truy cập (có dòng con) — xếp theo cột + xuất CSV cả nhóm lẫn nguồn chi tiết
-  const SRC_COLS = [["Nguồn", (g) => g.label], ["Phiên", (g) => g.cur.sessions, 1], ["Tỉ trọng", (g) => g.share, 1, 1], ["Người dùng", (g) => g.cur.activeUsers, 1, 1], ["Tương tác", (g) => g.cur.engagementRate, 1], ["Chuyển đổi", (g) => g.cur.keyEvents, 1]];
-  const srcRows = srcSort ? sortRows(det?.sources, SRC_COLS[srcSort.i][1], srcSort.dir) : det?.sources || [];
+  const srcRows = useMemo(() => (srcSort ? sortRows(det?.sources, SRC_COLS[srcSort.i][1], srcSort.dir) : det?.sources || []), [det, srcSort]);
   const srcCsv = () => downloadCSV(csvOf("nguon-truy-cap"), [["Nhóm nguồn", "Nguồn / phương tiện", "Phiên", "Tỉ trọng %", "Người dùng", "Tương tác %", "Chuyển đổi", "Phiên kỳ trước"],
     ...srcRows.flatMap((g) => [[g.label, "(cả nhóm)", g.cur.sessions || 0, g.share, g.cur.activeUsers || 0, er100(g.cur), g.cur.keyEvents || 0, g.prev?.sessions || 0],
       ...g.items.map((it) => [g.label, `${it.src} / ${it.med}`, it.cur.sessions || 0, "", it.cur.activeUsers || 0, er100(it.cur), it.cur.keyEvents || 0, it.prev?.sessions || 0])])]);
@@ -387,16 +426,17 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
     <div className="space-y-3">
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={onBack} className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[12px] font-bold text-slate-600 hover:bg-slate-200"><ArrowLeft size={14} /> Tất cả web</button>
-          <a href={`https://${site.domain}`} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-lg font-extrabold text-slate-900 hover:text-indigo-600">{site.domain} <ExternalLink size={14} className="text-slate-300" /></a>
+          <button type="button" onClick={onBack} className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[12px] font-bold text-slate-600 hover:bg-slate-200"><ArrowLeft size={14} aria-hidden="true" /> Tất cả web</button>
+          <a href={`https://${site.domain}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 break-all text-lg font-extrabold text-slate-900 hover:text-indigo-600">{site.domain} <ExternalLink size={14} className="shrink-0 text-slate-300" aria-label="(mở web ở tab mới)" /></a>
           {sum?.verdict && <Badge tone={sum.verdict.tone}>{sum.verdict.label}</Badge>}
+          {busy && det && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400" role="status"><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Đang làm mới…</span>}
           {owner && <div className="flex w-full items-center gap-1.5 text-[12px] sm:ml-auto sm:w-auto">
             <span className="text-slate-400">GA4:</span>
-            <select value={gaOverride[site.domain] || site.ga || "none"} onChange={(e) => onGa(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] sm:max-w-[200px] sm:flex-none">
+            <select aria-label={`Property GA4 ghép với ${site.domain}`} value={gaOverride[site.domain] || site.ga || "none"} onChange={(e) => onGa(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[12px] sm:max-w-[200px] sm:flex-none">
               <option value="none">— không ghép —</option>
               {gaProps.map((p) => <option key={p.prop_id} value={p.prop_id}>{p.name}</option>)}
             </select>
-            <button onClick={onHide} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-500 hover:text-rose-600"><EyeOff size={13} /> Ẩn web</button>
+            <button type="button" onClick={onHide} className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-500 hover:text-rose-600"><EyeOff size={13} aria-hidden="true" /> Ẩn web</button>
           </div>}
         </div>
         <div className="mt-1 text-[11px] text-slate-400">GA4 {dm(R.ga.cur[0])}→{dm(R.ga.cur[1])} · Search Console {R.gsc ? `${dm(R.gsc.cur[0])}→${dm(R.gsc.cur[1])}${R.gscCut ? " (Google trễ ~2 ngày)" : ""}` : "chưa có số cho kỳ này (Google trễ ~2 ngày)"} · so với {R.days} ngày liền trước</div>
@@ -404,14 +444,14 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
 
       <div>
       <div className="grid grid-cols-2 gap-px bg-slate-100 sm:grid-cols-4 xl:grid-cols-8">
-        <KPI icon={MousePointerClick} label="Click Google" v={k(g?.cur.clicks)} d={g && <Delta cur={g.cur.clicks} prev={g.prev.clicks} />} />
-        <KPI label="Hiển thị" v={k(g?.cur.impressions)} d={g && <Delta cur={g.cur.impressions} prev={g.prev.impressions} />} />
-        <KPI label="CTR" v={g ? pct1(g.cur.ctr) : "—"} d={g && <Delta cur={g.cur.ctr} prev={g.prev.ctr} />} />
-        <KPI label="Vị trí TB" v={pos1(g?.cur.position)} d={g && <Delta cur={g.cur.position} prev={g.prev.position} lowerBetter abs />} />
-        <KPI icon={Users} label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
-        <KPI label="Phiên" v={k(a?.cur.sessions)} d={a && <Delta cur={a.cur.sessions} prev={a.prev.sessions} />} />
-        <KPI label="Tỉ lệ tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
-        <KPI icon={Target} label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
+        <DetailKpi icon={MousePointerClick} label="Click Google" v={k(g?.cur.clicks)} d={g && <Delta cur={g.cur.clicks} prev={g.prev.clicks} />} />
+        <DetailKpi label="Hiển thị" v={k(g?.cur.impressions)} d={g && <Delta cur={g.cur.impressions} prev={g.prev.impressions} />} />
+        <DetailKpi label="CTR" v={g ? pct1(g.cur.ctr) : "—"} d={g && <Delta cur={g.cur.ctr} prev={g.prev.ctr} />} />
+        <DetailKpi label="Vị trí TB" v={pos1(g?.cur.position)} d={g && <Delta cur={g.cur.position} prev={g.prev.position} lowerBetter abs />} />
+        <DetailKpi icon={Users} label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
+        <DetailKpi label="Phiên" v={k(a?.cur.sessions)} d={a && <Delta cur={a.cur.sessions} prev={a.prev.sessions} />} />
+        <DetailKpi label="Tỉ lệ tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
+        <DetailKpi icon={Target} label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
       </div>
       <div className="mt-1 px-1"><FreshTag items={fr} /></div>
       </div>
@@ -420,34 +460,36 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
         <Card className="!p-3">
           <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Khách đến từ đâu <span className="hidden font-semibold normal-case tracking-normal sm:inline">· theo phiên truy cập GA4</span>
             <FreshTag compact items={frA} />
-            <button onClick={() => setTab("sources")} className="ml-auto font-bold normal-case tracking-normal text-indigo-600">Xem chi tiết →</button>
+            <button type="button" onClick={() => setTab("sources")} className="ml-auto min-h-6 font-bold normal-case tracking-normal text-indigo-600">Xem chi tiết →</button>
           </div>
           <SourceBar groups={det?.sources || sum.sources} max={10} big />
         </Card>
       )}
 
-      <div className="grid gap-3 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
         <Card className="!p-3 xl:col-span-2">
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5"><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Theo ngày</span><FreshTag items={fr} /></div>
-          <div className="h-56">
+          {/* 03/12: chưa có ngày nào có số → nói rõ thay vì khung trục trống */}
+          {!chart.length ? <div className="grid h-56 place-items-center text-center text-[12px] text-slate-400">{det || !site.ga ? "Chưa có số theo ngày trong kỳ này" : "Đang tải số theo ngày…"}</div> : (
+          <div className="h-56" role="img" aria-label={`Biểu đồ theo ngày của ${site.domain}: click Google, người dùng và chuyển đổi`}>
             <ResponsiveContainer>
               <ComposedChart data={chart}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
                 <XAxis dataKey="day" tick={{ fontSize: 10 }} />
-                <YAxis yAxisId="l" tick={{ fontSize: 10 }} />
-                <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10 }} />
-                <Tooltip />
+                <YAxis yAxisId="l" tick={{ fontSize: 10 }} tickFormatter={k} width={36} />
+                <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10 }} tickFormatter={k} width={36} />
+                <Tooltip formatter={chartTip} />
                 {site.gsc && <Bar yAxisId="l" dataKey="clicks" name="Click Google" fill="#818cf8" radius={[3, 3, 0, 0]} />}
                 {site.ga && <Line yAxisId="r" dataKey="users" name="Người dùng (GA4)" stroke="#10b981" strokeWidth={2} dot={false} />}
                 {site.ga && <Line yAxisId="l" dataKey="keyEvents" name="Chuyển đổi" stroke="#f59e0b" strokeWidth={2} dot={false} />}
               </ComposedChart>
             </ResponsiveContainer>
-          </div>
+          </div>)}
         </Card>
         <Card className="!p-3">
           <div className="flex items-center gap-2">
             <Sparkles size={15} className="text-violet-500" /><span className="text-[14px] font-extrabold">AI phân tích</span>
-            <button onClick={runAi} disabled={!det || !sum || ai?.busy || !aiReady} className="ml-auto flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">
+            <button type="button" onClick={runAi} disabled={!det || !sum || ai?.busy || !aiReady} className="ml-auto flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">
               {ai?.busy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : ai?.r ? "Phân tích lại" : "Phân tích"}
             </button>
           </div>
@@ -468,17 +510,29 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
       {ai?.r && <Card className="!p-3"><AiBox r={ai.r} /></Card>}
 
       <Card className="!p-3">
-        {det?.errors?.length > 0 && <div className="mb-2 text-[11px] text-amber-600">⚠ {det.errors.join(" · ")}</div>}
-        <div className="mb-2 flex gap-1 overflow-x-auto">
-          {TABS.map(([kk, l]) => <button key={kk} onClick={() => setTab(kk)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${tab === kk ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
+        {/* 03/12: 1 phần lỗi (vd từ khoá) có nút Thử lại ngay đó — trước chỉ hiện chữ, phải đóng mở lại */}
+        {det?.errors?.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700">
+            <AlertTriangle size={13} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Thiếu 1 phần số: {det.errors.join(" · ")}</span>
+            <button type="button" onClick={() => setRetry((n) => n + 1)} disabled={busy} className="min-h-6 shrink-0 rounded-md bg-amber-600 px-2.5 text-[11px] font-bold text-white disabled:opacity-50">{busy ? "Đang tải…" : "Thử lại"}</button>
+          </div>
+        )}
+        {err && det && (
+          <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-600">
+            <AlertTriangle size={13} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không làm mới được (đang hiện số lần trước): {err}</span>
+            <button type="button" onClick={() => setRetry((n) => n + 1)} disabled={busy} className="min-h-6 shrink-0 rounded-md bg-rose-600 px-2.5 text-[11px] font-bold text-white disabled:opacity-50">Thử lại</button>
+          </div>
+        )}
+        <div className="mb-2 flex gap-1 overflow-x-auto" aria-label="Chọn bảng chi tiết">
+          {TABS.map(([kk, l]) => <button key={kk} type="button" aria-pressed={tab === kk} onClick={() => setTab(kk)} className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${tab === kk ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
         </div>
         <div className="mb-1.5"><FreshTag items={["opp", "queries", "pages"].includes(tab) ? frG : tab === "device" ? fr : frA} /></div>
-        {err ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-2.5 text-[12px] text-rose-600">
-            <AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1">Không tải được chi tiết: {err}</span>
-            <button onClick={() => setRetry((n) => n + 1)} className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-bold text-white">Thử lại</button>
+        {err && !det ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-2.5 text-[12px] text-rose-600">
+            <AlertTriangle size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không tải được chi tiết: {err}</span>
+            <button type="button" onClick={() => setRetry((n) => n + 1)} disabled={busy} className="shrink-0 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">Thử lại</button>
           </div>
-        ) : !det ? <div className="h-40 animate-pulse rounded-lg bg-slate-50" /> : (<>
+        ) : !det ? <div className="h-40 animate-pulse rounded-lg bg-slate-50" aria-busy="true" aria-label="Đang tải bảng chi tiết" /> : (<>
           {tab === "opp" && (
             <div className="space-y-4">
               <div>
@@ -509,7 +563,8 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
                   <thead><tr className="border-b border-slate-100 text-left text-[10px] uppercase tracking-wide text-slate-400">{SRC_COLS.map(([h, , num, sm], i) => <SortTh key={h} label={h} on={srcSort?.i === i} dir={srcSort?.dir} onClick={() => toggleSrc(i, !!num)} className={`py-2 pr-3 ${num ? "text-right" : ""} ${sm ? "hidden sm:table-cell" : ""}`} />)}</tr></thead>
                   <tbody>{srcRows.map((g) => (<Fragment key={g.key}>
                     <tr data-toggle onClick={() => setOpenSrc(openSrc === g.key ? null : g.key)} className="cursor-pointer border-b border-slate-50 hover:bg-slate-50">
-                      <td className="py-1.5 pr-3"><span className="flex items-center gap-1.5 font-bold text-slate-700"><span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.label}<span className="text-[10px] font-semibold text-slate-400">{openSrc === g.key ? "▾" : "▸"} {g.items.length}</span></span></td>
+                      {/* 03/12: nút thật trong ô đầu (Tab + Enter mở/đóng, aria-expanded) — trước chỉ bấm chuột vào dòng được. Nút không tự bắt click: click nổi lên dòng → không đảo 2 lần */}
+                      <td className="py-1.5 pr-3"><button type="button" aria-expanded={openSrc === g.key} aria-label={`${g.label}: ${openSrc === g.key ? "ẩn" : "xem"} ${g.items.length} nguồn chi tiết`} className="flex min-h-6 items-center gap-1.5 text-left font-bold text-slate-700"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: g.color }} />{g.label}<span className="whitespace-nowrap text-[10px] font-semibold text-slate-400">{openSrc === g.key ? "▾" : "▸"} {g.items.length}</span></button></td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{int(g.cur.sessions)} <Delta cur={g.cur.sessions} prev={g.prev.sessions} /></td>
                       <td className="hidden py-1.5 pr-3 text-right tabular-nums sm:table-cell">{pct1(g.share)}</td>
                       <td className="hidden py-1.5 pr-3 text-right tabular-nums sm:table-cell">{int(g.cur.activeUsers)}</td>
@@ -536,7 +591,7 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
               <div>
                 <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                   <span><Star size={11} className="inline text-amber-500" /> = sự kiện chính (GA4 tính là chuyển đổi)</span>
-                  <label className="ml-auto flex items-center gap-1 font-semibold text-slate-500"><input type="checkbox" checked={showAuto} onChange={(e) => setShowAuto(e.target.checked)} /> Hiện cả sự kiện tự động (xem trang, cuộn…)</label>
+                  <label className="ml-auto flex min-h-6 items-center gap-1 font-semibold text-slate-500"><input type="checkbox" checked={showAuto} onChange={(e) => setShowAuto(e.target.checked)} /> Hiện cả sự kiện tự động (xem trang, cuộn…)</label>
                 </div>
                 <Table rows={ev} csvName={csvOf("su-kien")} empty="Chưa có sự kiện hành động nào (ngoài xem trang). Nên cài đo: bấm gọi, bấm Zalo, gửi form, đặt hàng…" cols={[
                   { h: "Sự kiện", wide: true, v: (e) => <div className="min-w-0"><div className="flex items-center gap-1 font-bold text-slate-700">{e.key && <Star size={12} className="shrink-0 fill-amber-400 text-amber-500" />}{e.label || e.name}{e.auto && <span className="text-[10px] font-semibold text-slate-400">tự động</span>}</div>{e.label && <div className="text-[10.5px] text-slate-400">{e.name}</div>}</div>, s: (e) => e.label || e.name },
@@ -551,8 +606,9 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
               </div>
             );
           })()}
-          {tab === "device" && (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {tab === "device" && (![det.gscDevices, det.gaDevices, det.cities].some((l) => l?.length)
+            ? <div className="py-4 text-center text-xs text-slate-400">Chưa có số thiết bị / khu vực trong kỳ này</div> : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {det.gscDevices && <BarList title="Google tìm kiếm theo thiết bị" unit="Click" color="#4285F4"
                 rows={det.gscDevices.map((r) => ({ label: deviceVi(r.keys[0]), value: r.clicks, sub: `vị trí ${pos1(r.position)} · CTR ${pct1(r.ctr)}` }))} />}
               {det.gaDevices && <BarList title="Người vào web theo thiết bị" unit="Phiên" color="#10b981"
@@ -560,7 +616,7 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
               {det.cities && <BarList title="Khu vực (thành phố)" unit="Người dùng" color="#f59e0b"
                 rows={det.cities.filter((r) => r.city).map((r) => ({ label: r.city === "(not set)" ? "Không rõ" : r.city, value: r.activeUsers, sub: r.keyEvents ? `${int(r.keyEvents)} CĐ` : "" }))} />}
             </div>
-          )}
+          ))}
         </>)}
       </Card>
     </div>
@@ -568,17 +624,31 @@ function Detail({ owner, site, sum, R, tick, gaProps, gaOverride, onGa, onHide, 
 }
 
 // Câu trả lời đầu trang: tổng click + web nào đang giảm / tăng mạnh nhất
-function WebAnswer({ sites, sums, sk, tot, gscLast }) {
-  const L = sites.map((s) => ({ s, x: sums[sk(s)] })).filter((o) => o.x?.gsc);
-  if (!L.length) return <AnswerCard eyebrow="Website · Search Console + GA4" title="Đang lấy số các web…" />;
+// 03/12: hết kẹt "Đang lấy số các web…" mãi khi KHÔNG web nào có số Google (kỳ Hôm nay — Search Console trễ ~2 ngày;
+// web chỉ gắn GA4; hoặc tải lỗi) — giờ nói rõ lý do. Đang tải dở thì ghi "đang tải x/y web".
+export function WebAnswer({ sites, get, tot, gscLast, R }) {
+  const loaded = sites.filter((s) => get(s));
+  const L = loaded.map((s) => ({ s, x: get(s) })).filter((o) => o.x.gsc);
+  const prog = loaded.length < sites.length ? ` · đang tải ${loaded.length}/${sites.length} web` : "";
+  if (!L.length) {
+    if (prog) return <AnswerCard eyebrow={`Website · Search Console + GA4${prog}`} title="Đang lấy số các web…" />;
+    const failed = loaded.filter((s) => hasErrors(get(s))).length;
+    const ga = tot.users || tot.conv ? `GA4: ${int(tot.users)} người dùng · ${int(tot.conv)} chuyển đổi` : "";
+    const title = !R?.gsc ? "Google chưa có số cho kỳ này (Search Console trễ ~2 ngày)" : failed ? `Không lấy được số Google của ${failed} web` : "Chưa web nào có số Google trong kỳ này";
+    return <AnswerCard eyebrow="Website · Search Console + GA4" title={title} desc={[ga, failed ? "Bấm Thử lại ở thẻ web bị lỗi." : ""].filter(Boolean).join(" — ") || undefined} />;
+  }
   const d = (o) => pctChange(o.x.gsc.cur.clicks, o.x.gsc.prev.clicks);
   const down = L.filter((o) => ["down", "warn"].includes(o.x.verdict?.key)).sort((a, b) => (d(a) ?? 0) - (d(b) ?? 0));
   const best = L.filter((o) => o.x.gsc.cur.clicks >= 20 && d(o) > 10).sort((a, b) => d(b) - d(a))[0];
   const dt = pctChange(tot.clicks, tot.pClicks);
-  const title = `${int(tot.clicks)} click Google${dt != null ? ` (${dt >= 0 ? "+" : "−"}${Math.abs(Math.round(dt))}%)` : ""}, ${down.length ? `${down.length} web đang giảm` : "không web nào đi xuống"}`;
-  const desc = [down.slice(0, 2).map((o) => `${o.s.domain} ${Math.round(d(o) ?? 0)}% click`).join(" · "), best && `Tăng tốt nhất: ${best.s.domain} +${Math.round(d(best))}%`].filter(Boolean).join(" — ");
-  return <AnswerCard eyebrow={`Website · ${L.length} web có số`} title={title} desc={desc || "Các web giữ ổn định so với kỳ trước."} live={gscLast ? `Số Google tới ngày ${dm(gscLast)}` : "Số Google trễ ~2 ngày"} />;
+  const title = `${int(tot.clicks)} click Google${dt != null ? ` (${dt >= 0 ? "+" : "−"}${int(Math.abs(dt))}%)` : ""}, ${down.length ? `${down.length} web đang giảm` : "không web nào đi xuống"}`;
+  const desc = [down.slice(0, 2).map((o) => `${o.s.domain} ${int(d(o) ?? 0)}% click`).join(" · "), best && `Tăng tốt nhất: ${best.s.domain} +${int(d(best))}%`].filter(Boolean).join(" — ");
+  return <AnswerCard eyebrow={`Website · ${L.length} web có số${prog}`} title={title} desc={desc || "Các web giữ ổn định so với kỳ trước."} live={gscLast ? `Số Google tới ngày ${dm(gscLast)}` : "Số Google trễ ~2 ngày"} />;
 }
+
+// 03/12: tự làm mới khi ĐANG XEM trang (tab ẩn thì dừng; quay lại mà số đã cũ quá 30 phút → tải ngay). GA4 cập nhật trong ngày,
+// Search Console 1 lần/ngày → 30 phút là đủ mới mà không tốn lượt gọi Google. Số cũ vẫn hiện trong lúc tải số mới.
+export const WEB_AUTO_MS = 30 * 60000;
 
 export default function Web() {
   const { isOwner, ownerId, perms = [], settings = {}, setSettings } = useData();
@@ -586,13 +656,14 @@ export default function Web() {
   const canView = isOwner || perms.includes("web");
   const [days, setDays] = usePeriod("30d"); // { key, since, until } — nhớ chung với Quảng cáo / Fanpage
   const [raw, setRaw] = useState(null); // { props, conn } từ Google — ẩn web / đổi GA4 chỉ ghép lại tại chỗ, không tải lại
-  const [sums, setSums] = useState({}); // theo khoá sk(site)
   const [err, setErr] = useState("");
   // Web đang xem nằm trên URL (?site=…) → nút Back điện thoại quay về danh sách, mở link thẳng vào chi tiết
   const [sp, setSp] = useSearchParams();
   const loc = useLocation(), nav = useNavigate();
   const sel = sp.get("site");
-  const [tick, setTick] = useState(0);
+  // gen = số lần Làm mới (tay hoặc tự động). 03/12: thay `tick` cũ — làm mới không còn xoá trắng các thẻ (giữ số cũ tới khi có số mới)
+  const [gen, setGen] = useState(0);
+  const lastRef = useRef(Date.now());
   const [aiState, setAiState] = useState({});
   const [showHidden, setShowHidden] = useState(false);
   const [view, setView] = useState(() => loadView("qws_web_view"));
@@ -604,115 +675,132 @@ export default function Web() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [raw, hidKey, gaKey]);
   const sites = meta.sites;
-  const sk = (s) => `${s.domain}|${s.gsc}|${s.ga}|${R.key}|${tick}`;
 
   useEffect(() => {
     if (!canView || !ownerId) return;
     // 02/12: KHÔNG xoá cache khi mở trang (trước mỗi lần vào là tải lại toàn bộ) — cache ≤10 phút; nút "Làm mới" mới xoá
     let alive = true; setErr("");
-    listGoogleProps(tick > 0).then((r) => alive && setRaw(r)).catch((e) => alive && setErr(e.message));
+    listGoogleProps(gen > 0).then((r) => alive && setRaw(r)).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [canView, member, ownerId, tick]);
+  }, [canView, member, ownerId, gen]);
 
-  // Chỉ tải web chưa có số cho kỳ này (đổi GA4 1 web → chỉ web đó tải lại)
-  useEffect(() => {
-    if (!sites) return;
-    for (const s of sites) {
-      const key = sk(s);
-      if (sums[key]) continue;
-      cached(`s|${key}`, () => loadSiteSummary(s, R))
-        .then((v) => setSums((o) => (o[key] ? o : { ...o, [key]: v })))
-        .catch((e) => setSums((o) => ({ ...o, [key]: { domain: s.domain, gsc: null, ga: null, errors: [e.message || String(e)] } })));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sites, R.key, tick]);
+  // Chỉ tải web chưa có số cho kỳ này / lần làm mới này (đổi GA4 1 web → chỉ web đó tải lại) — xem lib/webSums.js
+  const S = useSiteSums(sites, R, gen);
+  const { get, busy: isBusySite, retry } = S;
 
+  const refresh = useCallback(() => { clearWebCache(); lastRef.current = Date.now(); setGen((g) => g + 1); }, []);
+  useVisibleRefresh(refresh, WEB_AUTO_MS, canView && !!ownerId, () => lastRef.current);
 
+  // Tổng / độ mới / danh sách đã xếp: tính 1 lần mỗi khi có số mới (03/12: trước tính lại ở MỌI lần vẽ, kể cả khi chỉ mở ngăn chi tiết)
   const tot = useMemo(() => {
     const t = { clicks: 0, pClicks: 0, users: 0, pUsers: 0, conv: 0, pConv: 0 };
     for (const s of sites || []) {
-      const v = sums[sk(s)]; if (!v) continue;
+      const v = get(s); if (!v) continue;
       t.clicks += v.gsc?.cur.clicks || 0; t.pClicks += v.gsc?.prev.clicks || 0;
       t.users += v.ga?.cur.activeUsers || 0; t.pUsers += v.ga?.prev.activeUsers || 0;
       t.conv += v.ga?.cur.keyEvents || 0; t.pConv += v.ga?.prev.keyEvents || 0;
     }
     return t;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sums, sites, R.key, tick]);
+  }, [sites, get]);
   // Ngày mới nhất có số trên tất cả web (Google / GA4) — hiện "Số tới ngày dd/mm" ở ô tổng
   const fresh = useMemo(() => {
-    const L = (sites || []).map((s) => sums[sk(s)]?.fresh);
+    const L = (sites || []).map((s) => get(s)?.fresh);
     return { gsc: latestOf(L.map((f) => f?.gsc?.last)), ga: latestOf(L.map((f) => f?.ga?.last)) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sums, sites, R.key, tick]);
+  }, [sites, get]);
+  const lists = useMemo(() => {
+    if (!sites) return null;
+    // Web đã tải số mà không có click Google lẫn người dùng → gom xuống cuối (đỡ hàng loạt ô trống).
+    // 03/12: web TẢI LỖI không tính là "chưa có số" — trước bị gom vào mục ẩn cuối trang, không thấy lỗi lẫn nút Thử lại
+    const isEmpty = (s) => { const x = get(s); return !!x && !hasErrors(x) && !(x.gsc?.cur.clicks > 0) && !(x.ga?.cur.activeUsers > 0); };
+    const shown = [], empty = [], failed = [];
+    for (const s of sites) { (isEmpty(s) ? empty : shown).push(s); if (hasErrors(get(s))) failed.push(s); }
+    shown.sort((a, b) => (get(b)?.gsc?.cur.clicks ?? -1) - (get(a)?.gsc?.cur.clicks ?? -1));
+    const rank = shown.filter((s) => get(s)).map((s) => { const x = get(s), g = x.gsc, a = x.ga, vk = x.verdict?.key;
+      return { key: s.domain, name: s.domain, sub: [hasErrors(x) && "⚠ lỗi tải số", g && `${k(g.cur.impressions)} hiển thị`, a && `${k(a.cur.activeUsers)} người dùng`, a?.cur.keyEvents ? `${k(a.cur.keyEvents)} chuyển đổi` : null].filter(Boolean).join(" · "),
+        value: g?.cur.clicks || 0, text: g ? int(g.cur.clicks) : "—", tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a", delta: g ? pctChange(g.cur.clicks, g.prev.clicks) : null,
+        icon: <Globe size={15} className="shrink-0 text-indigo-500" aria-hidden="true" /> }; });
+    return { shown, empty, failed, rank, loading: sites.filter((s) => !get(s)).length };
+  }, [sites, get]);
+  const anyBusy = !!sites?.some(isBusySite);
+
+  // Mở / đóng chi tiết: đọc URL qua ref → hàm ổn định, thẻ web (memo) không vẽ lại khi URL đổi
+  const navRef = useRef({ sp, setSp });
+  useEffect(() => { navRef.current = { sp, setSp }; });
+  const openSite = useCallback((d) => { const { sp: q, setSp: set } = navRef.current; const n = new URLSearchParams(q); n.set("site", d); set(n, { state: { qwsList: true } }); }, []);
 
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Hiệu quả Website.</div></Card>;
   const site = sel && sites?.find((s) => s.domain === sel);
   // 03/12: ẩn VÀ hiện lại web đều báo Trung tâm báo cáo + thẻ khách tải lại (trước chỉ lúc ẩn)
   const setHidden = (list) => { dropReportCache(); dropChannelCache(); setSettings({ webHidden: list }); };
-  const refresh = () => { CACHE.clear(); setTick((t) => t + 1); };
-  const openSite = (d) => { const n = new URLSearchParams(sp); n.set("site", d); setSp(n, { state: { qwsList: true } }); };
   const closeSite = () => { if (loc.state?.qwsList) nav(-1); else { const n = new URLSearchParams(sp); n.delete("site"); setSp(n, { replace: true }); } };
   // Bỏ cache riêng 1 web (đổi GA4) — các web khác giữ nguyên số
-  const dropSite = (d) => { for (const key of [...CACHE.keys()]) if (key.startsWith(`s|${d}|`) || key.startsWith(`d|${d}|`)) CACHE.delete(key); };
+  const dropSite = (d) => dropWebCache((key) => key.startsWith(`s|${d}|`) || key.startsWith(`d|${d}|`));
+  // 03/12: ẩn web hỏi lại bằng popup của app (bấm nhầm là web biến khỏi trang + Trung tâm báo cáo)
+  const hideSite = async (d) => {
+    if (!(await ask(`Ẩn ${d} khỏi trang Website và Trung tâm báo cáo? Hiện lại được ở mục "web đã ẩn" cuối trang.`, { ok: "Ẩn web", title: "Ẩn web" }))) return;
+    setHidden([...hidden, d]); closeSite();
+  };
+  const retryFailed = () => lists?.failed.forEach((s) => retry(s));
+  const cards = (list) => list.map((s) => <SiteCard key={s.domain} site={s} sum={get(s)} busy={isBusySite(s)} R={R} onOpen={openSite} onRetry={retry} />);
 
-  // Web đã tải số mà không có click Google lẫn người dùng → gom xuống cuối (đỡ hàng loạt ô trống)
-  const isEmpty = (s) => { const x = sums[sk(s)]; return !!x && !(x.gsc?.cur.clicks > 0) && !(x.ga?.cur.activeUsers > 0); };
   return (
     <div className="bento space-y-4 p-3 sm:p-5">
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
           <span className="w-full text-[11px] text-slate-400 sm:w-auto">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
-          <button onClick={refresh} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
+          <button type="button" onClick={refresh} disabled={anyBusy} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> {anyBusy ? "Đang tải…" : "Làm mới"}</button>
         </div>
-        {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
-        {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
+        {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="break-words text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
+        {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>
 
       {site && (
         <SideDrawer onClose={closeSite} label={site.domain}>
-        <Detail owner={isOwner} site={site} sum={sums[sk(site)]} R={R} tick={tick} gaProps={meta.gaProps} gaOverride={gaOverride} apiKey={settings.openaiKey} aiReady={settings.aiReady ?? !!settings.openaiKey}
+        <Detail owner={isOwner} site={site} sum={get(site)} R={R} gen={gen} gaProps={meta.gaProps} gaOverride={gaOverride} apiKey={settings.openaiKey} aiReady={settings.aiReady ?? !!settings.openaiKey}
           onGa={(v) => { dropSite(site.domain); dropReportCache(); dropChannelCache(); setSettings({ webGa: { ...gaOverride, [site.domain]: v } }); }}
-          onHide={() => { setHidden([...hidden, site.domain]); closeSite(); }} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
+          onHide={() => hideSite(site.domain)} onBack={closeSite} aiState={aiState} setAiState={setAiState} />
         </SideDrawer>
       )}
       {(<>
-        {sites?.length > 0 && <WebAnswer sites={sites} sums={sums} sk={sk} tot={tot} gscLast={fresh.gsc} />}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        {sites?.length > 0 && <WebAnswer sites={sites} get={get} tot={tot} gscLast={fresh.gsc} R={R} />}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-busy={lists?.loading ? true : undefined}>
           {[["Click Google", tot.clicks, tot.pClicks, MousePointerClick, fresh.gsc], ["Người dùng", tot.users, tot.pUsers, Users, fresh.ga], ["Chuyển đổi", tot.conv, tot.pConv, Target, fresh.ga]].map(([l, c, p, I, fd]) => (
-            <div key={l} className="card min-w-0 px-2.5 py-2.5 sm:px-4 sm:py-3"><div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400 sm:tracking-wide"><I size={11} className="hidden shrink-0 sm:block" /> <span className="truncate leading-tight">{l}<span className="hidden sm:inline"> · tất cả web</span></span></div><div className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-lg font-extrabold sm:text-xl tabular-nums text-slate-900">{k(c)}</span><Delta cur={c} prev={p} /></div>
+            <div key={l} className="card min-w-0 px-2.5 py-2.5 sm:px-4 sm:py-3"><div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400 sm:tracking-wide"><I size={11} className="hidden shrink-0 sm:block" aria-hidden="true" /> <span className="truncate leading-tight">{l}<span className="hidden sm:inline"> · tất cả web</span></span></div><div className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-lg font-extrabold sm:text-xl tabular-nums text-slate-900">{k(c)}</span><Delta cur={c} prev={p} /></div>
               {fd && <FreshTag compact items={[{ date: fd, until: R.until }]} />}</div>
           ))}
         </div>
         {!sites ? (err ? <Card><div className="py-6 text-center text-sm text-slate-500">Chưa tải được danh sách web — bấm <b>Thử lại</b> ở trên.</div></Card> : <Card><div className="h-24 animate-pulse rounded-lg bg-slate-50" aria-busy="true" aria-label="Đang tải danh sách web" /></Card>) : sites.length === 0 ? (
-          <Card><div className="py-8 text-center text-sm text-slate-500">Chưa có web nào. Vào <b>Văn phòng AI → Kết nối → Google</b>, thêm email robot vào Search Console / GA4 của web rồi bấm Làm mới.</div></Card>
+          <Card><div className="py-8 text-center text-sm text-slate-500">{meta.hiddenSites?.length ? <>Đã ẩn hết {meta.hiddenSites.length} web — bấm <b>web đã ẩn</b> bên dưới để hiện lại.</> : <>Chưa có web nào. Vào <b>Văn phòng AI → Kết nối → Google</b>, thêm email robot vào Search Console / GA4 của web rồi bấm Làm mới.</>}</div></Card>
         ) : (
           <>
+          {/* 03/12: web lỗi gom 1 dòng có nút Thử lại tất cả — thấy ngay tổng phía trên đang thiếu số web nào (cả kiểu Xếp hạng lẫn Thẻ) */}
+          {lists.failed.length > 0 && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-700">
+              <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 break-words">{lists.failed.length} web lỗi khi lấy số ({lists.failed.slice(0, 3).map((s) => s.domain).join(", ")}{lists.failed.length > 3 ? "…" : ""}) — tổng phía trên đang thiếu phần này.</span>
+              <button type="button" onClick={retryFailed} disabled={lists.failed.every(isBusySite)} className="min-h-7 shrink-0 rounded-lg bg-amber-600 px-3 py-1 text-[11.5px] font-bold text-white disabled:opacity-50">Thử lại {lists.failed.length} web</button>
+            </div>
+          )}
           <div className="flex justify-end"><ViewToggle value={view} onChange={(v) => { setView(v); saveView("qws_web_view", v); }} /></div>
           {view === "rank" ? (
-            <Leaderboard title="Xếp hạng theo click Google" hint={`bấm 1 web để xem chi tiết · màu = xu hướng${fresh.gsc ? ` · số Google tới ${dm(fresh.gsc)}` : ""}`}loading={sites.some((s) => !sums[sk(s)])}
-              rows={sites.filter((s) => sums[sk(s)] && !isEmpty(s)).map((s) => { const x = sums[sk(s)], g = x.gsc, a = x.ga, vk = x.verdict?.key;
-                return { key: s.domain, name: s.domain, sub: [g && `${k(g.cur.impressions)} hiển thị`, a && `${k(a.cur.activeUsers)} người dùng`, a?.cur.keyEvents ? `${k(a.cur.keyEvents)} chuyển đổi` : null].filter(Boolean).join(" · "),
-                  value: g?.cur.clicks || 0, text: g ? int(g.cur.clicks) : "—", tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a", delta: g ? pctChange(g.cur.clicks, g.prev.clicks) : null,
-                  icon: <Globe size={15} className="shrink-0 text-indigo-500" /> }; }).sort((a, b) => b.value - a.value)}
-              onPick={(r) => openSite(r.key)} />
+            <Leaderboard title="Xếp hạng theo click Google" hint={`bấm 1 web để xem chi tiết · màu = xu hướng${fresh.gsc ? ` · số Google tới ${dm(fresh.gsc)}` : ""}`} loading={lists.loading > 0}
+              rows={lists.rank} onPick={(r) => openSite(r.key)} />
           ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {sites.filter((s) => !isEmpty(s)).sort((a, b) => (sums[sk(b)]?.gsc?.cur.clicks ?? -1) - (sums[sk(a)]?.gsc?.cur.clicks ?? -1)).map((s) => <SiteCard key={s.domain} site={s} sum={sums[sk(s)]} R={R} onOpen={() => openSite(s.domain)} />)}
-          </div>)}
-          {sites.some(isEmpty) && (
+          // 03/12: grid-cols-1 (= minmax(0,1fr)) — cột mặc định co theo chữ dài nhất nên tên miền dài đẩy thẻ tràn ngang ở khổ 390px
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{cards(lists.shown)}</div>)}
+          {lists.empty.length > 0 && (
             <details className="group px-3 sm:px-0">
-              <summary className="cursor-pointer text-[12px] font-bold text-slate-500 hover:text-slate-700"><span className="group-open:hidden">▸</span><span className="hidden group-open:inline">▾</span> {sites.filter(isEmpty).length} web chưa có số trong kỳ này (Google chưa ghi nhận click / người dùng)</summary>
-              <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{sites.filter(isEmpty).map((s) => <SiteCard key={s.domain} site={s} sum={sums[sk(s)]} R={R} onOpen={() => openSite(s.domain)} />)}</div>
+              <summary className="cursor-pointer text-[12px] font-bold text-slate-500 hover:text-slate-700"><span className="group-open:hidden" aria-hidden="true">▸</span><span className="hidden group-open:inline" aria-hidden="true">▾</span> {lists.empty.length} web chưa có số trong kỳ này (Google chưa ghi nhận click / người dùng)</summary>
+              <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">{cards(lists.empty)}</div>
             </details>
           )}
           </>
         )}
         {meta.hiddenSites?.length > 0 && (
           <div className="px-3 text-[11px] text-slate-400">
-            <button onClick={() => setShowHidden((v) => !v)} aria-expanded={showHidden} className="font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {meta.hiddenSites.length} web đã ẩn</button>
-            {showHidden && <div className="mt-1 flex flex-wrap gap-1">{meta.hiddenSites.map((s) => <button key={s.domain} onClick={() => setHidden(hidden.filter((h) => h !== s.domain))} className="flex items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-slate-500 ring-1 ring-slate-200 hover:text-indigo-600"><Eye size={11} /> {s.domain}</button>)}</div>}
+            <button type="button" onClick={() => setShowHidden((v) => !v)} aria-expanded={showHidden} className="min-h-6 font-bold hover:text-slate-600">{showHidden ? "▾" : "▸"} {meta.hiddenSites.length} web đã ẩn</button>
+            {showHidden && <div className="mt-1 flex flex-wrap gap-1">{meta.hiddenSites.map((s) => <button key={s.domain} type="button" onClick={() => setHidden(hidden.filter((h) => h !== s.domain))} aria-label={`Hiện lại ${s.domain}`} className="flex min-h-6 items-center gap-1 rounded-md bg-white px-2 py-1 font-semibold text-slate-500 ring-1 ring-slate-200 hover:text-indigo-600"><Eye size={11} aria-hidden="true" /> {s.domain}</button>)}</div>}
           </div>
         )}
       </>)}
