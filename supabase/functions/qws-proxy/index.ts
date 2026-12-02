@@ -4,6 +4,7 @@
 // 01/11: CHỦ CŨNG đi qua đây — khoá Google / token BM không còn tải về trình duyệt. Chủ = OWNER_EMAIL (secret chung).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { accessOf, asksToken, batchBody, batchItem, buildScope, fbadsPathOk, fbPathOk, featureOf, findMember, graphPath, inScopeAdAcc, inScopePage, inScopeProp, isTokenError, scrub, selectedBrands, setParams, stripParams } from "./scope.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -23,8 +24,6 @@ async function cachedToken(key: string, mk: () => Promise<string>, ttl: number) 
   TOK.set(key, { t, exp: Date.now() + ttl });
   return t;
 }
-// Không bao giờ trả token về trình duyệt (kể cả khi Graph trả lồng trong dữ liệu)
-const scrub = (x: any): any => (Array.isArray(x) ? x.map(scrub) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== "access_token").map(([k, v]) => [k, scrub(v)])) : x);
 let OWNER_UID: string | null = null;
 async function ownerUid(admin: any) {
   if (OWNER_UID) return OWNER_UID;
@@ -52,43 +51,24 @@ async function googleToken(keyJson: string) {
 // ===== PHẠM VI DỰ ÁN của thành viên (21/10) — chủ giới hạn mỗi người chỉ thấy khách/thương hiệu được giao =====
 // members[].scope = { all:false, customers:[id khách QWS] }. Khớp: nguồn đã gắn trong Văn phòng AI (office_client_sources.ref_id)
 // HOẶC tên / từ khoá thương hiệu nằm trong tên TK quảng cáo · domain web · tên page (bỏ dấu, bỏ khoảng trắng).
-const squash = (x: unknown) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
-type Links = { web?: Record<string, string>; page?: Record<string, string> };
-type Scope = { keys: string[]; refs: Set<string>; custs: Set<string>; links: Links; webGa: Record<string, string> } | null;
+// 03/12: phần THUẦN (khớp phạm vi, tham số Graph, quyền kiểu cũ) nằm ở ./scope.js để kiểm thử tự động — deploy nhớ gửi kèm.
+type Scope = { keys: string[]; refs: Set<string>; custs: Set<string>; links: Record<string, Record<string, string>>; webGa: Record<string, string> } | null;
 async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope> {
   const sc = mem?.scope;
   if (!sc || sc.all !== false || !Array.isArray(sc.customers)) return null;
   const ids = new Set(sc.customers.map(String));
   const { data: w } = await db.from("qws_workspaces").select("customers:data->customerList, links:data->settings->reportLinks, webGa:data->settings->webGa").eq("user_id", ownerId).maybeSingle();
-  const custs = (Array.isArray(w?.customers) ? w.customers : []).filter((c: any) => ids.has(String(c.id)));
-  const names = custs.map((c: any) => String(c.name || ""));
+  const customers = Array.isArray(w?.customers) ? w.customers : [];
+  const names = customers.filter((c: any) => ids.has(String(c.id))).map((c: any) => String(c.name || ""));
   const { data: brands } = await db.from("office_brands").select("id,name,keywords,qws_customer_id,client_id").eq("owner_id", ownerId);
-  const sel = (brands || []).filter((b: any) => (b.qws_customer_id && ids.has(String(b.qws_customer_id))) || names.some((n: string) => { const a = squash(n), c = squash(b.name); return a && c && (a.includes(c) || c.includes(a)); }));
-  const keys = [...names, ...sel.flatMap((b: any) => [b.name, ...String(b.keywords || "").split(/[,;\n]/)])].map(squash).filter((k) => k.length >= 3);
-  const clientIds = sel.map((b: any) => b.client_id).filter(Boolean);
-  let refs = new Set<string>();
+  const clientIds = selectedBrands(ids, names, brands || []).map((b: any) => b.client_id).filter(Boolean);
+  let refs: string[] = [];
   if (clientIds.length) {
     const { data: src } = await db.from("office_client_sources").select("ref_id").in("client_id", clientIds);
-    refs = new Set((src || []).map((s: any) => String(s.ref_id || "").replace(/^act_/, "")));
+    refs = (src || []).map((s: any) => String(s.ref_id || ""));
   }
-  return { keys: [...new Set(keys)], refs, custs: ids, links: (w?.links && typeof w.links === "object" ? w.links : {}) as Links, webGa: (w?.webGa && typeof w.webGa === "object" ? w.webGa : {}) as Record<string, string> };
+  return buildScope(sc, { customers, brands: brands || [], refs, links: w?.links, webGa: w?.webGa }) as Scope;
 }
-const inScope = (scope: Scope, text: unknown, ref?: unknown) =>
-  !scope || (ref != null && scope.refs.has(String(ref).replace(/^act_/, ""))) || scope.keys.some((k) => squash(text).includes(k));
-// 02/12: ƯU TIÊN gắn tay của chủ (Cài đặt → gắn kênh ↔ khách: settings.reportLinks, "none" = không thuộc khách nào; TK quảng cáo: "Dự án").
-// Chỉ khi CHƯA gắn mới đoán theo tên/từ khoá như cũ (trước chỉ đoán tên → khách tên ngắn/giống nhau có thể lọt kênh của khách khác).
-const linked = (scope: Scope, kind: "web" | "page", key: string): boolean | null => {
-  const v = scope?.links?.[kind]?.[key];
-  if (v === "none") return false;
-  return v ? scope!.custs.has(String(v)) : null;
-};
-const domainOf = (x: unknown) => { const t = String(x || "").toLowerCase().replace(/^sc-domain:/, "").replace(/^https?:\/\//, "").replace(/^www\./, "").trim(); const m = t.match(/(?:[a-z0-9-]+\.)+[a-z]{2,}/); return m ? m[0] : t.replace(/\/.*$/, ""); };
-const propDomain = (scope: Scope, pr: any) => (pr.kind === "ga4" ? Object.keys(scope?.webGa || {}).find((d) => scope!.webGa[d] === pr.prop_id) || domainOf(pr.name) : domainOf(pr.prop_id));
-const inScopeProp = (scope: Scope, pr: any) => { if (!scope) return true; const l = linked(scope, "web", propDomain(scope, pr)); return l ?? inScope(scope, `${pr.name || ""} ${pr.prop_id || ""}`, pr.prop_id); };
-const inScopePage = (scope: Scope, pg: any) => { if (!scope) return true; const l = linked(scope, "page", String(pg.page_id)); return l ?? inScope(scope, pg.name, pg.page_id); };
-// Tham số Graph được phép (chỉ đọc số liệu) — 02/12: trước nhận MỌI tham số (trừ token)
-const GRAPH_PARAMS = new Set(["fields", "date_preset", "time_range", "time_increment", "level", "limit", "metric", "period", "since", "until", "breakdowns", "filtering", "effective_status", "after", "before", "action_attribution_windows", "action_breakdowns", "sort", "summary", "use_account_attribution_setting", "__paging_token", "__previous"]);
-const setParams = (u2: URL, params: unknown) => { for (const [k, v] of Object.entries((params as Record<string, unknown>) || {})) if (GRAPH_PARAMS.has(k)) u2.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v)); };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -99,7 +79,7 @@ Deno.serve(async (req) => {
     if (!u?.user) return json({ error: "Chưa đăng nhập" }, 401);
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { action, ...p } = await req.json();
-    const feature = String(action || "").startsWith("google") ? "web" : action === "fbads" ? "ads" : "fanpage";
+    const feature = featureOf(action);
 
     // Chủ (email = OWNER_EMAIL) hoặc thành viên trong dòng workspace CỦA CHỦ (01/11: không còn coi "có dòng workspace" là chủ)
     let ownerId: string | null = null, scope: Scope = null;
@@ -108,9 +88,8 @@ Deno.serve(async (req) => {
     if (u.user.id === oid) ownerId = oid;
     else {
       const { data: row } = await admin.from("qws_workspaces").select("members:data->members").eq("user_id", oid).maybeSingle();
-      const m = (Array.isArray(row?.members) ? row.members : []).find((x: { email?: string }) => (x.email || "").toLowerCase() === email);
-      const acc = m?.access?.[feature] ?? ((Array.isArray(m?.perms) && m.perms.includes(feature)) ? "view" : "none"); // perms[] = kiểu phân quyền cũ
-      if (m && acc !== "none") { ownerId = oid; scope = await memberScopeOf(admin, oid, m); } // giới hạn dự án → chỉ web/page/TK của khách được giao
+      const m = findMember(row?.members, email);
+      if (m && accessOf(m, feature) !== "none") { ownerId = oid; scope = await memberScopeOf(admin, oid, m); } // perms[] = kiểu phân quyền cũ · giới hạn dự án → chỉ web/page/TK của khách được giao
     }
     if (!ownerId) return json({ error: "Bạn chưa được cấp quyền xem mục này" }, 403);
 
@@ -181,37 +160,77 @@ Deno.serve(async (req) => {
       let u2: URL;
       if (p.next) { u2 = new URL(String(p.next)); if (u2.host !== "graph.facebook.com") return json({ error: "Không cho phép" }, 400); }
       else u2 = new URL(G + String(p.path || ""));
-      const path = u2.pathname.replace(/^\/v\d+\.\d+\//, "").replace(/\/$/, "");
-      if (![`${pageId}/insights`, `${pageId}/published_posts`].includes(path)) return json({ error: "Không cho phép" }, 400);
-      for (const k of [...u2.searchParams.keys()]) if (!GRAPH_PARAMS.has(k)) u2.searchParams.delete(k); // URL "next" cũng chỉ giữ tham số cho phép
+      if (!fbPathOk(pageId, graphPath(u2))) return json({ error: "Không cho phép" }, 400);
+      stripParams(u2); // URL "next" cũng chỉ giữ tham số cho phép
       setParams(u2, p.params);
-      if (/access_token/i.test(u2.searchParams.get("fields") || "")) return json({ error: "Không cho phép" }, 400);
+      if (asksToken(u2)) return json({ error: "Không cho phép" }, 400);
       u2.searchParams.set("access_token", pageTok);
       const j = await (await fetch(u2)).json();
       if (j?.paging?.next) j.paging.next = j.paging.next.replace(/access_token=[^&]+&?/, ""); // không trả token về trình duyệt
       return json(scrub(j));
     }
-    if (action === "fbads") {
-      // Quảng cáo trong 1 TK Meta: chỉ GET act_<id>/ads | act_<id>/insights, TK phải có trong office_fb_ads của chủ
-      const acc = String(p.account_id || "").replace(/^act_/, "");
+    // ===== Quảng cáo trong TK Meta: chỉ GET act_<id>/ads | insights | campaigns, TK phải có trong office_fb_ads của chủ =====
+    // 03/12: token — dùng token BM của Văn phòng AI (office_fb); Facebook báo token hỏng (190) → thử token TK đó ở Cài đặt (qws_ads_accounts)
+    // (2 nơi lưu token: đổi 1 bên mà bên kia chưa đổi vẫn xem được số).
+    type AdsReq = { acc: string; path: string; params: unknown };
+    const adsAuth = async (c: any): Promise<{ err?: { status: number; data: any }; req?: AdsReq; tokens?: string[] }> => {
+      const acc = String(c?.account_id || "").replace(/^act_/, "");
+      const path = String(c?.path || "");
+      if (!fbadsPathOk(acc, path)) return { err: { status: 400, data: { error: "Không cho phép" } } };
       const { data: ad } = await admin.from("office_fb_ads").select("fb_id,name").eq("owner_id", ownerId).eq("account_id", acc).maybeSingle();
-      if (!ad) return json({ error: "Tài khoản quảng cáo chưa kết nối bên Văn phòng AI" }, 403);
-      if (scope) {
-        const { data: qa } = await admin.from("qws_ads_accounts").select("qws_customer_id").in("id", [acc, `act_${acc}`]).limit(1).maybeSingle();
-        const ok = qa?.qws_customer_id ? scope.custs.has(String(qa.qws_customer_id)) : inScope(scope, ad.name, acc); // đã gắn "Dự án" → theo gắn đó
-        if (!ok) return json({ error: "Tài khoản này ngoài dự án được giao" }, 403);
-      }
-      const path = String(p.path || "");
-      if (![`act_${acc}/ads`, `act_${acc}/insights`, `act_${acc}/campaigns`].includes(path)) return json({ error: "Không cho phép" }, 400);
-      const { data: c } = await admin.from("office_fb").select("token").eq("id", ad.fb_id).maybeSingle();
-      if (!c?.token) return json({ error: "Chưa kết nối Facebook" }, 400);
+      if (!ad) return { err: { status: 403, data: { error: "Tài khoản quảng cáo chưa kết nối bên Văn phòng AI" } } };
+      const { data: qa } = await admin.from("qws_ads_accounts").select("qws_customer_id,token").in("id", [acc, `act_${acc}`]).limit(1).maybeSingle();
+      if (!inScopeAdAcc(scope, qa?.qws_customer_id, ad.name, acc)) return { err: { status: 403, data: { error: "Tài khoản này ngoài dự án được giao" } } }; // đã gắn "Dự án" → theo gắn đó
+      const { data: o } = await admin.from("office_fb").select("token").eq("id", ad.fb_id).maybeSingle();
+      const tokens = [o?.token, qa?.token].filter((t, i, a) => t && a.indexOf(t) === i) as string[];
+      if (!tokens.length) return { err: { status: 400, data: { error: "Chưa kết nối Facebook" } } };
       const u2 = new URL(G + path);
-      setParams(u2, p.params);
-      if (/access_token/i.test(u2.searchParams.get("fields") || "")) return json({ error: "Không cho phép" }, 400);
-      u2.searchParams.set("access_token", c.token);
-      const j = await (await fetch(u2)).json();
-      if (j?.paging?.next) delete j.paging.next;
-      return json(scrub(j));
+      setParams(u2, c?.params);
+      if (asksToken(u2)) return { err: { status: 400, data: { error: "Không cho phép" } } };
+      return { req: { acc, path, params: c?.params }, tokens };
+    };
+    const adsUrl = (r: AdsReq, tok: string) => { const u2 = new URL(G + r.path); setParams(u2, r.params); u2.searchParams.set("access_token", tok); return u2; };
+    const adsOut = (j: any) => { if (j?.paging?.next) delete j.paging.next; return scrub(j); };
+    // 1 lệnh, có thử token dự phòng
+    const adsOne = async (r: AdsReq, tokens: string[]): Promise<{ status: number; data: any }> => {
+      let j: any = null;
+      for (let i = 0; i < tokens.length; i++) {
+        j = await (await fetch(adsUrl(r, tokens[i]))).json().catch(() => ({ error: { message: "Facebook trả dữ liệu lỗi" } }));
+        if (!(j?.error && isTokenError(j) && i < tokens.length - 1)) break;
+      }
+      return { status: 200, data: adsOut(j) };
+    };
+    if (action === "fbads") {
+      const a = await adsAuth(p);
+      if (a.err) return json(a.err.data, a.err.status);
+      const r = await adsOne(a.req!, a.tokens!);
+      return json(r.data, r.status);
+    }
+    // 03/12: GOM nhiều lệnh quảng cáo trong 1 lần gọi máy chủ (mục tiêu chiến dịch của mọi TK · QC đang chạy + có chi tiêu)
+    // → Graph batch API (1 lượt HTTP / token / ≤50 lệnh). Batch lỗi cả gói → gọi lẻ từng lệnh như cũ. Kết quả GIỐNG gọi lẻ.
+    if (action === "fbads_batch") {
+      const calls = Array.isArray(p.calls) ? p.calls.slice(0, 50) : [];
+      const auth = await Promise.all(calls.map((c: any) => adsAuth(c).catch((e) => ({ err: { status: 500, data: { error: String((e as Error)?.message || e) } } }))));
+      const out: { status: number; data: any }[] = auth.map((a: any) => a.err || null);
+      const byTok = new Map<string, number[]>();
+      auth.forEach((a: any, i: number) => { if (!a.err) byTok.set(a.tokens[0], [...(byTok.get(a.tokens[0]) || []), i]); });
+      await Promise.all([...byTok].map(async ([tok, idx]) => {
+        let items: any[] | null = null;
+        try {
+          const r = await fetch(G, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ access_token: tok, include_headers: "false", batch: batchBody(idx.map((i) => (auth[i] as any).req)) }) });
+          const j = await r.json();
+          if (Array.isArray(j) && j.length === idx.length) items = j;
+        } catch (_) { /* gọi lẻ bên dưới */ }
+        await Promise.all(idx.map(async (i, k) => {
+          const a = auth[i] as any;
+          const b = items ? batchItem(items[k]) : null;
+          // batch lỗi cả gói / lệnh quá thời gian → gọi lẻ · token BM hỏng → gọi lẻ bằng token dự phòng (Cài đặt)
+          if (!b || b.status === 504) out[i] = await adsOne(a.req, a.tokens);
+          else if (b.data?.error && isTokenError(b.data) && a.tokens.length > 1) out[i] = await adsOne(a.req, a.tokens.slice(1));
+          else out[i] = { status: 200, data: adsOut(b.data) };
+        }));
+      }));
+      return json({ results: out });
     }
     return json({ error: "Hành động không hợp lệ" }, 400);
   } catch (e) {

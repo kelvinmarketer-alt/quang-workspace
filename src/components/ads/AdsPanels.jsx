@@ -59,8 +59,9 @@ export function BalanceBox({ a, onChanged }) {
   const [f, setF] = useState({ kind: "anchor", amount: "" });
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false); // 01/11: chặn bấm đôi "Lưu" (trước bấm 2 lần = nạp 2 lần)
-  const load = async () => { try { setRows((await invoke({ mode: "balance_list", accountId: a.id })).rows || []); } catch (e) { setErr(e.message || String(e)); } };
-  useEffect(() => { load();   }, [a.id]);
+  const [loadErr, setLoadErr] = useState(""); // 03/12: tải sổ nạp lỗi → báo riêng + nút Thử lại (trước im lặng, sổ trống như chưa nạp lần nào)
+  const load = async () => { setLoadErr(""); try { setRows((await invoke({ mode: "balance_list", accountId: a.id })).rows || []); } catch (e) { setLoadErr(e.message || String(e)); } };
+  useEffect(() => { let alive = true; setLoadErr(""); invoke({ mode: "balance_list", accountId: a.id }).then((d) => alive && setRows(d.rows || []), (e) => alive && setLoadErr(e.message || String(e))); return () => { alive = false; }; }, [a.id]);
   const add = async () => {
     if (!f.amount || saving) return; setErr(""); setSaving(true);
     try { await invoke({ mode: "balance_add", accountId: a.id, kind: f.kind, amount: Number(f.amount) }); setF({ ...f, amount: "" }); await load(); onChanged?.(); }
@@ -98,7 +99,8 @@ export function BalanceBox({ a, onChanged }) {
           </span>
         ))}</div>
       )}
-      {err && <div className="mt-1 text-xs text-rose-600">{err}</div>}
+      {loadErr && <div className="mt-2"><Warn onRetry={load}>Không tải được sổ nạp tiền: {loadErr}</Warn></div>}
+      {err && <div role="alert" className="mt-1 text-xs text-rose-600">{err}</div>}
     </div>
   );
 }

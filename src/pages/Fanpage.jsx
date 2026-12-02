@@ -14,6 +14,22 @@ import { DeltaChip } from "../components/ReportKit.jsx";
 import { AnswerCard, Leaderboard, SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
 
 const pctChange = (c, p) => (c == null || p == null || !p ? null : ((c - p) / Math.abs(p)) * 100);
+// 03/12: chỉ số Xếp hạng [khoá, nhãn] — "clicks" cộng từ bài đăng (tải riêng, xem clicks{}), còn lại lấy từ số tổng của page
+export const RANK_BY = [["messages", "Tin nhắn mới"], ["reach", "Tiếp cận"], ["engagement", "Tương tác"], ["clicks", "Click"]];
+// 03/12: danh sách xếp hạng — THUẦN (kiểm thử được). clicks[id]: undefined = đang tải · null = không lấy được · số = đã cộng
+export function fanpageRankRows(pages, sums, clicks, rankBy = "messages") {
+  const rows = [], waiting = [];
+  for (const p of pages) {
+    const x = sums[p.page_id], c = x?.cur;
+    if (!c) continue;
+    const clk = clicks[p.page_id];
+    if (rankBy === "clicks" && clk === undefined) { waiting.push(p.page_id); continue; }
+    const value = rankBy === "clicks" ? clk ?? 0 : c[rankBy] || 0;
+    const prev = rankBy === "clicks" ? null : x.prev?.[rankBy];
+    rows.push({ p, x, value, unknown: rankBy === "clicks" && clk === null, delta: pctChange(value, prev) });
+  }
+  return { rows: rows.sort((a, b) => b.value - a.value), waiting };
+}
 const CACHE = new Map();
 // nhớ cả lệnh ĐANG tải (không chỉ kết quả) → danh sách page đổi giữa chừng (số cũ → số mới) không gọi máy chủ 2 lần
 const cached = (key, fn) => {
@@ -339,6 +355,9 @@ export default function Fanpage() {
   const [aiState, setAiState] = useState({});
   const [showHidden, setShowHidden] = useState(false);
   const [view, setView] = useState(() => loadView("qws_fb_view"));
+  // 03/12: Xếp hạng chọn được chỉ số (tin nhắn · tiếp cận · tương tác · click) — nhớ trên máy
+  const [rankBy, setRankByS] = useState(() => { try { return RANK_BY.some(([kk]) => kk === localStorage.getItem("qws_fb_rank")) ? localStorage.getItem("qws_fb_rank") : "messages"; } catch { return "messages"; } });
+  const setRankBy = (v) => { setRankByS(v); try { localStorage.setItem("qws_fb_rank", v); } catch { /* bỏ qua */ } };
   const hidden = settings.fbHidden || [];
   const R = useMemo(() => fbRanges(days), [days]);
   const [want, setWant] = useState(() => new Set()); // page đã hiện thẻ trên màn hình → mới tải bài đăng
@@ -374,6 +393,14 @@ export default function Fanpage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages, R.key, tick, hidden.join(",")]);
 
+  // 03/12: chế độ Xếp hạng không có thẻ nào lọt màn hình → trước KHÔNG BAO GIỜ tải bài → mất số click.
+  // Giờ: đang ở Xếp hạng thì xếp hàng tải bài cho MỌI page có số (vẫn 2 page một lúc, có cache + nhớ trong máy).
+  useEffect(() => {
+    if (view !== "rank" || !pages) return;
+    setWant((s) => { let n = s; for (const p of shown) if (sums[p.page_id]?.cur && !isIdle(p) && !n.has(p.page_id)) { if (n === s) n = new Set(s); n.add(p.page_id); } return n; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, pages, sums, hidden.join(",")]);
+
   // 02/12: bài đăng (để cộng click) tải LƯỜI — chỉ page có thẻ đã hiện trên màn hình (want), 2 page một lúc
   useEffect(() => {
     if (!pages) return;
@@ -404,6 +431,7 @@ export default function Fanpage() {
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Hiệu quả Fanpage.</div></Card>;
   const page = sel && pages?.find((p) => String(p.page_id) === sel);
   const setHidden = (l) => { dropReportCache(); dropChannelCache(); setSettings({ fbHidden: l }); };
+  const refresh = () => { CACHE.clear(); setTick((t) => t + 1); };
   const openPage = (id) => { const n = new URLSearchParams(sp); n.set("page", id); setSp(n, { state: { qwsList: true } }); };
   const closePage = () => { if (loc.state?.qwsList) nav(-1); else { const n = new URLSearchParams(sp); n.delete("page"); setSp(n, { replace: true }); } };
 
@@ -413,10 +441,10 @@ export default function Fanpage() {
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
           <span className="w-full text-[11px] text-slate-400 sm:w-auto">{dm(R.cur[0])}/{R.cur[0].slice(2, 4)}{R.cur[0] !== R.cur[1] ? ` → ${dm(R.cur[1])}/${R.cur[1].slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{R.hasToday ? " · số hôm nay Facebook chốt sau nửa đêm" : ""}</span>
-          <button onClick={() => { CACHE.clear(); setTick((t) => t + 1); }} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
+          <button onClick={refresh} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">Kết nối Facebook · {meta.conns || 0} token BM{meta.offCount ? ` · ${meta.offCount} page đang tắt` : ""} <InfoTip label="Cách thêm page">Dùng kết nối Facebook của Văn phòng AI. Chỉ hiện page đang <b>bật</b> bên Văn phòng AI. <b>Thêm page mới:</b> gán page cho System User trong Business Manager → Văn phòng AI → Kết nối → Facebook → Làm mới → bật công tắc.</InfoTip></div>
-        {err && <div className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} /> {err}</div>}
+        {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách page{pages ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>
 
       {page && (
@@ -434,18 +462,30 @@ export default function Fanpage() {
               {!R.partial && Object.keys(sums).length > 0 && <div className="truncate text-[10.5px] text-slate-400">kỳ trước {rate ? (p != null ? pct1(p) : "—") : k(p)}</div>}</div>
           ))}
         </div>
-        {!pages ? <Card><div className="h-24 animate-pulse rounded-lg bg-slate-50" /></Card> : shown.length === 0 ? (
+        {!pages ? (err ? <Card><div className="py-6 text-center text-sm text-slate-500">Chưa tải được danh sách page — bấm <b>Thử lại</b> ở trên.</div></Card> : <Card><div className="h-24 animate-pulse rounded-lg bg-slate-50" aria-busy="true" aria-label="Đang tải danh sách page" /></Card>) : shown.length === 0 ? (
           <Card><div className="py-8 text-center text-sm text-slate-500">{meta.offCount ? <>Có {meta.offCount} page nhưng đang <b>tắt</b> bên Văn phòng AI. Vào <b>Văn phòng AI → Kết nối → Facebook</b> bật công tắc page cần theo dõi.</> : <>Chưa có page nào. Vào <b>Văn phòng AI → Kết nối → Facebook</b> để thêm token Business Manager.</>}</div></Card>
         ) : (
           <>
           <div className="flex justify-end"><ViewToggle value={view} onChange={(v) => { setView(v); saveView("qws_fb_view", v); }} /></div>
-          {view === "rank" ? (
-            <Leaderboard title="Xếp hạng theo tin nhắn mới" hint="bấm 1 page để xem chi tiết · màu = xu hướng tiếp cận" loading={shown.some((p) => !sums[p.page_id])}
-              rows={shown.filter((p) => sums[p.page_id]?.cur && !isIdle(p)).map((p) => { const x = sums[p.page_id], c = x.cur, vk = pageVerdict(x).key;
-                return { key: p.page_id, name: p.name, sub: `${k(c.reach)} tiếp cận · ${k(c.engagement)} tương tác${clicks[p.page_id] != null ? ` · ${k(clicks[p.page_id])} click` : ""}`, value: c.messages || 0, text: int(c.messages), tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a",
-                  delta: pctChange(c.messages, x.prev?.messages), icon: <img src={avatar(p.page_id)} alt="" className="h-7 w-7 shrink-0 rounded-full bg-slate-100" /> }; }).sort((a, b) => b.value - a.value)}
-              onPick={(r) => openPage(r.key)} />
-          ) : (
+          {view === "rank" ? ((() => {
+            const { rows, waiting } = fanpageRankRows(shown.filter((p) => !isIdle(p)), sums, clicks, rankBy);
+            const lbl = RANK_BY.find(([kk]) => kk === rankBy)?.[1] || "Tin nhắn mới";
+            const noSum = shown.filter((p) => sums[p.page_id] && !sums[p.page_id].cur).length;
+            return (<>
+              <div className="flex flex-wrap items-center gap-1.5 px-1" role="group" aria-label="Xếp hạng theo">
+                <span className="text-[11px] font-bold text-slate-400">Xếp theo:</span>
+                {RANK_BY.map(([kk, l]) => <button key={kk} type="button" onClick={() => setRankBy(kk)} aria-pressed={rankBy === kk} className={`min-h-7 rounded-lg px-2.5 py-1 text-[11.5px] font-bold ${rankBy === kk ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
+              </div>
+              <Leaderboard title={`Xếp hạng theo ${lbl.toLowerCase()}`} hint={waiting.length ? `đang cộng click từ bài đăng · còn ${waiting.length} page` : "bấm 1 page để xem chi tiết · màu = xu hướng tiếp cận"} loading={shown.some((p) => !sums[p.page_id]) || waiting.length > 0}
+                rows={rows.map(({ p, x, value, unknown, delta }) => { const c = x.cur, vk = pageVerdict(x).key, clk = clicks[p.page_id];
+                  return { key: p.page_id, name: p.name,
+                    sub: [rankBy !== "messages" && `${int(c.messages)} tin nhắn`, rankBy !== "reach" && `${k(c.reach)} tiếp cận`, rankBy !== "engagement" && `${k(c.engagement)} tương tác`, rankBy !== "clicks" && (clk === undefined ? "click …" : clk === null ? "click —" : `${k(clk)} click`)].filter(Boolean).join(" · "),
+                    value, text: unknown ? "—" : rankBy === "messages" ? int(value) : k(value), tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a",
+                    delta, icon: <img src={avatar(p.page_id)} alt="" className="h-7 w-7 shrink-0 rounded-full bg-slate-100" /> }; })}
+                onPick={(r) => openPage(r.key)} />
+              {noSum > 0 && <div className="px-1 text-[11px] text-amber-600">{noSum} page lỗi số liệu nên không xếp hạng — mở dạng Thẻ để xem lỗi.</div>}
+            </>);
+          })()) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shown.filter((p) => !isIdle(p)).map((p) => <PageCard key={p.page_id} p={p} sum={sums[p.page_id]} clk={clicks[p.page_id]} onSeen={onSeen(p.page_id)} onOpen={() => openPage(p.page_id)} />)}
           </div>)}

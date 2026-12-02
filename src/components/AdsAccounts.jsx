@@ -10,6 +10,7 @@ import { dropChannelCache } from "../lib/channelCache.js";
 import { saveFoundAccounts } from "../lib/metaAccounts.js";
 import { loadHealth, agoVI } from "../lib/adsTokenHealth.js";
 import ConnHint from "./ConnHint.jsx";
+import TokenNote from "./ads/TokenNote.jsx";
 
 // Quản lý TKQC Meta cho module Quảng cáo (CHỈ CHỦ). Token gửi thẳng lên edge fn qws-meta-ads,
 // lưu ở bảng qws_ads_accounts (chỉ service role đọc) — app không bao giờ nhận lại token, chỉ 6 ký tự cuối.
@@ -69,7 +70,7 @@ function GoogleSection() {
       <div className="mb-2 flex items-center gap-2">
         <span className="text-sm font-extrabold">Google Ads</span>
         <span className="text-[11px] text-slate-400">script tự đẩy số mỗi giờ</span>
-        <button onClick={refresh} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" title="Tải lại"><RefreshCw size={14} /></button>
+        <button onClick={() => refresh()} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" title="Tải lại" aria-label="Tải lại danh sách Google Ads"><RefreshCw size={14} /></button>
       </div>
       <ConnHint k="gads" className="mb-2" />
       <div className="space-y-2">
@@ -148,15 +149,19 @@ export default function AdsAccounts() {
     if (!accounts.length) return;
     setBusy(true); setErr("");
     try {
-      await saveFoundAccounts(call, token.trim(), accounts.map((a, i) => ({ ...a, sort: list.length + i })));
-      setMsg(`Đã lưu ${accounts.length} tài khoản.`); setToken(""); setFound(null); await refresh(true);
+      const synced = await saveFoundAccounts(call, token.trim(), accounts.map((a, i) => ({ ...a, sort: list.length + i })));
+      setMsg(`Đã lưu ${accounts.length} tài khoản.${synced ? ` Đã cập nhật luôn ${synced} kết nối Facebook bên Văn phòng AI (cùng System User).` : ""}`); setToken(""); setFound(null); await refresh(true);
     } catch (e) { setErr(e.message || String(e)); }
     setBusy(false);
   };
   // trả true khi lưu được — 02/12: ô "Đổi token" chỉ xoá khi lưu thành công (trước lưu lỗi cũng xoá → phải dán lại)
   const update = async (id, patch) => {
     setErr("");
-    try { await call({ mode: "config_update", id, patch }); await refresh(true); return true; } catch (e) { setErr(e.message || String(e)); return false; }
+    try {
+      const r = await call({ mode: "config_update", id, patch }); await refresh(true);
+      if (patch.token) setMsg(r?.officeSynced ? `Đã lưu token — cập nhật luôn ${r.officeSynced} kết nối Facebook bên Văn phòng AI.` : "Đã lưu token cho số liệu Quảng cáo.");
+      return true;
+    } catch (e) { setErr(e.message || String(e)); return false; }
   };
   const remove = async (a) => {
     if (!await ask(`Xoá "${a.name}" khỏi module Quảng cáo? (Không ảnh hưởng tài khoản trên Facebook)`)) return;
@@ -170,9 +175,14 @@ export default function AdsAccounts() {
       <div className="mb-3 flex items-center gap-2">
         <Megaphone size={18} className="text-indigo-500" />
         <h3 className="text-base font-extrabold">Quảng cáo — tài khoản Meta & Google</h3>
-        <button onClick={refresh} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" title="Tải lại"><RefreshCw size={14} /></button>
+        <button onClick={() => refresh()} className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" title="Tải lại" aria-label="Tải lại danh sách tài khoản quảng cáo"><RefreshCw size={14} /></button>
       </div>
       <ConnHint k="meta" className="-mt-1 mb-3" />
+      {/* 03/12: token Meta nằm ở 2 nơi — nói rõ để khỏi đổi 1 bên rồi tưởng đã đổi hết */}
+      <div className="mb-3 rounded-xl bg-sky-50 px-3 py-2 text-[11.5px] leading-snug text-sky-800">
+        <b>Token Meta ở 2 nơi:</b> ở đây (số liệu trang Quảng cáo) và <b>Văn phòng AI → Kết nối → Facebook</b> (Fanpage, danh sách quảng cáo, mục tiêu chiến dịch).
+        Lưu token mới ở đây → máy chủ cập nhật luôn bên Văn phòng AI nếu cùng System User và đủ quyền. Token bên nào hết hạn → máy chủ tự dùng token còn sống của bên kia cho đúng tài khoản đó.
+      </div>
 
       {list.length === 0 && !err && <div className="mb-3 text-xs text-slate-400">Chưa có tài khoản nào. Dán token System User của 1 BM bên dưới để thêm.</div>}
       <div className="space-y-2">
@@ -195,6 +205,7 @@ export default function AdsAccounts() {
               <input type="password" autoComplete="off" value={newTok[a.id] || ""} onChange={(e) => setNewTok({ ...newTok, [a.id]: e.target.value })} placeholder="Đổi token (dán token mới)" className={`${inputCls} flex-1`} />
               {newTok[a.id] && <button onClick={async () => { if (await update(a.id, { token: newTok[a.id] })) setNewTok((m) => ({ ...m, [a.id]: "" })); }} className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white">Lưu token</button>}
             </div>
+            {a.office !== undefined && <TokenNote a={a} className="mt-1 pl-[18px]" />}
           </div>
         ))}
       </div>
