@@ -1,4 +1,5 @@
 import "./fx.css";
+import { useEffect, useRef, useState } from "react";
 // Mảnh giao diện nhỏ dùng chung cho trang Sức khoẻ
 export const num = (v) => { const x = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(x) ? x : 0; };
 export const inputCls = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900";
@@ -48,19 +49,37 @@ export function Field({ label, children, hint }) {
 }
 
 // Biểu đồ đường nhỏ vẽ sẵn bằng SVG. series: [{ points: [{x (0..n-1), y}], color, dots?, dash? }], labels: nhãn trục ngang (đầu, giữa, cuối)
+// 02/12: biểu đồ co theo bề ngang (viewBox 600) → chữ trục trên điện thoại từng chỉ ~6px. Đo bề rộng thật để chữ luôn ≥ 11px.
+function useWidth() {
+  const ref = useRef(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const upd = () => setW(el.getBoundingClientRect().width || 0);
+    upd();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(upd); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
 export function LineChart({ series, count, height = 150, unit = "", labels = [] }) {
+  const [ref, boxW] = useWidth();
   const ys = series.flatMap((s) => s.points.map((p) => p.y)).filter((v) => v != null && isFinite(v));
   if (!ys.length) return <div className="grid h-24 place-items-center text-[12.5px] text-slate-400">Chưa có số liệu</div>;
   let lo = Math.min(...ys), hi = Math.max(...ys);
   if (hi - lo < 1) { const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
   const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
-  const W = 600, H = height, L = 38, R = 8, T = 8, B = 20;
+  const W = 600, fs = Math.max(10.5, boxW > 0 ? (11 * W) / boxW : 10.5); // cỡ chữ theo đơn vị viewBox = 11px thật
+  const H = Math.max(height, Math.round(fs * 7)), L = Math.max(38, Math.round(fs * 3.4)), R = 8, T = Math.max(8, Math.round(fs * 0.8)), B = Math.max(20, Math.round(fs * 1.9));
   const X = (i) => L + (count > 1 ? (i / (count - 1)) * (W - L - R) : (W - L - R) / 2), Y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const ticks = [lo + pad, (lo + hi) / 2, hi - pad];
   const fmt = (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Biểu đồ">
-      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} className="stroke-slate-100" strokeWidth="1" /><text x={L - 5} y={Y(t) + 3.5} textAnchor="end" className="fill-slate-400" fontSize="10.5">{fmt(t)}</text></g>)}
+    <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Biểu đồ">
+      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} className="stroke-slate-100" strokeWidth="1" /><text x={L - 5} y={Y(t) + fs * 0.35} textAnchor="end" className="fill-slate-400" fontSize={fs}>{fmt(t)}</text></g>)}
       {series.map((s, si) => {
         const pts = s.points.filter((p) => p.y != null);
         return (
@@ -71,8 +90,8 @@ export function LineChart({ series, count, height = 150, unit = "", labels = [] 
           </g>
         );
       })}
-      {labels.map((l, i) => <text key={i} x={i === 0 ? L : i === labels.length - 1 ? W - R : (L + W - R) / 2} y={H - 4} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} className="fill-slate-400" fontSize="10.5">{l}</text>)}
-      {unit && <text x={L} y={T + 4} className="fill-slate-400" fontSize="10">{unit}</text>}
+      {labels.map((l, i) => <text key={i} x={i === 0 ? L : i === labels.length - 1 ? W - R : (L + W - R) / 2} y={H - 4} textAnchor={i === 0 ? "start" : i === labels.length - 1 ? "end" : "middle"} className="fill-slate-400" fontSize={fs}>{l}</text>)}
+      {unit && <text x={L} y={T + fs * 0.35} className="fill-slate-400" fontSize={fs}>{unit}</text>}
     </svg>
   );
 }

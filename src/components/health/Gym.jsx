@@ -333,7 +333,7 @@ export default function Gym({ cfg, days, todayKey }) {
               <div key={d} className={`rounded-xl px-1 py-2 text-center ring-1 ${isToday ? "bg-indigo-50 ring-indigo-300" : "bg-white ring-slate-100"}`}>
                 <div className={`text-[11px] font-bold ${isToday ? "text-indigo-700" : "text-slate-400"}`}>{DOW[d]}</div>
                 <div className="mx-auto mt-1 grid h-7 w-7 place-items-center rounded-full text-[11px] font-bold" style={weekDone[d] ? { background: "#10b981", color: "#fff" } : undefined}>{weekDone[d] ? <Check size={15} /> : r ? <Dumbbell size={15} className="text-slate-500" /> : <span className="text-slate-300">–</span>}</div>
-                <div className="mt-1 line-clamp-2 min-h-[26px] text-[10.5px] leading-tight text-slate-500">{r ? r.name.split("(")[0].trim() : "Nghỉ"}</div>
+                <div className="mt-1 line-clamp-2 min-h-[26px] text-[11px] leading-tight text-slate-500">{r ? r.name.split("(")[0].trim() : "Nghỉ"}</div>
               </div>
             );
           })}

@@ -147,7 +147,7 @@ function Today({ cfg, days, todayKey, go }) {
                 <div className="text-[11px] font-bold text-slate-400">{DOW[dowOf(ms)]}</div>
                 <div className="mt-1.5"><Tube pct={g ? w / g : 0} /></div>
                 <div className="mt-1.5 grid h-5 place-items-center">{trained ? <Dumbbell size={14} style={{ color: GYM }} /> : <span className="text-slate-300">·</span>}</div>
-                <div className="text-[10.5px] tabular-nums text-slate-500">{t.kcal ? t.kcal : "–"}</div>
+                <div className="text-[11px] tabular-nums text-slate-500">{t.kcal ? t.kcal : "–"}</div>
               </div>
             );
           })}
