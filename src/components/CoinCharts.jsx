@@ -388,8 +388,9 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     a.l20.setData(e20.map((p) => ({ time: T(p.time), value: p.value }))); a.l50.setData(e50.map((p) => ({ time: T(p.time), value: p.value })));
     a.l20.applyOptions({ visible: m20 !== "off", lastValueVisible: m20 === "full" });
     a.l50.applyOptions({ visible: m50 !== "off", lastValueVisible: m50 === "full" });
+    // 03/12: điện thoại chỉ vẽ mũi tên, bỏ chữ "Đảo chiều/Tiếp diễn" (chữ chồng lên nến, khó nhìn); bấm Giải thích để xem nghĩa
     const m = [
-      ...(mSmc === "off" ? [] : events.map((ev) => ({ time: ev.time, position: ev.dir === "up" ? "belowBar" : "aboveBar", color: ev.dir === "up" ? "#10b981" : "#f43f5e", shape: ev.dir === "up" ? "arrowUp" : "arrowDown", text: mSmc === "full" ? (ev.kind === "BOS" ? "Tiếp diễn" : ev.kind === "CHoCH" ? "Đảo chiều" : ev.kind) : "" }))),
+      ...(mSmc === "off" ? [] : events.map((ev) => ({ time: ev.time, position: ev.dir === "up" ? "belowBar" : "aboveBar", color: ev.dir === "up" ? "#10b981" : "#f43f5e", shape: ev.dir === "up" ? "arrowUp" : "arrowDown", text: mSmc === "full" && !phone ? (ev.kind === "BOS" ? "Tiếp diễn" : ev.kind === "CHoCH" ? "Đảo chiều" : ev.kind) : "" }))),
       ...(marks || []), ...(flow?.marks || []),
     ].filter((x) => x.time >= first && x.time <= last).map((x) => ({ ...x, time: T(x.time) })).sort((x, y) => x.time - y.time);
     a.markers.setMarkers(m);
@@ -400,7 +401,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
       const ts = a.chart.timeScale(), r = ts.getVisibleLogicalRange();
       if (r && r.to < candles.length + 2 && r.to > candles.length - 12) ts.setVisibleLogicalRange({ from: r.from + (candles.length + 6 - r.to), to: candles.length + 6 });
     }
-  }, [candles, e20, e50, events, marks, precision, fitKey, m20, m50, mSmc, compact, flow?.marks, flow?.delta, follow, prefs.style]);
+  }, [candles, e20, e50, events, marks, precision, fitKey, m20, m50, mSmc, compact, flow?.marks, flow?.delta, follow, prefs.style, phone]);
   useEffect(() => { api.current?.chart.priceScale("right").applyOptions({ mode: prefs.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal }); }, [prefs.log]);
 
   // Tầng phụ dòng tiền: CVD (tầng 2) + OI (tầng 3) — dựng lại khi bật/tắt, cập nhật dữ liệu khi có nến mới
