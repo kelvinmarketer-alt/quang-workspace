@@ -130,17 +130,37 @@ export function Detail({ sel, q, feedOnline }) {
   );
 }
 
+// 03/12 (sếp: "phần chọn mã khó scroll" trên điện thoại): khung danh sách cao 28% màn hình tự cuộn bên trong trang đang cuộn
+// → ngón tay hay "kẹt" trong khung. Điện thoại: 1 hàng thẻ mã VUỐT NGANG (không tranh cuộn dọc với trang) + nút mở bảng đầy đủ (không cuộn lồng).
+function Chip({ v, sym, q, on, onPick }) {
+  return (
+    <button type="button" onClick={() => onPick(v, sym)} aria-current={on ? "true" : undefined}
+      className={`flex shrink-0 snap-start flex-col items-start rounded-xl px-3 py-1.5 text-left tabular-nums ring-1 ${on ? "bg-amber-50 ring-amber-300" : "bg-white ring-slate-200"}`}>
+      <b className="text-[12.5px] text-slate-800">{sym}</b>
+      <span className={`text-[11.5px] font-bold ${tone(q?.pct)}`}>{q?.pct == null ? "—" : `${sign(q.pct)}${fmtNum(q.pct, 2, 2)}%`}</span>
+    </button>
+  );
+}
+
 export default function MarketWatch({ sel, onPick, coinWatch, fxWatch, coinExtra, fxExtra, onRemove, coinQ, fxQ, universe, fxList, canFx, feedOnline, onChoose }) {
   const watched = useMemo(() => new Set([...coinWatch.map((s) => `coin:${s}`), ...fxWatch.map((s) => `forex:${s}`)]), [coinWatch, fxWatch]);
+  const [full, setFull] = useState(false); // điện thoại: bảng giá đầy đủ (mặc định chỉ hàng thẻ vuốt ngang)
   const Head = ({ children, right }) => <div className="flex items-center justify-between px-2 pb-1 pt-2 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400"><span>{children}</span>{right}</div>;
   return (
     <div className="space-y-2">
       <SymSearch coins={universe} fxList={fxList} watched={watched} onChoose={onChoose} canFx={canFx} />
-      <div>
+      <div className="sm:hidden">
+        <div className="no-scrollbar -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1" style={{ touchAction: "pan-x pan-y" }}>
+          {canFx && fxWatch.map((s) => <Chip key={`f${s}`} v="forex" sym={s} q={fxQ[s]} on={sel.v === "forex" && sel.sym === s} onPick={onPick} />)}
+          {coinWatch.map((s) => <Chip key={`c${s}`} v="coin" sym={s} q={coinQ[s]} on={sel.v === "coin" && sel.sym === s} onPick={onPick} />)}
+        </div>
+        <button type="button" onClick={() => setFull((x) => !x)} aria-expanded={full} className="mt-1 w-full rounded-lg py-1.5 text-[12px] font-bold text-indigo-600">{full ? "Thu gọn bảng giá" : "Xem bảng giá đầy đủ"}</button>
+      </div>
+      <div className={full ? "" : "hidden sm:block"}>
         <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] gap-1.5 border-b border-slate-100 px-2 pb-1 text-[10.5px] font-bold text-slate-400">
           <span>Mã</span><span className="text-right">Giá</span><span className="text-right">Th.đổi</span><span className="text-right">%</span>
         </div>
-        <div className="max-h-[28vh] overflow-y-auto overscroll-contain xl:max-h-[46vh]">
+        <div className="sm:max-h-[28vh] sm:overflow-y-auto sm:overscroll-contain xl:max-h-[46vh]">
           <Head>Coin · Binance</Head>
           {coinWatch.map((s) => <Row key={`c${s}`} v="coin" sym={s} q={coinQ[s]} on={sel.v === "coin" && sel.sym === s} onPick={onPick} onRemove={coinExtra.includes(s) ? (x) => onRemove("coin", x) : null} />)}
           {canFx && (<>

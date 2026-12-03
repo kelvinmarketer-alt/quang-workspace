@@ -581,8 +581,27 @@ function BottomBar({ items, onMenu }) {
     document.addEventListener("focusin", on); document.addEventListener("focusout", off);
     return () => { clearTimeout(t); document.removeEventListener("focusin", on); document.removeEventListener("focusout", off); };
   }, []);
+  // 03/12 (sếp chụp lại: menu lơ lửng giữa màn hình ở Thị trường sau khi gõ tìm mã): cách nhích 1px chưa đủ trên iPhone (app ở màn hình chính).
+  // Đo thẳng: đáy thanh menu ≠ đáy vùng đang thấy (visualViewport) → dịch thanh xuống đúng chỗ. Bình thường lệch 0 → không làm gì.
+  const navRef = useRef(null);
+  useEffect(() => {
+    const vv = window.visualViewport; const el = navRef.current;
+    if (!vv || !el || typing) return undefined;
+    let shift = 0, raf = 0;
+    const fix = () => {
+      raf = 0;
+      const base = el.getBoundingClientRect().bottom - shift; // đáy thanh khi chưa dịch
+      const want = vv.offsetTop + vv.height;
+      const next = Math.abs(want - base) > 2 && want > base ? Math.round(want - base) : 0;
+      if (next !== shift) { shift = next; el.style.transform = shift ? `translateY(${shift}px)` : ""; }
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(fix); };
+    kick(); const t2 = setTimeout(kick, 400); // bàn phím iPhone đóng xong mới báo đúng kích thước
+    vv.addEventListener("resize", kick); vv.addEventListener("scroll", kick); window.addEventListener("scroll", kick, { passive: true });
+    return () => { cancelAnimationFrame(raf); clearTimeout(t2); vv.removeEventListener("resize", kick); vv.removeEventListener("scroll", kick); window.removeEventListener("scroll", kick); el.style.transform = ""; };
+  }, [typing]);
   return (
-    <nav aria-label="Menu nhanh" className={`no-print fixed inset-x-0 bottom-0 z-30 ${typing ? "hidden" : "flex"} justify-around rounded-t-3xl bg-slate-900 px-2 pt-1.5 lg:hidden`} style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))" }}>
+    <nav ref={navRef} aria-label="Menu nhanh" className={`no-print fixed inset-x-0 bottom-0 z-30 ${typing ? "hidden" : "flex"} justify-around rounded-t-3xl bg-slate-900 px-2 pt-1.5 lg:hidden`} style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {list.map((n) => (
         <NavLink key={navKey(n)} to={n.to} end={n.end} className={({ isActive }) => `flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-semibold ${isActive || n.match?.some((t) => inPath(loc.pathname, t)) ? "rail-active bg-indigo-400/25 text-white" : "text-slate-400"}`}>
           <n.icon size={20} />{short[navKey(n)] || n.label}

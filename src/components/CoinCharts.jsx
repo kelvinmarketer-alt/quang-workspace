@@ -231,9 +231,12 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     // ---- Vẽ (chỉ chủ) ----
     const layer = new DrawLayer(); candle.attachPrimitive(layer); a.layer = layer;
     const el = box.current;
+    // 03/12 (sếp: dùng biểu đồ trên điện thoại khó chịu): chế độ "Cuộn" — trình duyệt tự lo vuốt DỌC (cuộn trang mượt, không bị chart giữ ngón tay),
+    // chart chỉ nhận vuốt ngang + 2 ngón phóng to. Chế độ "Kéo" / đang vẽ → chart giữ hết (none).
+    el.style.touchAction = panRef.current ? "none" : "pan-y";
     let pend = null, drag = null;
     const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    const lock = (on) => { chart.applyOptions({ handleScroll: on ? false : panRef.current ? PAN : SCROLL, handleScale: !on }); el.style.touchAction = on || panRef.current ? "none" : ""; }; // đang vẽ trên điện thoại: chạm không cuộn trang
+    const lock = (on) => { chart.applyOptions({ handleScroll: on ? false : panRef.current ? PAN : SCROLL, handleScale: !on }); el.style.touchAction = on || panRef.current ? "none" : "pan-y"; }; // đang vẽ trên điện thoại: chạm không cuộn trang
     a.lock = lock;
     const commit = (list) => drawRef.current?.onChange(list.slice(-MAX_PER_COIN));
     const onAxis = (x) => x > el.clientWidth - (chart.priceScale("right").width() || 0);
