@@ -9,15 +9,28 @@ import { finalize } from "./paperBot.js";
 let W = { bn: null, err: "", syncing: false, at: 0 }, wP = null;
 const wSubs = new Set();
 const wEmit = () => wSubs.forEach((f) => f({ ...W }));
+// 04/12 (đo trên điện thoại): hàm qws-binance mất 3,6–4,8 giây (hỏi Binance lịch sử lệnh từng coin, nạp, P2P) → mỗi lần mở Coin
+// phải chờ chừng đó mới có số. Nay nhớ lần đồng bộ gần nhất trên máy (khoá qws-swr:* → tự xoá khi đăng xuất), hiện NGAY rồi làm mới ngầm.
+const BN_MAX_AGE = 7 * 86400000;
+const bnKey = () => { try { const s = JSON.parse(localStorage.getItem(supabase.auth.storageKey) || "null"); return s?.user?.id ? "qws-swr:binance:" + s.user.id : null; } catch { return null; } };
+function hydrateBinance() {
+  if (W.bn) return false;
+  try {
+    const k = bnKey(), c = k && JSON.parse(localStorage.getItem(k) || "null");
+    if (c?.v && Date.now() - c.at < BN_MAX_AGE) { W = { ...W, bn: c.v, at: c.at }; return true; }
+  } catch { /* bỏ qua */ }
+  return false;
+}
 export async function syncBinance(silent) {
   if (wP) return wP;
   W = { ...W, syncing: !silent, err: silent ? W.err : "" }; wEmit();
   wP = (async () => {
     try {
-      const { data, error } = await supabase.functions.invoke("qws-binance?debug=1");
+      const { data, error } = await supabase.functions.invoke("qws-binance"); // 04/12: bỏ ?debug=1 (chỉ thêm bản trùng p2pItems/fiatItems)
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
       W = { ...W, bn: data || {}, err: "", at: Date.now() };
+      try { const k = bnKey(); if (k) localStorage.setItem(k, JSON.stringify({ at: W.at, v: W.bn })); } catch { /* đầy bộ nhớ → bỏ qua */ }
     } catch (e) { if (!silent || !W.bn) W = { ...W, err: "Đồng bộ lỗi: " + (e.message || String(e)) }; }
     W = { ...W, syncing: false }; wP = null; wEmit();
   })();
@@ -25,11 +38,14 @@ export async function syncBinance(silent) {
 }
 // enabled = chỉ chủ; active = tab đang xem (ẩn → ngừng làm mới)
 export function useBinance(enabled, active = true) {
-  const [s, setS] = useState(() => ({ ...W }));
+  const [s, setS] = useState(() => { if (enabled) hydrateBinance(); return { ...W }; });
   useEffect(() => { wSubs.add(setS); return () => wSubs.delete(setS); }, []);
   useEffect(() => {
     if (!enabled) return undefined;
-    if (!W.bn && !wP) syncBinance();
+    if (hydrateBinance()) wEmit();
+    // chưa có gì → đồng bộ có vòng xoay; có bản nhớ cũ hơn 1 phút → làm mới ngầm (không vòng xoay, lỗi mạng không che số cũ)
+    if (!wP && !W.bn) syncBinance();
+    else if (!wP && Date.now() - W.at > 60000) syncBinance(true);
     if (!active) return undefined;
     const t = setInterval(() => { if (!document.hidden && Date.now() - W.at > 290000) syncBinance(true); }, 60000);
     return () => clearInterval(t);

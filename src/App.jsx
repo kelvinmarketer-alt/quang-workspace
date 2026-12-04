@@ -11,8 +11,9 @@ const PAGE = {
   Customers: () => import("./pages/Customers.jsx"),
   Ketoan: () => import("./pages/Ketoan.jsx"),
   Tasks: () => import("./pages/Tasks.jsx"),
-  Coin: () => import("./pages/Coin.jsx"),
-  Market: () => import("./pages/Market.jsx"),
+  // 04/12: tải SONG SONG trang con mặc định (trước: tải Coin xong mới biết cần CoinOverview → thêm 1 lượt mạng + 1 lượt xử lý)
+  Coin: () => { import("./pages/CoinOverview.jsx").catch(() => {}); return import("./pages/Coin.jsx"); },
+  Market: () => { import("./pages/CoinMarket.jsx").catch(() => {}); return import("./pages/Market.jsx"); },
   Ads: () => import("./pages/Ads.jsx"),
   Vault: () => import("./pages/Vault.jsx"),
   Resources: () => import("./pages/Resources.jsx"),
