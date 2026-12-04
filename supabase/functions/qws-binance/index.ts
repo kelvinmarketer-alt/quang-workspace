@@ -7,7 +7,6 @@
 //  • futures: ví USDⓈ-M (wallet/unrealized/available) + lệnh đang mở; lỗi quyền → futures:null + futuresError
 // Trường cũ (balances[].qty/avgCost/invested, deposited, updatedAt) GIỮ NGUYÊN để app bản cũ vẫn chạy.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2";
 import { createHmac } from "node:crypto";
 
 const cors = {
@@ -276,9 +275,13 @@ Deno.serve(async (req) => {
   if (!KEY || !SECRET) return json({ error: "Chua cau hinh BINANCE_KEY/SECRET" }, 500);
 
   const auth = req.headers.get("Authorization") || "";
-  const supa = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_ANON_KEY"), { global: { headers: { Authorization: auth } } });
-  const { data: u } = await supa.auth.getUser();
-  const email = ((u && u.user && u.user.email) || "").toLowerCase();
+  // 04/12: hỏi thẳng /auth/v1/user thay vì nạp cả thư viện supabase-js (npm) chỉ để getUser → hàm khởi động nhanh hơn khi "nguội"
+  let u = null;
+  try {
+    const ur = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", { headers: { Authorization: auth, apikey: Deno.env.get("SUPABASE_ANON_KEY") || "" } });
+    u = ur.ok ? await ur.json() : null;
+  } catch (_) { u = null; }
+  const email = ((u && u.email) || "").toLowerCase();
   if (!email) return json({ error: "Chua dang nhap" }, 401);
   if (!OWNER) return json({ error: "Chua cau hinh OWNER_EMAIL" }, 500);
   // 01/11 sếp chốt: thành viên KHÔNG xem tiền coin → ví Binance chỉ chủ (bỏ quyền "Đầu tư" của thành viên)
