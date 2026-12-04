@@ -201,7 +201,7 @@ async function todayPnl() {
 
 // 09/11: sửa lệnh phương án D đã lỡ đặt bằng luật cũ (place()) — không có cờ sw3, TP = NaN → báo "Lỗi đặt SL/TP … triggerPrice"
 //  · lệnh chờ chưa khớp: huỷ + bỏ dấu "đã xử lý" → lần quét sau đặt lại ĐÚNG (SW3-D, rủi ro riêng theo mã)
-//  · đã khớp (một phần) / đang mở: chuyển tại chỗ thành lệnh SW3-D (SL 2 ATR giữ nguyên, đặt lại SL + chốt 1/3)
+//  · đã khớp (một phần) / đang mở: chuyển tại chỗ thành lệnh SW3-D (SL 2 ATR giữ nguyên, đặt lại SL + chốt một phần)
 async function fixLegacyD(posMap) {
   for (const [symbol, a] of Object.entries(S.active)) {
     if (a.sw3 || a.test || a.tf !== "4h" || !a.signalAt || DRY) continue;
@@ -219,13 +219,13 @@ async function fixLegacyD(posMap) {
       if (MODE === "testnet") { const [t, m] = await Promise.all([ex.markPrice(symbol), fetch(`${MAIN}/fapi/v1/premiumIndex?symbol=${symbol}`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json())]); k = Number(t.markPrice) / Number(m.markPrice); if (!(k > 0.9 && k < 1.1)) k = 1; }
       const dist = Math.abs(a.lim - a.sl), fb = a.until - 3600000;
       Object.assign(a, { sw3: true, limEntry: true, setup: "SW3", k, dist, partR, partFrac, tp: ex.roundTo(a.lim + a.side * partR * dist, info.tick), fallbackAt: fb, entryBarAt: a.signalAt + TFS["4h"].ms, slSeq: 0 });
-      log(`🔧 ${a.coin} chuyển sang luật phương án D tại chỗ (SL ${a.sl}, chốt 1/3 ${a.tp})`);
+      log(`🔧 ${a.coin} chuyển sang luật phương án D tại chỗ (SL ${a.sl}, chốt ${pctLbl(a)} ${a.tp})`);
       if (a.stage === "open" && amt > 0) {
         await ex.cancelAll(symbol).catch(() => {});
         for (const x of await ex.openAlgo(symbol)) await ex.cancelAlgo(x.algoId).catch(() => {});
-        a.filledQty = amt; a.q1 = ex.roundTo(amt * partFrac, info.step, "floor"); a.partDone = false; a.riskUsd = amt * dist;
+        a.filledQty = amt; a.q1 = partQty(amt, partFrac, info.step); a.partDone = false; a.riskUsd = amt * dist;
         await protectSW3(symbol, a);
-        note(`🔧 Sửa lệnh ${dirStr(a.side)} ${a.coin} H4`, `Đã đặt lại SL ${px(a.sl)} + chốt 1/3 ở ${px(a.tp)} theo đúng phương án D · ${modeLbl(a.mode)}`, `qws-bot-fix-${a.id}`);
+        note(`🔧 Sửa lệnh ${dirStr(a.side)} ${a.coin} H4`, `Đã đặt lại SL ${px(a.sl)} + chốt ${pctLbl(a)} ở ${px(a.tp)} theo đúng phương án D · ${modeLbl(a.mode)}`, `qws-bot-fix-${a.id}`);
       }
       save();
     } catch (e) { log(`Lỗi sửa lệnh cũ ${symbol}:`, e.message); }
@@ -304,7 +304,7 @@ async function closed(symbol, a, why = null) {
   } catch { /* bỏ qua */ }
   const net = pnl - fee, R = a.riskUsd ? net / a.riskUsd : null, exitAt = now(), d = Math.abs(a.lim - a.sl);
   // lý do đóng: biết trước (hết giờ / đóng tất cả) hoặc đoán theo giá thoát gần TP hay SL (±0,25R)
-  const reason = why || a.closeWhy || (a.sw3 ? (a.partDone ? (exit != null && (exit - a.lim) * a.side > 0.05 * (a.dist || d) ? "Chốt 1/3 + dời SL khoá lời" : "Chốt 1/3 + hoà vốn") : a.slSeq ? "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)" : "Cắt lỗ") : exit == null || !d ? null : Math.abs(exit - a.tp) <= 0.25 * d ? "TP" : Math.abs(exit - a.sl) <= 0.25 * d ? "SL" : "Khác");
+  const reason = why || a.closeWhy || (a.sw3 ? (a.partDone ? (exit != null && (exit - a.lim) * a.side > 0.05 * (a.dist || d) ? (a.beOnly ? "Dời SL khoá lời (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + dời SL khoá lời`) : (a.beOnly ? "Hoà vốn (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + hoà vốn`)) : a.slSeq ? "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)" : "Cắt lỗ") : exit == null || !d ? null : Math.abs(exit - a.tp) <= 0.25 * d ? "TP" : Math.abs(exit - a.sl) <= 0.25 * d ? "SL" : "Khác");
   log(`🏁 ${a.coin} ${a.tf} đóng${exit ? ` @ ${exit}` : ""}${reason ? ` (${reason})` : ""} · lãi/lỗ ${net.toFixed(2)} USDT${R != null ? ` (${R.toFixed(2)}R)` : ""}`);
   journal({ ev: "close", ...a, exit, pnl: net, R, reason, exitAt });
   addHist(histRow({ ...a, exit, pnl: net, R, reason }, exitAt));
@@ -376,7 +376,7 @@ async function place(p, symbol) {
   if (!p.test && appCfg.notifyPending !== false) { const t = pendingText({ ...a, mode: MODE }, stamp); note(t.title, t.body, `qws-bot-place-${p.id}`); }
 }
 
-// ---------- SW3 (sếp duyệt 06/11): vào lệnh thị trường → SL 2 ATR + lệnh giới hạn chốt 1/3 ở +0,75R → hoà vốn → dời theo đáy/đỉnh 20 nến H4 ----------
+// ---------- SW3 (sếp duyệt 06/11): vào lệnh thị trường → SL 2 ATR + lệnh giới hạn chốt một phần (B+ 25/11: 20%, trước 1/3) ở +0,75R → hoà vốn → dời theo đáy/đỉnh 20 nến H4 ----------
 // Khoảng cách SL (2 ATR) lấy từ tín hiệu Demo (giá thật); Testnet quy đổi theo tỉ lệ giá mark. Mức dời SL lấy từ lần quét Demo gần nhất (raw.sw3Levels).
 async function placeSW3(p, symbol) {
   if (DRY) { log(`📌 [thử] SW3 ${p.coin} ${dirStr(p.side)} — vào lệnh thị trường · ${p.why3}`); journal({ ev: "placed", dry: true, ...p, tags: undefined }); return; }
@@ -414,7 +414,7 @@ async function placeSW3(p, symbol) {
   save();
 }
 // 07/11 (sếp: "Demo chạy thì testnet cũng phải có lệnh"): lệnh Demo ĐANG MỞ mà bot chưa có (tín hiệu trước lúc bật bot / bot tắt lúc tín hiệu)
-// → vào thị trường theo, SL = SL hiện tại của Demo, chốt 1/3 = cùng mức giá Demo. Bỏ nếu giá đã tới mức chốt 1/3 hoặc còn cách SL < 0,3R gốc.
+// → vào thị trường theo, SL = SL hiện tại của Demo, mức chốt một phần = cùng mức giá Demo. Bỏ nếu giá đã tới mức chốt hoặc còn cách SL < 0,3R gốc.
 // Mỗi lệnh Demo chỉ theo 1 lần (S.traded); tắt bằng config.followOpen = false.
 async function followDemoOpen(raw, posMap) {
   S.traded ||= {}; S.followSkip ||= {};
@@ -429,7 +429,7 @@ async function followDemoOpen(raw, posMap) {
     const real = await fetch(`${MAIN}/fapi/v1/premiumIndex?symbol=${symbol}`, { signal: AbortSignal.timeout(15000) }).then((r) => r.json());
     const m = Number(real.markPrice), sl = t.curSl ?? t.sl, partDone = !!(t.be || t.part > 0);
     if (!(m > 0) || !((m - sl) * t.side > 0)) { skip("giá đã qua SL của Demo"); continue; }
-    if (!partDone && !((t.tp - m) * t.side > 0)) { skip("giá đã tới mức chốt 1/3 của Demo"); continue; }
+    if (!partDone && !((t.tp - m) * t.side > 0)) { skip(`giá đã tới mức chốt ${pctLbl(t)} của Demo`); continue; }
     if (Math.abs(m - sl) < 0.3 * t.risk) { skip("giá còn quá sát SL (< 0,3R)"); continue; }
     if (DRY) { log(`📌 [thử] theo lệnh Demo ${t.coin} ${dirStr(t.side)} @ ~${m} · SL ${sl}`); S.traded[t.id] = now(); continue; }
     try { await adoptSW3(t, symbol, m, sl, partDone); } catch (e) { log(`Lỗi theo lệnh Demo ${t.coin}:`, e.message); journal({ ev: "error", msg: e.message, id: t.id, coin: t.coin }); }
@@ -449,7 +449,7 @@ async function adoptSW3(t, symbol, realMark, sl0, partDone) {
   S.traded[t.id] = now();
   await ex.placeMarket({ symbol, side: sideStr(t.side), quantity: qty, clientId: a.entryCid });
   S.active[symbol] = a;
-  log(`📌 Theo lệnh Demo ${t.coin} ${dirStr(t.side)} thị trường KL ${qty} · SL ${sl} · chốt 1/3 ở ${partDone ? "(Demo đã chốt)" : tp} · rủi ro ${(qty * dist).toFixed(2)}$ (${rp}%)`);
+  log(`📌 Theo lệnh Demo ${t.coin} ${dirStr(t.side)} thị trường KL ${qty} · SL ${sl} · chốt ${pctLbl(a)} ở ${partDone ? "(Demo đã chốt)" : tp} · rủi ro ${(qty * dist).toFixed(2)}$ (${rp}%)`);
   journal({ ev: "placed", ...a });
   note(`📌 Theo lệnh Demo: ${dirStr(t.side)} ${t.coin} H4 @ ~${px(mark)}`, `Vào thị trường (Demo vào ${stamp(t.entryAt)} @ ${px(t.entry)}) · SL ${px(sl)} · rủi ro ${vn(qty * dist, 2)}$ · ${modeLbl()}`, `qws-bot-adopt-${t.id}`); // 08/11: trước không báo điện thoại
   await sleep(1200);
@@ -476,14 +476,19 @@ async function fallbackSW3(symbol, a) {
   await protect(symbol, a, tot, f1 ? (f2 ? "khớp một phần lệnh chờ + vào thị trường phần còn lại" : "khớp một phần lệnh chờ") : "không hồi sau 4 giờ → vào thị trường", { avgPrice: (f1 * p1 + f2 * p2) / tot, executedQty: tot });
   save();
 }
+// Nhãn % chốt một phần theo đúng luật đang chạy (B+ 25/11: 20%; lệnh cũ SW3: 1/3 → 33%)
+const pctLbl = (a) => `${Math.round((a?.partFrac || a?.pf || 0.2) * 100)}%`;
+// KL chốt một phần: làm tròn xuống theo bước KL; lệnh nhỏ làm tròn ra 0 mà còn ≥ 3 bước → chốt 1 bước (≤ 1/3) (04/12: BTC 0,003 → 20% = 0,0006 → 0, lệnh không chốt được gì)
+// 1–2 bước KL → 0: không chốt được, manageSW3 sẽ dời SL về hoà vốn khi giá chạm mức chốt
+const partQty = (qty, frac, step) => { const q = ex.roundTo(qty * frac, step, "floor"); return q > 0 ? q : qty >= 3 * step - 1e-12 ? ex.roundTo(step, step) : 0; };
 async function fillSW3(symbol, a, qty, why, o) {
   const info = await ex.symbolInfo(symbol);
   if (!o) o = await ex.order(symbol, a.entryCid).catch(() => null);
   const en = Number(o?.avgPrice) > 0 ? Number(o.avgPrice) : a.lim;
-  if (a.adopt) Object.assign(a, { stage: "open", openedAt: now(), filledQty: qty, lim: en, sl: a.adoptSl, tp: a.adoptTp, dist: Math.abs(en - a.adoptSl), riskUsd: qty * Math.abs(en - a.adoptSl), q1: a.partDone ? 0 : ex.roundTo(qty * a.partFrac, info.step, "floor") }); // theo lệnh Demo: giữ đúng SL / mức chốt của Demo
-  else Object.assign(a, { stage: "open", openedAt: now(), filledQty: qty, lim: en, sl: ex.roundTo(en - a.side * a.dist, info.tick), tp: ex.roundTo(en + a.side * a.partR * a.dist, info.tick), riskUsd: qty * a.dist, q1: ex.roundTo(qty * a.partFrac, info.step, "floor"), partDone: false });
-  try { await protectSW3(symbol, a); } catch (e) { note(`⚠ Lỗi đặt SL/chốt 1/3 ${a.coin}`, `${e.message} — bot thử lại ở vòng sau`, `qws-bot-prot-${a.id}`); throw e; }
-  log(`✅ SW3 ${a.coin} ${dirStr(a.side)} ${why} @ ${en} · KL ${qty} · SL ${a.sl} · chốt 1/3 (${a.q1}) ở ${a.tp}`);
+  if (a.adopt) Object.assign(a, { stage: "open", openedAt: now(), filledQty: qty, lim: en, sl: a.adoptSl, tp: a.adoptTp, dist: Math.abs(en - a.adoptSl), riskUsd: qty * Math.abs(en - a.adoptSl), q1: a.partDone ? 0 : partQty(qty, a.partFrac, info.step) }); // theo lệnh Demo: giữ đúng SL / mức chốt của Demo
+  else Object.assign(a, { stage: "open", openedAt: now(), filledQty: qty, lim: en, sl: ex.roundTo(en - a.side * a.dist, info.tick), tp: ex.roundTo(en + a.side * a.partR * a.dist, info.tick), riskUsd: qty * a.dist, q1: partQty(qty, a.partFrac, info.step), partDone: false });
+  try { await protectSW3(symbol, a); } catch (e) { note(`⚠ Lỗi đặt SL/chốt ${pctLbl(a)} ${a.coin}`, `${e.message} — bot thử lại ở vòng sau`, `qws-bot-prot-${a.id}`); throw e; }
+  log(`✅ SW3 ${a.coin} ${dirStr(a.side)} ${why} @ ${en} · KL ${qty} · SL ${a.sl} · ${a.q1 > 0 ? `chốt ${pctLbl(a)} (${a.q1})` : "lệnh nhỏ không chốt được, tới mức này dời SL hoà vốn"} ở ${a.tp}`);
   { const t = fillText(a, a.limEntry ? why : "vào theo giá thị trường"); note(t.title, t.body, `qws-bot-fill-${a.id}`); }
   journal({ ev: "open", ...a });
 }
@@ -505,7 +510,7 @@ async function moveSl(symbol, a, price, why) {
   catch (e) {
     if (e.code === -2021) { // giá đã vượt qua mức SL mới → đóng ngay như SL bị chạm
       const amt = Math.abs((await ex.positions()).find((x) => x.symbol === symbol)?.positionAmt || 0);
-      if (amt) { a.closeWhy = a.partDone ? "Chốt 1/3 + chạm SL dời" : "Chạm SL dời"; await ex.marketClose({ symbol, side: closeSide(a.side), quantity: amt }); }
+      if (amt) { a.closeWhy = a.partDone ? (a.beOnly ? "Chạm SL dời (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + chạm SL dời`) : "Chạm SL dời"; await ex.marketClose({ symbol, side: closeSide(a.side), quantity: amt }); }
       log(`⚠ ${a.coin} giá đã qua mức SL mới ${ns} → đóng thị trường`); return true;
     }
     a.sl = old; a.slSeq++; await placeSl(symbol, a).catch(() => {}); throw e; // không đặt được → giữ SL cũ
@@ -516,11 +521,20 @@ async function moveSl(symbol, a, price, why) {
 }
 async function manageSW3(symbol, a, amt) {
   const left = Math.abs(amt);
-  if (!a.partDone && a.filledQty && left <= a.filledQty - (a.q1 || 0) * 0.5) { // lệnh chốt 1/3 đã khớp → dời SL về giá vào
+  if (!a.partDone && a.filledQty && a.q1 > 0 && left <= a.filledQty - a.q1 * 0.5) { // lệnh chốt một phần đã khớp → dời SL về giá vào
     a.partDone = true;
-    log(`💰 ${a.coin} đã chốt 1/3 ở ${a.tp}`); journal({ ev: "partial", id: a.id, coin: a.coin, price: a.tp, qty: a.filledQty - left }); // "price" (không dùng "at" — trùng mốc giờ của journal → app hiện 01/01)
+    log(`💰 ${a.coin} đã chốt ${pctLbl(a)} ở ${a.tp}`); journal({ ev: "partial", id: a.id, coin: a.coin, price: a.tp, qty: a.filledQty - left }); // "price" (không dùng "at" — trùng mốc giờ của journal → app hiện 01/01)
     { const t = partialText(a); note(t.title, t.body, `qws-bot-part-${a.id}`); }
-    await moveSl(symbol, a, a.lim, "hoà vốn sau khi chốt 1/3");
+    await moveSl(symbol, a, a.lim, `hoà vốn sau khi chốt ${pctLbl(a)}`);
+  } else if (!a.partDone && a.filledQty && !(a.q1 > 0)) { // lệnh quá nhỏ, không chốt được → giá chạm mức chốt thì dời SL về giá vào (không ghi là đã chốt)
+    const mk = posPnl?.[symbol]?.mark;
+    if (mk > 0 && (mk - a.tp) * a.side >= 0) {
+      a.partDone = true; a.beOnly = true;
+      log(`🛡 ${a.coin} chạm mức chốt ${a.tp} nhưng KL ${left} quá nhỏ để chốt ${pctLbl(a)} → chỉ dời SL về hoà vốn`);
+      journal({ ev: "be", id: a.id, coin: a.coin, price: mk, why: "lệnh nhỏ, không chốt được" });
+      note(`🛡 ${a.coin}: dời cắt lỗ về hoà vốn`, `Giá chạm mức chốt ${px(a.tp)} nhưng khối lượng ${left} quá nhỏ để chốt ${pctLbl(a)} → dời cắt lỗ về giá vào ${px(a.lim)}, cả lệnh chạy tiếp · ${modeLbl(a.mode)}`, `qws-bot-be-${a.id}`);
+      await moveSl(symbol, a, a.lim, "hoà vốn (lệnh nhỏ, không chốt được)");
+    }
   }
   const lv = lastRaw?.sw3Levels?.[a.coin];
   if (lv && lv.barAt >= a.entryBarAt && lv.barAt !== a.trailBarAt) { // mỗi nến H4 đóng (kể từ nến vào lệnh) → dời theo đáy/đỉnh 20 nến
@@ -531,7 +545,7 @@ async function manageSW3(symbol, a, amt) {
   const oo = await ex.openOrders(symbol), algo = await ex.openAlgo(symbol);
   const hasSl = [...oo, ...algo].some((x) => /STOP/.test(x.type || x.orderType || "") && !/TAKE/.test(x.type || x.orderType || ""));
   if (!hasSl) { log(`⚠ ${a.coin} thiếu SL → đặt lại ở ${a.sl}`); a.slSeq = (a.slSeq || 0) + 1; await placeSl(symbol, a); }
-  if (!a.partDone && a.tp1Cid && !oo.some((o) => o.clientOrderId === a.tp1Cid) && left >= a.filledQty * 0.999) { log(`⚠ ${a.coin} thiếu lệnh chốt 1/3 → đặt lại`); await ex.placeLimit({ symbol, side: closeSide(a.side), quantity: a.q1, price: a.tp, clientId: a.tp1Cid, reduceOnly: true }).catch((e) => log(`Lỗi đặt lại chốt 1/3 ${a.coin}:`, e.message)); }
+  if (!a.partDone && a.q1 > 0 && a.tp1Cid && !oo.some((o) => o.clientOrderId === a.tp1Cid) && left >= a.filledQty * 0.999) { log(`⚠ ${a.coin} thiếu lệnh chốt ${pctLbl(a)} → đặt lại`); await ex.placeLimit({ symbol, side: closeSide(a.side), quantity: a.q1, price: a.tp, clientId: a.tp1Cid, reduceOnly: true }).catch((e) => log(`Lỗi đặt lại chốt ${pctLbl(a)} ${a.coin}:`, e.message)); }
 }
 
 // ---------- Lệnh thử (chỉ Testnet) từ app (command.testTradeAt) ----------

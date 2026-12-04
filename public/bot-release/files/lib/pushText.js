@@ -16,7 +16,7 @@ export function fillText(a, why = "") {
   const lines = [
     `Giá vào: ${px(a.lim)}`,
     `Cắt lỗ: ${px(a.sl)} (${move(a.lim, a.sl)}) → lỗ tối đa ${vn(a.riskUsd, 2)}$`,
-    a.sw3 ? `Chốt lời 1/3 ở: ${px(a.tp)} (${move(a.lim, a.tp)}), phần còn lại để chạy tiếp` : `Chốt lời: ${px(a.tp)} (${move(a.lim, a.tp)})`,
+    a.sw3 ? (a.q1 === 0 ? `Lệnh nhỏ, không chốt được ${pct(a)}: tới ${px(a.tp)} (${move(a.lim, a.tp)}) thì dời cắt lỗ về hoà vốn` : `Chốt lời ${pct(a)} ở: ${px(a.tp)} (${move(a.lim, a.tp)}), phần còn lại để chạy tiếp`) : `Chốt lời: ${px(a.tp)} (${move(a.lim, a.tp)})`,
   ];
   if (why && !/^khớp lệnh chờ$/i.test(why)) lines.push(`Cách vào: ${why}`);
   lines.push(`${modeVn(a.mode)} · khung ${tfVn(a.tf)}`);
@@ -28,7 +28,7 @@ export function pendingText(p, stamp) {
   const title = `📌 Đặt lệnh chờ ${sideVn(p.side)} ${p.coin} ở ${px(p.lim)}`;
   const lines = [
     `Giá chạm ${px(p.lim)} thì vào lệnh`,
-    p.sl != null ? `Khi vào: cắt lỗ ${px(p.sl)} · ${p.sw3 ? "chốt 1/3 ở" : "chốt lời"} ${px(p.tp)}` : null,
+    p.sl != null ? `Khi vào: cắt lỗ ${px(p.sl)} · ${p.sw3 ? `chốt ${pct(p)} ở` : "chốt lời"} ${px(p.tp)}` : null,
     `Lỗ tối đa nếu sai: ${vn(p.riskUsd, 2)}$`,
     p.fallbackAt ? `Không chạm giá thì ${stamp(p.fallbackAt)} vào theo giá thị trường` : p.until ? `Không chạm giá thì tự huỷ lúc ${stamp(p.until)}` : null,
     `${modeVn(p.mode)} · khung ${tfVn(p.tf)}`,
@@ -36,12 +36,15 @@ export function pendingText(p, stamp) {
   return { title, body: lines.filter(Boolean).join("\n") };
 }
 
-// Chốt lời 1/3: a = {side, coin, lim, tp, partR, partFrac, riskUsd, mode}
+// % chốt một phần: theo KL thật đã đặt (q1/filledQty) nếu có, không thì theo luật (B+ 25/11: 20%; lệnh SW3 cũ: 1/3)
+const fracOf = (a) => (a.q1 > 0 && a.filledQty > 0 ? a.q1 / a.filledQty : a.partFrac ?? a.pf ?? 0.2);
+const pct = (a) => `${Math.round(fracOf(a) * 100)}%`;
+// Chốt lời một phần: a = {side, coin, lim, tp, partR, partFrac, q1, filledQty, riskUsd, mode}
 export function partialText(a) {
-  const gain = (a.partR || 0) * (a.riskUsd || 0) * (a.partFrac ?? 1 / 3);
-  const title = `💰 Chốt lời 1/3 lệnh ${sideVn(a.side)} ${a.coin}: ~${money(gain)}`;
+  const gain = (a.partR || 0) * (a.riskUsd || 0) * fracOf(a);
+  const title = `💰 Chốt lời ${pct(a)} lệnh ${sideVn(a.side)} ${a.coin}: ~${money(gain)}`;
   const lines = [
-    `Đã ${a.side === 1 ? "bán" : "mua lại"} 1/3 ở ${px(a.tp)} (${move(a.lim, a.tp)} so với giá vào)`,
+    `Đã ${a.side === 1 ? "bán" : "mua lại"} ${pct(a)} ở ${px(a.tp)} (${move(a.lim, a.tp)} so với giá vào)`,
     `Cắt lỗ dời về giá vào ${px(a.lim)} → phần còn lại không còn lỗ`,
     `Phần còn lại tiếp tục chạy, bot tự dời cắt lỗ theo giá`,
     modeVn(a.mode),
@@ -52,9 +55,12 @@ export function partialText(a) {
 const REASON = [
   [/^TP$/, "chạm giá chốt lời"],
   [/^SL$|^Cắt lỗ$/, "chạm giá cắt lỗ"],
-  [/Chốt 1\/3 \+ hoà vốn/, "đã chốt 1/3 trước, phần còn lại về hoà vốn"],
-  [/Chốt 1\/3 \+ dời SL khoá lời/, "đã chốt 1/3, phần còn lại chạm mức cắt lỗ đã dời lên (khoá lời)"],
-  [/Chốt 1\/3 \+ chạm SL dời/, "đã chốt 1/3, phần còn lại chạm mức cắt lỗ đã dời"],
+  // "Chốt 1/3 …" = lịch sử trước 04/12 (lúc đó B+ thực chốt 20% nhưng nhãn chưa đổi)
+  [/Chốt (1\/3|\d+%) \+ hoà vốn/, "đã chốt một phần trước, phần còn lại về hoà vốn"],
+  [/Chốt (1\/3|\d+%) \+ dời SL khoá lời/, "đã chốt một phần, phần còn lại chạm mức cắt lỗ đã dời lên (khoá lời)"],
+  [/Chốt (1\/3|\d+%) \+ chạm SL dời/, "đã chốt một phần, phần còn lại chạm mức cắt lỗ đã dời"],
+  [/^Hoà vốn \(lệnh nhỏ/, "lệnh quá nhỏ không chốt được, cả lệnh về hoà vốn"],
+  [/^Dời SL khoá lời \(lệnh nhỏ/, "lệnh quá nhỏ không chốt được, cả lệnh chạm mức cắt lỗ đã dời lên (khoá lời)"],
   [/Chạm SL dời/, "chạm mức cắt lỗ đã dời"],
   [/Dời SL theo đáy\/đỉnh/, "chạm mức cắt lỗ đã dời theo giá (lỗ ít hơn dự kiến)"],
   [/^Khác$/, "đóng ở giá khác (đóng tay hoặc hết thời gian giữ lệnh)"],
