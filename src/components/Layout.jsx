@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BarChart3, MoreHorizontal, Users, CalendarDays, ListChecks,
-  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, FolderKanban, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, GraduationCap, HeartPulse, Dumbbell, CandlestickChart,
+  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, FolderKanban, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, GraduationCap, HeartPulse, Dumbbell, CandlestickChart, Bot,
 } from "lucide-react";
 import { lazy, Suspense, useState, useMemo, useEffect, useRef, useCallback } from "react";
 // 01/11: ô tìm kiếm ⌘K + đồng hồ Pomodoro tải thành phần riêng, song song sau khi app hiện (gói code đầu nhẹ hơn)
@@ -58,6 +58,7 @@ function PushPrompt() {
   );
 }
 
+const AUTOMATION_ADMIN_URL = "https://2bkin-automation-web.pages.dev/quan-tri";
 const NAV = [
   { to: "/", label: "Tổng quan", icon: LayoutDashboard, end: true, feat: "dashboard", group: "biz" },
   { to: "/bao-cao", label: "Trung tâm báo cáo", icon: BarChart3, ownerOnly: true, group: "biz" },
@@ -81,6 +82,8 @@ const NAV = [
   { href: `${OFFICE_URL}kien-thuc`, label: "Kiến thức AI", icon: GraduationCap, office: true, group: "ai" },
   { href: `${OFFICE_URL}suc-khoe`, label: "Vận hành & Kết nối", icon: HeartPulse, office: true, group: "ai" },
   { to: "/cai-dat", label: "Cài đặt", icon: SettingsIcon, group: "sys" },
+  // 04/12: trang quản trị extension "2bkin - Automation" (ví xu khách, duyệt nạp) — mở tab mới, chỉ chủ
+  { href: AUTOMATION_ADMIN_URL, label: "2bkin Automation", icon: Bot, ownerOnly: true, group: "sys" },
 ];
 // Nhóm menu (thứ tự hiển thị). Thứ tự mục TRONG nhóm theo `order` (key = to|href); mục không có group → "Khác".
 const NAV_GROUPS = [
@@ -88,7 +91,7 @@ const NAV_GROUPS = [
   { id: "fin", label: "Tài chính", order: ["/ke-toan", "/coin", "/thi-truong"] },
   { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] }, // 20/11: gộp nhóm Lưu trữ + Sức khoẻ thành một nhóm
   { id: "ai", label: "Văn phòng AI", order: [OFFICE_URL, `${OFFICE_URL}du-an`, `${OFFICE_URL}kien-thuc`, `${OFFICE_URL}suc-khoe`] },
-  { id: "sys", label: "Hệ thống", order: ["/cai-dat"] },
+  { id: "sys", label: "Hệ thống", order: ["/cai-dat", AUTOMATION_ADMIN_URL] },
 ];
 const navKey = (n) => n.key || n.to || n.href;
 const NONE = [], NOSET = {}; // 03/12: mặc định ổn định cho dữ liệu chưa tải / thành viên

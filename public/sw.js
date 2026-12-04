@@ -74,8 +74,9 @@ self.addEventListener("notificationclick", (event) => {
   if (target.hostname === "office.2bkin.io.vn") target = new URL(`/van-phong${target.pathname}${target.search}${target.hash}`, self.location.origin);
   url = target.href;
   if (target.origin !== self.location.origin) {
-    // Chỉ mở link ngoài thuộc hệ 2BKIN (Văn phòng AI) — chặn link lạ chèn vào thông báo
-    if (target.protocol === "https:" && target.hostname.endsWith(".2bkin.io.vn")) event.waitUntil(self.clients.openWindow(target.href));
+    // Chỉ mở link ngoài thuộc hệ 2BKIN (Văn phòng AI, trang quản trị 2bkin Automation) — chặn link lạ chèn vào thông báo
+    const ok2bkin = target.hostname.endsWith(".2bkin.io.vn") || target.hostname === "2bkin-automation-web.pages.dev";
+    if (target.protocol === "https:" && ok2bkin) event.waitUntil(self.clients.openWindow(target.href));
     return;
   }
   event.waitUntil(

@@ -25,7 +25,28 @@ const supa = createClient(
 // 01/11: kiểm người gọi. Khoá máy chủ (bot, hàm khác) hoặc CHỦ (OWNER_EMAIL) → gửi cho ai cũng được;
 // người đăng nhập khác → chỉ gửi cho CHÍNH MÌNH (nút "Gửi thử"). Link chỉ trong app (/…) hoặc Văn phòng AI.
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
-const OK_HOSTS = ["boss.2bkin.io.vn", "office.2bkin.io.vn"];
+const OK_HOSTS = ["boss.2bkin.io.vn", "office.2bkin.io.vn", "2bkin-automation-web.pages.dev"];
+
+// 04/12/2026: máy chủ extension "2bkin - Automation" báo "khách bấm Đã chuyển khoản".
+// Khoá riêng HOOK_2BKIN (header x-2bkin-hook) — chỉ gửi được cho CHỦ (OWNER_EMAIL), không gửi cho người khác.
+function sameStr(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function ownerUid(): Promise<string | null> {
+  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (!owner) return null;
+  for (let page = 1; page <= 5; page++) {
+    const { data, error } = await supa.auth.admin.listUsers({ page, perPage: 200 });
+    if (error || !data?.users?.length) return null;
+    const u = data.users.find((x) => (x.email || "").toLowerCase() === owner);
+    if (u) return u.id;
+    if (data.users.length < 200) return null;
+  }
+  return null;
+}
 const safeUrl = (u: unknown) => {
   const s = String(u || "/");
   if (s.startsWith("/") && !s.startsWith("//")) return s;
@@ -47,7 +68,14 @@ async function callerOf(req: Request): Promise<{ all: boolean; uid?: string } | 
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  const who = await callerOf(req);
+  const hook = req.headers.get("x-2bkin-hook") || "";
+  let who: { all: boolean; uid?: string } | null;
+  if (hook) {
+    if (!sameStr(hook, Deno.env.get("HOOK_2BKIN") || "")) return json({ error: "Khoá hook sai" }, 401);
+    const uid = await ownerUid();
+    if (!uid) return json({ error: "Không tìm thấy tài khoản chủ (OWNER_EMAIL)" }, 500);
+    who = { all: false, uid };
+  } else who = await callerOf(req);
   if (!who) return json({ error: "Không có quyền gửi thông báo" }, 401);
   const { title, body, url: rawUrl, tag, user_id: want, app } = await req.json().catch(() => ({}));
   const url = safeUrl(rawUrl);
