@@ -110,7 +110,8 @@ async function futuresInfo(KEY, SECRET) {
 async function earnPositions(KEY, SECRET) {
   const qty = {}, detail = {};
   let ok = false, err = null;
-  for (const kind of ["flexible", "locked"]) {
+  // 04/12: linh hoạt + cố định chạy song song (trước nối tiếp)
+  await Promise.all(["flexible", "locked"].map(async (kind) => {
     for (let page = 1; page <= 5; page++) {
       const r = await signedGet("/sapi/v1/simple-earn/" + kind + "/position", "current=" + page + "&size=100", KEY, SECRET);
       if (!r.ok) { err = kind + ": " + bErr(r); break; }
@@ -127,7 +128,7 @@ async function earnPositions(KEY, SECRET) {
       const total = num(r.data && r.data.total);
       if (rows.length < 100 || page * 100 >= total) break;
     }
-  }
+  }));
   return ok ? { qty, detail, error: err } : { qty: null, detail: null, error: err || "Không đọc được Earn" };
 }
 
@@ -137,7 +138,7 @@ async function convertFlow(KEY, SECRET) {
   const wins = [];
   for (let i = 0; i < 13; i++) { const end = now - i * 30 * DAY; wins.push([end - 30 * DAY + 1, end]); }
   let err = null, okCount = 0;
-  const lists = await pool(wins, 3, async ([s, e]) => {
+  const lists = await pool(wins, 7, async ([s, e]) => { // 04/12: 3 → 7 luồng (13 cửa sổ, weight 3000/lần, trần 180000/phút)
     const r = await signedGet("/sapi/v1/convert/tradeFlow", "startTime=" + s + "&endTime=" + e + "&limit=1000", KEY, SECRET);
     if (!r.ok) { err = bErr(r); return []; }
     okCount++;
@@ -217,7 +218,8 @@ function costBasis(asset, events, bnbPx) {
 async function fiatDeposits(KEY, SECRET) {
   const DAY = 86400000, now = Date.now();
   let totalVND = 0; const items = []; const byCur = {};
-  for (let i = 0; i < 10; i++) {
+  // 04/12: 2 luồng song song, vẫn hỏi cửa sổ MỚI NHẤT trước (weight lớn — giữ thứ tự ưu tiên như bản nối tiếp)
+  await pool(Array.from({ length: 10 }, (_, i) => i), 2, async (i) => {
     const end = now - i * 90 * DAY, begin = end - 90 * DAY;
     try {
       const r = await signedGet("/sapi/v1/fiat/orders", "transactionType=0&beginTime=" + begin + "&endTime=" + end + "&rows=500", KEY, SECRET);
@@ -231,7 +233,7 @@ async function fiatDeposits(KEY, SECRET) {
         items.push({ amount: amt, fiat: o.fiatCurrency, date: o.createTime, method: o.method, status: o.status });
       }
     } catch (_) {}
-  }
+  });
   return { totalVND, byCur, count: items.length, items: items.sort((a, b) => b.date - a.date).slice(0, 30) };
 }
 
@@ -240,8 +242,11 @@ async function fiatDeposits(KEY, SECRET) {
 // → Quét lùi từng cửa sổ 30 ngày (tối đa 24 tháng), trả cả danh sách có mã lệnh để app lưu sổ cộng dồn.
 async function p2pHistory(KEY, SECRET) {
   const DAY = 86400000, now = Date.now(), seen = new Map();
-  for (const tradeType of ["BUY", "SELL"]) {
-    for (let w = 0; w < 24; w++) {
+  // 04/12: trước 2 loại × 24 cửa sổ hỏi NỐI TIẾP (≥ 48 lượt chờ Binance ≈ 3–4 giây) → nay 8 luồng song song (weight 1/lượt). Kết quả giống hệt.
+  const jobs = [];
+  for (const tradeType of ["BUY", "SELL"]) for (let w = 0; w < 24; w++) jobs.push([tradeType, w]);
+  await pool(jobs, 8, async ([tradeType, w]) => {
+    {
       const end = now - w * 30 * DAY, start = end - 30 * DAY + 1;
       for (let page = 1; page <= 10; page++) {
         let list = [];
@@ -257,7 +262,7 @@ async function p2pHistory(KEY, SECRET) {
         if (list.length < 100) break;
       }
     }
-  }
+  });
   const items = [...seen.values()].sort((a, b) => b.date - a.date);
   const buyVND = items.filter((x) => x.t === "BUY").reduce((s, x) => s + x.vnd, 0), sellVND = items.filter((x) => x.t === "SELL").reduce((s, x) => s + x.vnd, 0);
   return { buyVND, sellVND, netVND: buyVND - sellVND, count: items.length, items: items.slice(0, 500) };
@@ -299,13 +304,18 @@ Deno.serve(async (req) => {
   try {
     // Mọi nguồn độc lập chạy SONG SONG (mỗi nguồn tự bắt lỗi) → nhanh hơn, 1 nguồn lỗi không làm hỏng cả phản hồi
     const safe = (p, fb) => p.catch((e) => fb(String(e)));
-    const [acc, fut, earn, conv, dep, p2p, bnbPx] = await Promise.all([
-      signedGet("/api/v3/account", "", KEY, SECRET),
-      safe(futuresInfo(KEY, SECRET), (e) => ({ error: "Futures: " + e })),
-      safe(earnPositions(KEY, SECRET), (e) => ({ qty: null, detail: null, error: e })),
-      safe(convertFlow(KEY, SECRET), (e) => ({ byAsset: {}, count: 0, ok: false, error: e })),
-      fiatDeposits(KEY, SECRET),
-      p2pHistory(KEY, SECRET),
+    // 04/12: đo thời gian từng phần (ms) → trả trong timing để biết chỗ chậm
+    const T0 = Date.now(), timing = {};
+    const timed = (k, p) => p.finally(() => { timing[k] = Date.now() - T0; });
+    // Nạp fiat + P2P không cần cho giá vốn → chạy nền ngay từ đầu, song song với cả phần giá vốn (trước: giá vốn chờ P2P xong mới bắt đầu)
+    const depP = timed("fiat", fiatDeposits(KEY, SECRET));
+    const p2pP = timed("p2p", p2pHistory(KEY, SECRET));
+    depP.catch(() => {}); p2pP.catch(() => {});
+    const [acc, fut, earn, conv, bnbPx] = await Promise.all([
+      timed("account", signedGet("/api/v3/account", "", KEY, SECRET)),
+      timed("futures", safe(futuresInfo(KEY, SECRET), (e) => ({ error: "Futures: " + e }))),
+      timed("earn", safe(earnPositions(KEY, SECRET), (e) => ({ qty: null, detail: null, error: e }))),
+      timed("convert", safe(convertFlow(KEY, SECRET), (e) => ({ byAsset: {}, count: 0, ok: false, error: e }))),
       fetch(SPOT + "/api/v3/ticker/price?symbol=BNBUSDT").then((r) => r.json()).then((d) => num(d && d.price) || null).catch(() => null),
     ]);
     if (!acc.ok) return json({ error: "Binance: " + (acc.data.msg || acc.status) }, 502);
@@ -337,12 +347,13 @@ Deno.serve(async (req) => {
       try {
         const events = [];
         let trunc = false;
-        for (const qa of QUOTES) {
-          const t = await pairTrades(b.asset, qa, KEY, SECRET);
+        // 04/12: 4 cặp quote hỏi song song (trước nối tiếp); gộp theo đúng thứ tự QUOTES như cũ
+        const per = await Promise.all(QUOTES.map((qa) => pairTrades(b.asset, qa, KEY, SECRET)));
+        per.forEach((t, i) => {
           events.push(...t.list);
-          if (t.truncated) { trunc = true; truncated.push(b.asset + qa); }
+          if (t.truncated) { trunc = true; truncated.push(b.asset + QUOTES[i]); }
           if (t.err) costErrors.push(t.err);
-        }
+        });
         events.push(...((conv.byAsset && conv.byAsset[b.asset]) || []));
         if (!events.length) { b.realizedPnl = null; b.fees = 0; b.tradeCount = 0; b.recent = []; return; }
         const cb = costBasis(b.asset, events, bnbPx);
@@ -358,6 +369,9 @@ Deno.serve(async (req) => {
       } catch (e) { costErrors.push(b.asset + ": " + String(e)); }
     });
 
+    timing.cost = Date.now() - T0;
+    const [dep, p2p] = await Promise.all([depP, p2pP]);
+    timing.total = Date.now() - T0;
     // "Đã nạp" = fiat VND + P2P mua VND − P2P bán VND (net tiền VN đã bỏ vào)
     const depositedVND = (dep.totalVND || 0) + (p2p.netVND || 0);
     const out = {
@@ -375,6 +389,7 @@ Deno.serve(async (req) => {
         truncated, errors: costErrors.slice(0, 10), bnbPx,
       },
       updatedAt: Date.now(),
+      timing,
     };
     if (debug) out.depositItems = { fiat: dep.items, p2p: p2p.items };
     return json(out);
