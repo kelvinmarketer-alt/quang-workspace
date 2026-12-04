@@ -6,6 +6,7 @@ import { Bot, Loader2, CheckCircle2, XCircle, Clock } from "lucide-react";
 import { Card } from "./ui.jsx";
 import { sw3Now } from "../lib/paperBot.js";
 import { fmtPx, fmtNum } from "../lib/format.js";
+import { partPct } from "../lib/botPart.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 const dm = (t) => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
@@ -21,12 +22,12 @@ export function sw3Verdict(v, price) {
   if (!v || v.err) return null;
   const p = price || v.close, f = v.fresh, r = v.ride;
   if (f && !f.fail) return { tone: f.side === 1 ? "emerald" : "rose", dir: f.side, title: `Có tín hiệu ${dirW(f.side)} (nến H4 đóng ${hm(f.at + 4 * 3600000)})`,
-    text: v.lim ? `Đặt lệnh chờ ${dirW(f.side)} ở ${fmtPx(f.entry)}; tới ${hm(f.fallbackAt)} chưa khớp thì vào giá thị trường. Cắt lỗ ${fmtPx(f.sl)}, chốt 1/3 ở ${fmtPx(f.tp1)} rồi dời hoà vốn.` : `Vào lệnh thị trường đầu nến kế. Cắt lỗ ${fmtPx(f.sl)}, chốt 1/3 ở ${fmtPx(f.tp1)}.` };
+    text: v.lim ? `Đặt lệnh chờ ${dirW(f.side)} ở ${fmtPx(f.entry)}; tới ${hm(f.fallbackAt)} chưa khớp thì vào giá thị trường. Cắt lỗ ${fmtPx(f.sl)}, chốt ${partPct(v.sw)}% ở ${fmtPx(f.tp1)} rồi dời hoà vốn.` : `Vào lệnh thị trường đầu nến kế. Cắt lỗ ${fmtPx(f.sl)}, chốt ${partPct(v.sw)}% ở ${fmtPx(f.tp1)}.` };
   if (f && f.fail) return { tone: "amber", dir: 0, title: "Vừa phá vỡ nhưng bị loại", text: `Lý do: ${f.fail}. Bot bỏ qua các cú phá vỡ tiếp theo của nhịp này.` };
   const pre = r && v.startAt && r.at < v.startAt; // nhịp bắt đầu trước khi phiên bot demo chạy → bot không có lệnh này
   if (r && !r.fail && pre) return { tone: "amber", dir: 0, title: `Nhịp ${dirW(r.side)} từ ${dm(r.at)} (trước khi bot chạy) còn chạy`, text: `Bot không có lệnh này và bỏ qua cú phá vỡ mới cho tới khi giá chạm ${fmtPx(r.stop)} (cách ${sP(pctTo(r.stop, p))}).` };
   if (r && !r.fail) return { tone: r.side === 1 ? "emerald" : "rose", dir: r.side, hold: true, title: `Đang trong lệnh ${dirW(r.side)} (tín hiệu ${dm(r.at)})`,
-    text: `${r.half ? "Đã chốt 1/3, cắt lỗ đã về hoà vốn rồi dời theo" : "Cắt lỗ dời theo"} ${r.side === 1 ? "đáy" : "đỉnh"} 20 nến H4: ${fmtPx(r.stop)} (cách ${sP(pctTo(r.stop, p))}). Không mở lệnh mới mã này tới khi chạm mức đó.` };
+    text: `${r.half ? `Đã chốt ${partPct(v.sw)}%, cắt lỗ đã về hoà vốn rồi dời theo` : "Cắt lỗ dời theo"} ${r.side === 1 ? "đáy" : "đỉnh"} 20 nến H4: ${fmtPx(r.stop)} (cách ${sP(pctTo(r.stop, p))}). Không mở lệnh mới mã này tới khi chạm mức đó.` };
   if (r && r.fail) return { tone: "amber", dir: 0, title: `Nhịp ${dirW(r.side)} cũ (${dm(r.at)}) còn chạy`, text: `Cú phá vỡ đó bị loại vì ${r.fail} nhưng vẫn tính là 1 nhịp. Bot bỏ qua cú phá vỡ mới cho tới khi giá chạm ${fmtPx(r.stop)} (cách ${sP(pctTo(r.stop, p))}).` };
   if (!v.allowed) return { tone: "slate", dir: 0, title: "Đứng ngoài: hai khung lệch nhau", text: `${v.coin} đang ${above(v.h4)} EMA200 H4 nhưng BTC ${above(v.btc)} EMA50 D1. Bot chỉ vào khi cả hai cùng hướng.` };
   const at = v.allowed === 1 ? v.buyAt : v.sellAt;

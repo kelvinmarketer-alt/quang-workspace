@@ -1,9 +1,12 @@
-// Bot thật — lãi 1/3 đã chốt của 1 vị thế SW3, ĐÃ TRỪ PHÍ (21/11/2026, sếp: "trừ luôn phí vào lãi đã chốt với sàn").
+// Bot thật — lãi phần đã chốt (B+ 25/11: 20%, trước đó 1/3) của 1 vị thế SW3, ĐÃ TRỪ PHÍ (21/11/2026, sếp: "trừ luôn phí vào lãi đã chốt với sàn").
 // Nguồn ưu tiên: khớp lệnh thật trên sàn (hàm qws-binance action "botFills" → /fapi/v1/userTrades): lãi sàn ghi + phí sàn thu.
 //   • phí lệnh ĐÓNG (chốt 1/3) tính hết cho phần đã chốt; phí lệnh VÀO chia theo tỷ lệ khối lượng (1/3 đã chốt ↔ 2/3 còn lại)
 //   • 2/3 còn lại = lãi/lỗ đang chạy − phần phí vào lệnh của nó → tổng lệnh = đúng con số bot sẽ ghi vào lịch sử (trừ phí đóng 2/3)
 // Không lấy được số sàn (thành viên chỉ xem / hàm lỗi) → ước tính từ sự kiện "Chốt 1/3" của bot với phí lệnh chờ 0,02% mỗi chiều.
 export const EST_FEE = 0.0002;
+// % chốt một phần của 1 lệnh / cấu hình: partFrac (bot thật, cfg.sw) hoặc pf (lệnh Demo); mặc định 20% theo B+ (25/11). Lệnh cũ SW3 1/3 → 33.
+export const partPct = (x) => Math.round(((x?.partFrac ?? x?.pf) || 0.2) * 100);
+export const restPct = (x) => 100 - partPct(x);
 const STABLE = new Set(["USDT", "USDC", "FDUSD", "BUSD"]);
 
 export function feeUsd(f, bnbPx) {
@@ -32,6 +35,8 @@ export function bookedPart(a, { fills, bnbPx, uPnl, ev } = {}) {
       return { part, rest, total: rest == null ? null : part + rest, fees, src: "san" };
     }
   }
+  // 04/12: lệnh quá nhỏ (KL × 20% làm tròn ra 0) → không có lệnh chốt, bot chỉ dời SL về hoà vốn khi giá chạm mức chốt
+  if (!a.adopt && (a.beOnly || a.q1 === 0)) return { part: 0, rest: u, total: u, fees: 0, src: "nho" };
   if (a.adopt) return { part: 0, rest: u, total: u, fees: 0, src: "demo" }; // Demo chốt trước khi bot vào → bot không có phần chốt
   if (ev?.qty > 0 && ev?.price > 0) {
     const entry = Number(a.entry ?? a.lim), q = Number(a.filledQty || a.qty || 0);

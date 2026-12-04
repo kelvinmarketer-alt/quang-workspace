@@ -9,6 +9,7 @@ import { TFS, SETUPS, symOf } from "../lib/paperBot.js";
 import { fmtPx, fmtNum } from "../lib/format.js";
 import InfoTip from "./InfoTip.jsx";
 import { viReason } from "../lib/glossary.js";
+import { partPct } from "../lib/botPart.js";
 
 const setupName = (k) => SETUPS[k]?.label.split(" (")[0] || k;
 const pad = (n) => String(n).padStart(2, "0");
@@ -101,7 +102,7 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
                       <span className="flex w-full flex-wrap gap-x-3 tabular-nums sm:ml-auto sm:w-auto">
                         <span>{t ? "vào" : plan.market ? "vào thị trường ~" : "chờ"} <b className="text-amber-500">{fmtPx(plan.entry)}</b>{!t && !plan.market && r.price != null && <span className="text-slate-400"> · còn cách {fmtNum(Math.max(0, ((r.price - plan.entry) / plan.entry) * 100 * plan.side), 2, 2)}%</span>}</span>
                         <span className="text-rose-600">Cắt lỗ <b>{fmtPx(plan.sl)}</b></span>
-                        <span className="text-emerald-600">{plan.setup === "SW3" ? "Chốt 1/3" : "Chốt lời"} <b>{fmtPx(plan.tp)}</b></span>
+                        <span className="text-emerald-600">{plan.setup === "SW3" ? `Chốt ${partPct(r.pend || r.open || cfg.sw)}%` : "Chốt lời"} <b>{fmtPx(plan.tp)}</b></span>
                         {t ? <b className={`hidden sm:inline ${plan.rr >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{rr(plan.rr)}</b> : plan.until ? <span className="text-slate-400">{plan.market ? "hết hạn" : plan.limEntry ? "chưa khớp thì vào thị trường lúc" : "huỷ"} {dt(plan.until).slice(6)}</span> : null}
                       </span>
                     </> : <>
@@ -133,7 +134,7 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
         <Radar size={15} className="text-cyan-500" />
         <span className="text-[13px] font-extrabold uppercase tracking-wide text-slate-800">Bảng tín hiệu bot</span>
-        <InfoTip label="Giải thích bảng tín hiệu"><b className="text-slate-800">Bảng này đọc thế nào?</b><br />Mỗi dòng là 1 mã bot đang theo dõi.<br /><b>ĐANG CÓ LỆNH</b>: bot đang giữ lệnh mã này (giá vào, cắt lỗ, chốt 1/3, lãi/lỗ hiện tại).<br /><b>CHỜ KHỚP</b>: vừa có tín hiệu, bot đặt lệnh chờ — giá hồi về thì khớp, 4 giờ không hồi thì vào giá thị trường.<br /><b>CHƯA CÓ LỆNH</b>: mã này chưa có tín hiệu mới. Bot chờ một nến H4 đóng đạt đủ 5 điều kiện (phá đỉnh/đáy 30 nến, khối lượng lớn, thuận xu hướng mã và BTC, cú phá đầu tiên). Dòng chữ bên cạnh chỉ là <b>lệnh gần nhất đã đóng</b> của mã đó để tham khảo — không phải lệnh đang chờ.<br /><b>Lực mua/bán 20 nến</b>: trong 20 nến gần nhất, bao nhiêu % khối lượng là mua chủ động.</InfoTip>
+        <InfoTip label="Giải thích bảng tín hiệu"><b className="text-slate-800">Bảng này đọc thế nào?</b><br />Mỗi dòng là 1 mã bot đang theo dõi.<br /><b>ĐANG CÓ LỆNH</b>: bot đang giữ lệnh mã này (giá vào, cắt lỗ, mức chốt 20%, lãi/lỗ hiện tại).<br /><b>CHỜ KHỚP</b>: vừa có tín hiệu, bot đặt lệnh chờ — giá hồi về thì khớp, 4 giờ không hồi thì vào giá thị trường.<br /><b>CHƯA CÓ LỆNH</b>: mã này chưa có tín hiệu mới. Bot chờ một nến H4 đóng đạt đủ 5 điều kiện (phá đỉnh/đáy 30 nến, khối lượng lớn, thuận xu hướng mã và BTC, cú phá đầu tiên). Dòng chữ bên cạnh chỉ là <b>lệnh gần nhất đã đóng</b> của mã đó để tham khảo — không phải lệnh đang chờ.<br /><b>Lực mua/bán 20 nến</b>: trong 20 nến gần nhất, bao nhiêu % khối lượng là mua chủ động.</InfoTip>
         <span className="text-[11px] text-slate-400">{rows.filter((r) => r.st === "open").length} đang có lệnh · {rows.filter((r) => r.st === "pend").length} chờ khớp · {rows.filter((r) => r.st === "wait").length} chưa có lệnh · bấm dòng để xem biểu đồ</span>
       </div>
       <div className="hidden grid-cols-[130px_1fr_150px] gap-3 border-b border-slate-100 px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-slate-400 md:grid">

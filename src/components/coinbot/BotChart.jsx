@@ -5,6 +5,7 @@ import { SW3_TP, sw3Targets } from "../../lib/sw3Targets.js";
 import { TFS, loadKlines, symOf } from "../../lib/paperBot.js";
 import { fmtNum } from "../../lib/format.js";
 import { toT, tpLbl } from "./botShared.jsx";
+import { partPct } from "../../lib/botPart.js";
 import { useEffect, useRef, useState } from "react";
 
 export function BotChart({ coin, tf, startAt, rawAt, trades, pending, live, ver, focus, trail }) {
@@ -61,7 +62,7 @@ export function BotChart({ coin, tf, startAt, rawAt, trades, pending, live, ver,
     const show = focus ? [focus] : trades.filter((t) => !t.exitAt), L = [];
     for (const t of show) {
       const tag = `${t.side === 1 ? "MUA" : "BÁN"}`;
-      L.push({ price: t.entry, color: "#6366f1", title: `Vào ${tag}`, style: 0 }, { price: t.curSl ?? t.sl, color: "#e11d48", title: t.be ? "Cắt lỗ (hoà vốn)" : "Cắt lỗ" }, { price: t.tp, color: "#059669", title: t.setup === "SW3" && t.part ? "Đã chốt 1/3" : tpLbl(t) });
+      L.push({ price: t.entry, color: "#6366f1", title: `Vào ${tag}`, style: 0 }, { price: t.curSl ?? t.sl, color: "#e11d48", title: t.be ? "Cắt lỗ (hoà vốn)" : "Cắt lỗ" }, { price: t.tp, color: "#059669", title: t.setup === "SW3" && t.part ? `Đã chốt ${partPct(t)}%` : tpLbl(t) });
       const lv = !t.exitAt && t.setup === "SW3" ? trail?.[t.coin] : null, lvl = lv ? (t.side === 1 ? lv.lo : lv.hi) : null;
       const g = t.setup === "SW3" && !t.exitAt ? sw3Targets(t.entry, t.side, Math.abs(t.entry - t.sl)) : null;
       if (g) L.push({ price: g.avg, color: "#10b981", title: `Chốt lời kỳ vọng +${fmtNum(SW3_TP.avgR, 1, 1)}R`, style: 2 }, { price: g.far, color: "#14b8a6", title: `Mục tiêu xa +${fmtNum(SW3_TP.farR, 1, 1)}R`, style: 3 });

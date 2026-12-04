@@ -135,8 +135,8 @@ export function cfgDiff(sum, demo) {
 }
 export function rulesText(c) {
   if (!c) return "";
-  if (c.strategy === "sw3" && c.sw?.entry === "lim") return `Phương án D (SW3 + lệnh chờ M15) · ${(c.coins || []).length} mã · phá đỉnh/đáy 30 nến H4 ≥ 0,3 ATR, volume ≥ 1,3×, thuận EMA200 H4 + BTC EMA50 D1 · lệnh chờ 0,25 ATR, 4 giờ không khớp → thị trường · SL 2 ATR, chốt 1/3 ở +0,75R, dời theo 20 nến`;
-  if (c.strategy === "sw3") return `SW3 swing H4 · ${(c.coins || []).join("/")} · phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3×, thuận EMA200 H4 + BTC EMA50 D1 · SL 2 ATR, chốt 1/3 ở +0,75R, dời theo 20 nến`;
+  if (c.strategy === "sw3" && c.sw?.entry === "lim") return `Phương án D (SW3 + lệnh chờ M15) · ${(c.coins || []).length} mã · phá đỉnh/đáy 30 nến H4 ≥ 0,3 ATR, volume ≥ 1,3×, thuận EMA200 H4 + BTC EMA50 D1 · lệnh chờ 0,25 ATR, 4 giờ không khớp → thị trường · SL 2 ATR, chốt ${Math.round((c.sw?.partFrac || 0.2) * 100)}% ở +${c.sw?.partR ?? 0.75}R, dời theo 20 nến`;
+  if (c.strategy === "sw3") return `SW3 swing H4 · ${(c.coins || []).join("/")} · phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3×, thuận EMA200 H4 + BTC EMA50 D1 · SL 2 ATR, chốt ${Math.round((c.sw?.partFrac || 0.2) * 100)}% ở +${c.sw?.partR ?? 0.75}R, dời theo 20 nến`;
   const p = [(c.coins || []).join("/"), (c.tfs || []).map((x) => TFS[x]?.label || x).join(" ")];
   if (c.setups) p.push(`${c.setups.length} setup`);
   if (Number(c.keyVolume) > 0) p.push(Number(c.keyVolume) > 1 ? `Key Volume top ${c.keyVolume}` : "Key Volume");

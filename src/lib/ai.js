@@ -501,7 +501,7 @@ ${fx ? `LƯU Ý RIÊNG FOREX/CFD (bắt buộc tuân theo):
 - Cân nhắc phiên giao dịch (Á / Âu / Mỹ, giờ mở-đóng chợ), tin tức vĩ mô lớn và khoảng trống giá đầu tuần; spread nới rộng quanh giờ đóng cửa nên SL không đặt quá sát.
 - Số liệu giá theo đúng tick của sàn (vd XAUUSD 2 số lẻ, EURUSD 5 số lẻ): entry/SL/TP giữ đúng số chữ số thập phân.
 ` : ""}
-${bot ? `PHƯƠNG PHÁP BOT DEMO (14/11 — YẾU TỐ QUYẾT ĐỊNH BẮT BUỘC XÉT): trường "bot" là trạng thái mã theo luật bot demo người dùng đang chạy (SW3 phương án D, H4, đã kiểm thử 2018–2026): MUA/BÁN khi nến H4 đóng phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã VÀ BTC cùng phía EMA50 D1, là cú phá vỡ đầu tiên của nhịp; cắt lỗ 2 ATR, chốt 1/3 ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến H4.
+${bot ? `PHƯƠNG PHÁP BOT DEMO (14/11 — YẾU TỐ QUYẾT ĐỊNH BẮT BUỘC XÉT): trường "bot" là trạng thái mã theo luật bot demo người dùng đang chạy (SW3 phương án D, H4, đã kiểm thử 2018–2026): MUA/BÁN khi nến H4 đóng phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã VÀ BTC cùng phía EMA50 D1, là cú phá vỡ đầu tiên của nhịp; cắt lỗ 2 ATR, chốt 20% ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến H4.
 - Setup ngược "allowed_direction" của bot → hạ confidence ít nhất 15 điểm, gắn nhãn "phụ" và nói rõ vì sao vẫn đề xuất. Bot "đứng ngoài" → chỉ đề xuất khi setup của bộ kiến thức rất rõ, nêu rủi ro.
 - Bot có tín hiệu mới hoặc đang giữ lệnh cùng hướng setup → có thể nâng confidence; SL của bạn không nên nằm trong vùng bot sẽ bị quét (so với trailing_stop).
 - Không bịa thêm trạng thái bot ngoài dữ liệu. Ghi "bot_view": 1–2 câu bạn đồng ý / khác bot ở điểm nào.

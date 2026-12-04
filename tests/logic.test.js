@@ -140,7 +140,7 @@ describe("phương pháp SW3 (06/11)", async () => {
     expect(up.uR).toBeCloseTo(0.8 - 0.01, 5);
     const dn = finalize(raw({ ...base, part: 0.75, curSl: 100 }), { "BTC|4h": { t: 2000, h: 101, l: 99, c: 99.5 } }, new Map()).trades[0];
     expect(dn.exitAt).not.toBeNull();
-    expect(dn.reason).toBe("Chốt 1/3 + hoà vốn");
+    expect(dn.reason).toBe("Chốt 33% + hoà vốn");
     expect(dn.r).toBeCloseTo(0.25 - 0.01 - (2 / 3) * 0.0007 * 100 / 10, 5); // 1/3 × 0,75R − phí
   });
   it("dừng ngày 0 = không bỏ lệnh nào", () => {

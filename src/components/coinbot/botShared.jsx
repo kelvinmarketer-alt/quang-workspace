@@ -10,6 +10,7 @@ import { statsMoney } from "../../lib/liveStats.js";
 import { supabase } from "../../lib/supabase.js";
 import { useEffect, useRef, useState } from "react";
 import { viReason } from "../../lib/glossary.js";
+import { partPct, restPct } from "../../lib/botPart.js";
 
 // Bot thật có đang theo phiên Demo không (dòng command, chỉ chủ đọc được) → null = không biết / không theo
 export function useLiveFollow() {
@@ -68,7 +69,7 @@ export const hm = (t) => { const d = new Date(t); return `${String(d.getHours())
 export const ago = (t) => { const d = (Date.now() - t) / 86400000; return d >= 1 ? `${Math.floor(d)} ngày ${Math.floor((d % 1) * 24)} giờ` : `${Math.floor(d * 24)} giờ`; };
 export const tone = (v) => (v == null ? "text-slate-900" : v >= 0 ? "text-emerald-600" : "text-rose-600");
 export const setupName = (k) => SETUPS[k]?.label.split(" (")[0] || k;
-export const tpLbl = (t) => (t?.setup === "SW3" ? "Chốt 1/3" : "Chốt lời"); // SW3 không có TP cố định — mức này chỉ chốt 1/3 vị thế
+export const tpLbl = (t) => (t?.setup === "SW3" ? `Chốt ${partPct(t)}%` : "Chốt lời"); // SW3 không có TP cố định — mức này chỉ chốt một phần vị thế (B+: 20%)
 export const side = (s) => <span className={`rounded px-1.5 py-0.5 text-[10.5px] font-extrabold text-white ${s === 1 ? "bg-emerald-500" : "bg-rose-500"}`}>{s === 1 ? "MUA" : "BÁN"}</span>;
 
 // Biểu đồ nến của 1 luồng (cặp × khung) + điểm vào/ra của mọi lệnh bot + đường Entry/SL/TP lệnh đang mở / lệnh đang chọn + lệnh chờ.
@@ -77,9 +78,13 @@ export const VN = 7 * 3600, toT = (ms) => Math.floor(ms / 1000) + VN;
 // Chi tiết lệnh SW3/D bằng lời thường (sếp 08/11): vì sao vào, vì sao không đặt chốt lời cố định, vì sao đóng / đang chờ gì
 export const EXIT_WHY = {
   "Cắt lỗ": "Giá đi ngược hướng lệnh và chạm mức cắt lỗ ban đầu (cách giá vào 2 lần biên độ nến H4) → mất đúng 1R như đã tính trước.",
-  "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)": "Chưa tới mức chốt 1/3, nhưng cắt lỗ đã được dời theo đỉnh/đáy 20 nến H4. Giá quay đầu chạm mức đã dời nên lỗ ít hơn 1R (hoặc hoà).",
+  "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)": "Chưa tới mức chốt phần đầu, nhưng cắt lỗ đã được dời theo đỉnh/đáy 20 nến H4. Giá quay đầu chạm mức đã dời nên lỗ ít hơn 1R (hoặc hoà).",
   "Chốt 1/3 + hoà vốn": "Đã chốt 1/3 ở +0,75R và dời cắt lỗ về giá vào. Sau đó giá quay về giá vào nên phần còn lại đóng hoà vốn — lệnh vẫn lãi nhờ phần đã chốt.",
   "Chốt 1/3 + dời SL khoá lời": "Đã chốt 1/3, cắt lỗ dời dần theo xu hướng. Giá quay đầu chạm mức cắt lỗ đã khoá lời → đóng phần còn lại có lãi.",
+  "Chốt 20% + hoà vốn": "Đã chốt 20% ở +0,75R và dời cắt lỗ về giá vào. Sau đó giá quay về giá vào nên 80% còn lại đóng hoà vốn — lệnh vẫn lãi nhờ phần đã chốt.",
+  "Chốt 20% + dời SL khoá lời": "Đã chốt 20%, cắt lỗ dời dần theo xu hướng. Giá quay đầu chạm mức cắt lỗ đã khoá lời → đóng 80% còn lại có lãi.",
+  "Hoà vốn (lệnh nhỏ, không chốt được)": "Khối lượng quá nhỏ để chốt 20% (làm tròn ra 0). Giá chạm mức chốt nên cắt lỗ dời về giá vào, sau đó giá quay lại → cả lệnh đóng hoà vốn.",
+  "Dời SL khoá lời (lệnh nhỏ, không chốt được)": "Khối lượng quá nhỏ để chốt 20%. Cắt lỗ dời về hoà vốn rồi theo xu hướng; giá quay đầu chạm mức đã khoá lời → cả lệnh đóng có lãi.",
 };
 export function TradeWhy({ t, lv, wide = false }) {
   if (t.setup !== "SW3" || !t.why3) return t.why3 ? <div className="text-[11.5px] text-slate-500">Tiêu chí lúc vào: {t.why3}</div> : null;
@@ -98,18 +103,18 @@ export function TradeWhy({ t, lv, wide = false }) {
         <li>{t.fill === "lim" ? "Vào bằng lệnh chờ trên M15: giá hồi lại 0,25 biên độ trong 4 giờ nên khớp giá đẹp hơn." : t.fill === "mkt" ? "Giá không hồi trong 4 giờ → vào giá thị trường để không lỡ cú chạy." : "Vào ở giá mở nến kế tiếp."}</li>
       </ul></div>
       <div className={sec}><b className="text-slate-800">2. Vì sao không đặt chốt lời cố định</b><ul className="mt-1 list-disc space-y-0.5 pl-4">
-        <li>Chốt 1/3 ở +0,75R ({px(t.tp)}) để có lãi sớm, rồi dời cắt lỗ về hoà vốn → lệnh không còn lỗ.</li>
-        <li>2/3 còn lại thả chạy, cắt lỗ dời theo {L ? "đáy" : "đỉnh"} 20 nến H4{lvl != null && isFinite(lvl) ? <> (đang ở <b>{px(lvl)}</b>)</> : ""}. Lợi nhuận của D đến từ số ít lệnh chạy rất xa — đặt chốt lời cố định sẽ cắt mất những lệnh đó.</li>
+        <li>Chốt {partPct(t)}% ở +0,75R ({px(t.tp)}) để có lãi sớm, rồi dời cắt lỗ về hoà vốn → lệnh không còn lỗ.</li>
+        <li>{restPct(t)}% còn lại thả chạy, cắt lỗ dời theo {L ? "đáy" : "đỉnh"} 20 nến H4{lvl != null && isFinite(lvl) ? <> (đang ở <b>{px(lvl)}</b>)</> : ""}. Lợi nhuận của D đến từ số ít lệnh chạy rất xa — đặt chốt lời cố định sẽ cắt mất những lệnh đó.</li>
         {g && <li>Chốt lời kỳ vọng <b>{px(g.avg)}</b> (+1,5R) = mức trung bình phần còn lại đóng ở trong 2.100 lệnh quá khứ; 1/10 lệnh chạy tới <b>{px(g.far)}</b> (+3,8R). Chỉ để tham khảo, không phải lệnh trên sàn.</li>}
       </ul></div>
       <div className={sec}><b className="text-slate-800">3. {t.exitAt ? "Vì sao đóng lệnh" : "Lệnh sẽ đóng khi nào"}</b>
         {t.exitAt ? <p className="mt-1"><b>{viReason(t.reason)}</b> @ {px(t.exit)} · {dt(t.exitAt)}<br />{EXIT_WHY[t.reason] || ""}</p>
-          : <ul className="mt-1 list-disc space-y-0.5 pl-4"><li>Giá chạm cắt lỗ <b>{px(t.curSl)}</b>{t.be ? " (đã hoà vốn — không lỗ)" : " → lỗ tối đa 1R"}.</li>{!t.part && <li>Hoặc chạm <b>{px(t.tp)}</b> thì chốt 1/3 trước, phần còn lại chạy tiếp.</li>}<li>Không có giới hạn thời gian — giữ tới khi xu hướng gãy.</li></ul>}
+          : <ul className="mt-1 list-disc space-y-0.5 pl-4"><li>Giá chạm cắt lỗ <b>{px(t.curSl)}</b>{t.be ? " (đã hoà vốn — không lỗ)" : " → lỗ tối đa 1R"}.</li>{!t.part && <li>Hoặc chạm <b>{px(t.tp)}</b> thì chốt {partPct(t)}% trước, phần còn lại chạy tiếp.</li>}<li>Không có giới hạn thời gian — giữ tới khi xu hướng gãy.</li></ul>}
       </div>
     </div>
   );
 }
-// Thẻ lệnh Demo đang mở. SW3/D: không có TP cố định — chốt 1/3 ở +0,75R, phần còn lại chạy tới khi chạm SL dời theo đỉnh/đáy 20 nến H4
+// Thẻ lệnh Demo đang mở. SW3/D: không có TP cố định — chốt 20% ở +0,75R (B+), phần còn lại chạy tới khi chạm SL dời theo đỉnh/đáy 20 nến H4
 export function OpenCard({ t, lv }) {
   const [why, setWhy] = useState(false);
   const pos = Math.min(1, Math.max(0, (t.last - t.curSl) / (t.tp - t.curSl))), toTp = ((t.tp - t.last) / t.last) * 100 * t.side, toSl = ((t.last - t.curSl) / t.last) * 100 * t.side;
@@ -123,7 +128,7 @@ export function OpenCard({ t, lv }) {
         <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[11px] tabular-nums"><span className="text-emerald-600"><Term k="tpExp">Chốt lời kỳ vọng</Term> <b>{px(g.avg)}</b> (+{fmtNum(SW3_TP.avgR, 1, 1)}R){(g.avg - t.last) * t.side > 0 ? ` · còn ${d(g.avg)}%` : " ✓ đã vượt"}</span><span className="text-teal-600"><Term k="tpFar" align="right" /> {px(g.far)} (+{fmtNum(SW3_TP.farR, 1, 1)}R){(g.far - t.last) * t.side > 0 ? ` · còn ${d(g.far)}%` : " ✓"}</span></div>
       ); })()}
       {t.setup === "SW3" && (() => { const lvl = lv ? (t.side === 1 ? lv.lo : lv.hi) : null, nb = t.side === 1 ? "đáy" : "đỉnh"; return (
-        <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{t.part ? "2/3 còn lại" : "Sau khi chốt 1/3"}:</b> không đặt mức chốt lời cố định — giữ tới khi chạm cắt lỗ. Cắt lỗ tự dời theo {nb} 20 nến H4{lvl != null && isFinite(lvl) ? <> (hiện <b className="tabular-nums">{px(lvl)}</b>{(lvl - t.curSl) * t.side > 0 ? "" : ` — chỉ dời khi mốc này ${t.side === 1 ? "lên trên" : "xuống dưới"} ${px(t.curSl)}`})</> : ""}, chỉ dời theo hướng có lợi.</div>
+        <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{t.part ? `${restPct(t)}% còn lại` : `Sau khi chốt ${partPct(t)}%`}:</b> không đặt mức chốt lời cố định — giữ tới khi chạm cắt lỗ. Cắt lỗ tự dời theo {nb} 20 nến H4{lvl != null && isFinite(lvl) ? <> (hiện <b className="tabular-nums">{px(lvl)}</b>{(lvl - t.curSl) * t.side > 0 ? "" : ` — chỉ dời khi mốc này ${t.side === 1 ? "lên trên" : "xuống dưới"} ${px(t.curSl)}`})</> : ""}, chỉ dời theo hướng có lợi.</div>
       ); })()}
       <div className="mt-1 flex items-start gap-2 text-[11px] text-slate-400"><span className="min-w-0">Mở {dt(t.entryAt)} · vị thế {usd(t.notional, 0)} ({fmtNum(t.lev, 1, 1)}x vốn) · rủi ro {usd(t.riskUsd)}{t.score ? ` · ${t.score.variant}` : ""}</span>
         <button onClick={() => setWhy((v) => !v)} aria-expanded={why} className="ml-auto flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold text-indigo-500 hover:bg-indigo-50">Vì sao? <ChevronDown size={12} className={why ? "rotate-180" : ""} /></button></div>

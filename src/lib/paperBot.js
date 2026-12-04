@@ -15,13 +15,13 @@ export const SETUPS = {
   SFP: { label: "Quét thanh khoản (SFP)", desc: "Râu quét qua đỉnh/đáy swing (cao nhất/thấp nhất 20 nến) rồi đóng cửa quay lại, râu ≥40% thân nến, volume ≥ 1.5× TB20." },
   BREAKOUT: { label: "Breakout 2 nến (EA)", desc: "Nến thân dài (≥60% biên) + volume ≥1.5× TB20 đóng vượt đỉnh/đáy 20 nến, thuận EMA200; nến kế cùng màu đóng vượt nến phá vỡ mới vào." },
   SMC: { label: "Đảo chiều SMC (CHoCH → OB)", desc: "Cấu trúc đang giảm (tăng) bị phá bằng nến đóng vượt đỉnh (đáy) swing = CHoCH; chờ giá hồi về Order Block khởi nguồn + nến từ chối → vào." },
-  SW3: { label: "Swing H4 phá vỡ 30 nến (SW3)", desc: "Nến H4 đóng vượt đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã và EMA50 D1 của BTC, cú phá vỡ đầu tiên của nhịp. Cắt lỗ 2 ATR, chốt 1/3 ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến." },
+  SW3: { label: "Swing H4 phá vỡ 30 nến (SW3)", desc: "Nến H4 đóng vượt đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã và EMA50 D1 của BTC, cú phá vỡ đầu tiên của nhịp. Cắt lỗ 2 ATR, chốt một phần (B+: 20%) ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến." },
 };
 
 // ---------------- PHƯƠNG PHÁP SW3 (sếp duyệt 06/11/2026, rủi ro 1%/lệnh) ----------------
 // Chọn bằng walk-forward 2.880 cấu hình trên 8 năm (2018–11/2026, 8 mã): 2020–2026 kiểm ngoài mẫu 7/7 năm lãi.
 // Báo cáo: ~/Desktop/Phuong-phap-coin-moi.html. Bộ máy khớp từng bước với bộ kiểm thử nghiên cứu (scratchpad bt10/eng.mjs):
-// vào giá mở nến kế, phí lệnh thị trường 0,05% + trượt 0,02%, chốt 1/3 bằng lệnh giới hạn 0,02%, funding thật trên cả vị thế.
+// vào giá mở nến kế, phí lệnh thị trường 0,05% + trượt 0,02%, chốt một phần (partFrac) bằng lệnh giới hạn 0,02%, funding thật trên cả vị thế.
 export const SW3_DEFAULT = {
   strategy: "sw3", cfgVer: 13, capital: 1000, riskPct: 1, maxOpen: 4, maxLev: 20, dailyStopPct: 0, feePct: 0.05, makerPct: 0.02, slipPct: 0.02,
   coins: ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "LTC", "DOGE"], tfs: ["4h"], setups: ["SW3"], adaptive: false, learnLoss: false, offStreams: [],
@@ -39,7 +39,7 @@ export const SW3_RULES = [
 export const SW3_MANAGE = [
   "Vào lệnh thị trường ngay khi nến tín hiệu đóng (giá mở nến H4 kế).",
   "Cắt lỗ cách giá vào 2 ATR(14) H4, đặt ngay trên sàn.",
-  "Lời +0,75R: chốt 1/3 vị thế bằng lệnh giới hạn đặt sẵn, rồi dời cắt lỗ về giá vào (hoà vốn).",
+  "Lời +0,75R: chốt 20% vị thế bằng lệnh giới hạn đặt sẵn (B+ 25/11, trước là 1/3), rồi dời cắt lỗ về giá vào (hoà vốn).",
   "Phần còn lại: sau mỗi nến H4 đóng, dời cắt lỗ lên đáy thấp nhất 20 nến H4 gần nhất (lệnh BÁN: đỉnh cao nhất), chỉ dời theo hướng có lợi, tới khi bị chạm.",
   "Rủi ro 1% vốn/lệnh, tối đa 4 lệnh mở, mỗi mã 1 lệnh. Không chốt lời cố định, không đóng theo thời gian.",
 ];
@@ -57,7 +57,7 @@ export const SW3D_MANAGE = [
   "Nến H4 đạt đủ 5 tiêu chí → đặt LỆNH CHỜ cách giá đóng nến 0,25 ATR theo hướng có lợi (MUA thấp hơn, BÁN cao hơn).",
   "Theo dõi nến M15: giá hồi chạm thì khớp (phí thấp). Hết 4 giờ (16 nến M15) chưa khớp → vào lệnh thị trường để không lỡ cú chạy.",
   "Cắt lỗ cách giá vào 2 ATR(14) H4, đặt ngay trên sàn.",
-  "Lời +0,75R: chốt 1/3 vị thế bằng lệnh giới hạn đặt sẵn, rồi dời cắt lỗ về giá vào (hoà vốn).",
+  "Lời +0,75R: chốt 20% vị thế bằng lệnh giới hạn đặt sẵn (B+ 25/11, trước là 1/3), rồi dời cắt lỗ về giá vào (hoà vốn).",
   "Phần còn lại: dời cắt lỗ theo đáy thấp nhất 20 nến H4 đã đóng (lệnh BÁN: đỉnh cao nhất), chỉ dời theo hướng có lợi.",
   "Rủi ro 0,85% vốn/lệnh cho 8 mã cũ, 0,45% cho 10 mã mới (LINK, AVAX, DOT, TRX, ATOM, ETC, BCH, NEAR, XLM, UNI); tối đa 10 lệnh mở, mỗi mã 1 lệnh.",
 ];
@@ -426,7 +426,7 @@ function simTrade(K, s, cfg, atr, endIdx, e50, f) {
   return { entryIdx: e, entry, sl: s.sl, curSl: sl, tp: trail ? null : tp, trail, risk, rr: cfg.rr, beAtR: cfg.beAtR, part, exitIdx, exit, reason, be, feeR, mfe: maxR, mae, open: exit == null, r };
 }
 
-// R của lệnh (đã chốt phần pf ở part R thì phần còn lại tính theo giá px) — bộ luật cũ chốt 1/2, SW3 chốt 1/3
+// R của lệnh (đã chốt phần pf ở part R thì phần còn lại tính theo giá px) — bộ luật cũ chốt 1/2, SW3 chốt 1/3, B+ chốt 20%
 const uRof = (part, entry, px, side, risk, feeR, pf = 0.5) => (part ? pf * part + ((1 - pf) * (px - entry) * side) / risk : ((px - entry) * side) / risk) - feeR;
 
 // Các cấu hình bộ tối ưu được thử (R:R × dời hoà vốn) — luôn gồm cấu hình gốc của phiên
@@ -725,11 +725,12 @@ export async function runSession(session, onProgress = () => {}) {
 }
 
 // ---------------- Chạy phiên SW3 ----------------
-// Lý do thoát theo vị trí cắt lỗ lúc chạm: chưa chốt 1/3 → cắt lỗ (hoặc giảm lỗ nhờ dời SL); đã chốt → hoà vốn / khoá lời
+// Lý do thoát theo vị trí cắt lỗ lúc chạm: chưa chốt phần đầu → cắt lỗ (hoặc giảm lỗ nhờ dời SL); đã chốt → hoà vốn / khoá lời
 function sw3Reason(t, stop) {
   const lock = ((stop - t.entry) * t.side) / t.risk;
   if (!t.part) return lock > -0.98 ? "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)" : "Cắt lỗ";
-  return lock > 0.005 ? "Chốt 1/3 + dời SL khoá lời" : "Chốt 1/3 + hoà vốn";
+  const pc = `Chốt ${Math.round((t.pf || 0.2) * 100)}%`; // 04/12: trước ghi cứng "1/3" dù B+ chốt 20%
+  return lock > 0.005 ? `${pc} + dời SL khoá lời` : `${pc} + hoà vốn`;
 }
 const hiPrev = (H, n) => H.map((_, i) => { let m = -Infinity; for (let j = Math.max(0, i - n); j < i; j++) m = Math.max(m, H[j]); return m; }); // đỉnh n nến TRƯỚC nến i
 const loPrev = (L, n) => L.map((_, i) => { let m = Infinity; for (let j = Math.max(0, i - n); j < i; j++) m = Math.min(m, L[j]); return m; });
@@ -763,7 +764,7 @@ async function runSW3(session, onProgress) {
     const { atr } = atrAdx(H, L, C), E = emaArr(C, P.emaH4), VM = smaArr(V, P.volN), HH = hiPrev(H, P.brkN), LL = loPrev(L, P.brkN);
     const trailAt = (k, side) => { let m = side === 1 ? Infinity : -Infinity; for (let j = Math.max(0, k - P.trailN + 1); j <= k; j++) m = side === 1 ? Math.min(m, L[j]) : Math.max(m, H[j]); return m; }; // đáy/đỉnh 20 nến gần nhất tính tới nến k (đã đóng)
     levels[coin] = { barAt: K[n - 1][0], lo: trailAt(n - 1, 1), hi: trailAt(n - 1, -1) }; // bot thật dùng để dời SL sau mỗi nến H4
-    // Mô phỏng 1 lệnh y như bộ kiểm thử nghiên cứu: SL chạm (giá mở nhảy qua SL → khớp giá mở) → chốt 1/3 → dời hoà vốn → dời theo 20 nến
+    // Mô phỏng 1 lệnh y như bộ kiểm thử nghiên cứu: SL chạm (giá mở nhảy qua SL → khớp giá mở) → chốt một phần → dời hoà vốn → dời theo 20 nến
     const sim = (i, side) => {
       const e = i + 1, en = O[e], risk = P.stopAtr * atr[i], feeIn = taker * en, p1 = en + side * P.partR * risk;
       let stop = en - side * risk, half = false, booked = 0, pFee = 0, mfe = 0, mae = 0;
@@ -805,7 +806,7 @@ async function runSW3(session, onProgress) {
     const limTrade = (base, why3, i, side, m) => { // lệnh D từ kết quả simLim (dùng cho cả nến cũ lẫn nến tín hiệu vừa đóng đã chạm điểm vào)
       const last = C[n - 1], fundR = (fund[coin] ? fund[coin](m.entryAt, m.open ? until : m.exitAt) : 0) * side * m.en / m.risk;
       const tr = { ...base, why3: `${why3} · ${m.mk ? "khớp lệnh chờ M15" : "không hồi → vào thị trường sau 4 giờ"}`, fill: m.mk ? "lim" : "mkt", entryAt: m.entryAt, entry: m.en, sl: m.en - side * m.risk, curSl: m.stop, tp: m.p1, risk: m.risk, rr: P.partR, beAtR: 0, part: m.half ? P.partR : 0, pf: PF, be: m.half,
-        exitAt: m.exitAt, exit: m.open ? null : m.px, reason: m.open ? "Đang mở" : sw3Reason({ entry: m.en, side, risk: m.risk, part: m.half }, m.stop), r: m.open ? null : m.gross - fundR, fundR, feeR: m.feeR + fundR, mfe: m.mfe, mae: m.mae, last, lastBarAt: K[n - 1][0] };
+        exitAt: m.exitAt, exit: m.open ? null : m.px, reason: m.open ? "Đang mở" : sw3Reason({ entry: m.en, side, risk: m.risk, part: m.half, pf: PF }, m.stop), r: m.open ? null : m.gross - fundR, fundR, feeR: m.feeR + fundR, mfe: m.mfe, mae: m.mae, last, lastBarAt: K[n - 1][0] };
       tr.uR = m.open ? uRof(tr.part, tr.entry, last, side, tr.risk, tr.feeR, PF) : null;
       return tr;
     };
@@ -843,7 +844,7 @@ async function runSW3(session, onProgress) {
       const toT = t.open ? until : K[t.x][0] + step, fundR = (fund[coin] ? fund[coin](K[t.e][0], toT) : 0) * side * t.en / t.risk;
       const r = t.open ? null : t.gross - fundR;
       const tr = { ...base, entryAt: K[t.e][0], entry: t.en, sl: t.en - side * t.risk, curSl: t.stop, tp: t.p1, risk: t.risk, rr: P.partR, beAtR: 0, part: t.half ? P.partR : 0, pf: PF, be: t.half,
-        exitAt: t.open ? null : K[t.x][0] + step, exit: t.open ? null : t.px, reason: t.open ? "Đang mở" : sw3Reason({ entry: t.en, side, risk: t.risk, part: t.half }, t.stop), r, fundR, feeR: t.feeR + fundR, mfe: t.mfe, mae: t.mae, last, lastBarAt: K[n - 1][0] };
+        exitAt: t.open ? null : K[t.x][0] + step, exit: t.open ? null : t.px, reason: t.open ? "Đang mở" : sw3Reason({ entry: t.en, side, risk: t.risk, part: t.half, pf: PF }, t.stop), r, fundR, feeR: t.feeR + fundR, mfe: t.mfe, mae: t.mae, last, lastBarAt: K[n - 1][0] };
       tr.uR = t.open ? uRof(tr.part, tr.entry, last, side, tr.risk, tr.feeR, PF) : null;
       trades.push(tr);
     }
@@ -861,7 +862,7 @@ const fmt2 = (v) => (isFinite(v) ? Number(v).toFixed(2).replace(".", ",") : "—
 function applyTick(t, bar, cfg, hits) {
   if (t.exitAt != null || !bar || bar.t <= t.lastBarAt) return t;
   const side = t.side, slip = cfg.slipPct / 100, sw3 = t.setup === "SW3";
-  // SW3: TP chỉ là mức chốt 1/3 (không đóng cả lệnh) → chỉ cắt lỗ / dời SL mới đóng; phần chốt 1/3 cập nhật ở lần tính nến kế
+  // SW3: TP chỉ là mức chốt một phần (không đóng cả lệnh) → chỉ cắt lỗ / dời SL mới đóng; phần đã chốt cập nhật ở lần tính nến kế
   const hitSl = ((side === 1 ? bar.l : bar.h) - t.curSl) * side <= 0, hitTp = !sw3 && t.tp != null && ((side === 1 ? bar.h : bar.l) - t.tp) * side >= 0;
   if (hitSl || hitTp) { // cùng chạm trong 1 nến → tính THUA như luật chung
     const exit = hitSl ? (sw3 ? t.curSl : t.curSl * (1 - side * slip)) : t.tp; // SW3: trượt giá đã nằm trong phí

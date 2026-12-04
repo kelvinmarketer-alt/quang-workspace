@@ -53,10 +53,10 @@ function RiskRules({ live = false }) {
   const own = live && bot ? Object.fromEntries(["riskPct", "maxOpen", "dailyStopPct", "maxLev"].filter((k) => bot[k] != null).map((k) => [k, Number(bot[k])])) : {};
   const c = { ...base, ...own, ...(live && bot && own.riskPct != null && own.riskPct !== base.riskPct ? { riskBySetup: {} } : {}) };
   const diff = live && bot && ["riskPct", "maxOpen", "dailyStopPct", "maxLev"].some((k) => own[k] != null && own[k] !== Number(base[k]));
-  const rules = c.strategy === "sw3" ? [ // SW3 (06/11): không có TP cố định / không đuổi giá — quản lý bằng chốt 1/3 + dời SL
+  const rules = c.strategy === "sw3" ? [ // SW3 (06/11): không có TP cố định / không đuổi giá — quản lý bằng chốt một phần (B+: 20%) + dời SL
     ["Rủi ro", `${fmtNum(c.riskPct, 2, 0)}% vốn / lệnh${Object.keys(c.riskByCoin || {}).length ? ` (${Object.keys(c.riskByCoin).length} mã mới ${fmtNum(Math.min(c.riskPct, Object.values(c.riskByCoin)[0]), 2, 0)}%)` : ""}`], ["Cùng lúc", `tối đa ${c.maxOpen} lệnh, mỗi mã 1`],
     ...(c.sw?.entry === "lim" ? [["Điểm vào", "lệnh chờ M15 0,25 ATR · 4 giờ chưa khớp → thị trường"]] : []), ["Dừng ngày", Number(c.dailyStopPct) > 0 ? `khi lỗ ${fmtNum(c.dailyStopPct, 1, 0)}%` : "không dừng ngày"],
-    ["Cắt lỗ", `${fmtNum(c.sw?.stopAtr, 1, 0)} ATR H4, luôn đặt trên sàn`], ["Chốt lời", `1/3 ở +${fmtNum(c.sw?.partR, 2, 0)}R rồi hoà vốn`], ["Phần còn lại", `dời SL theo đáy/đỉnh ${c.sw?.trailN} nến H4`],
+    ["Cắt lỗ", `${fmtNum(c.sw?.stopAtr, 1, 0)} ATR H4, luôn đặt trên sàn`], ["Chốt lời", `${Math.round((c.sw?.partFrac || 0.2) * 100)}% ở +${fmtNum(c.sw?.partR, 2, 0)}R rồi hoà vốn`], ["Phần còn lại", `dời SL theo đáy/đỉnh ${c.sw?.trailN} nến H4`],
     ["Xu hướng", "thuận EMA200 H4 + BTC EMA50 D1"], ["Ví", "chỉ Futures, không đụng Spot"],
   ] : [
     ["Rủi ro",`${fmtNum(c.riskPct, 1, 0)}% vốn / lệnh${Object.keys(c.riskBySetup || {}).length ? ` (${Object.entries(c.riskBySetup).map(([k, v]) => `${k} ${fmtNum(Math.min(v, c.riskPct), 1, 0)}%`).join(", ")})` : ""}`], ["Cùng lúc", `tối đa ${c.maxOpen} lệnh`], ["Dừng ngày", `khi lỗ ${fmtNum(c.dailyStopPct, 1, 0)}%`],
