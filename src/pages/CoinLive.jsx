@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sw3Targets, SW3_TP } from "../lib/sw3Targets.js";
 import { Term } from "../components/Term.jsx";
 import { viReason } from "../lib/glossary.js";
-import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, GitCompare, BellRing, History, ScrollText, CalendarDays } from "lucide-react";
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from "recharts";
+import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, GitCompare, BellRing, History, ScrollText, CalendarDays, Activity, Table2 } from "lucide-react";
+import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from "recharts";
 import { Card, Badge } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
 import { bookedPart, partPct, restPct } from "../lib/botPart.js";
@@ -20,6 +20,8 @@ import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { Fold, useFoldState } from "../components/Fold.jsx";
+import { useLive } from "../components/coinbot/botShared.jsx";
+import LiveBoard, { liveCfg } from "../components/coinbot/LiveBoard.jsx";
 
 // Tab "Bot thật": theo dõi bot giao dịch chạy nền trên máy bàn ở nhà (repo qws-live-bot) qua bảng Supabase qws_live_bot
 // — bot ghi dòng 'status' mỗi ~30 giây + dòng 'history' (lịch sử lệnh thật); app ghi dòng 'command' (LUÔN gộp với dữ liệu cũ)
@@ -62,46 +64,16 @@ function useBotLog() {
   return (what, reason = "") => setSettings({ paperBotLog: [{ at: Date.now(), by: myEmail || "", what: `Bot thật: ${what}`, src: "bot", ...(reason ? { reason: String(reason).slice(0, 200) } : {}) }, ...(Array.isArray(settings.paperBotLog) ? settings.paperBotLog : [])].slice(0, 100) });
 }
 
-// Giá hiện tại của các cặp đang có lệnh chờ / vị thế: WebSocket Binance Futures (miniTicker), gom cập nhật 1 lần/giây.
-// Bot báo trạng thái mỗi ~30 giây nên giá phải lấy trực tiếp từ sàn để nhảy theo thời gian thực.
-function useLivePx(syms, enabled) {
-  const [px, setPx] = useState({}), [on, setOn] = useState(false);
-  const key = syms.join(",");
-  useEffect(() => {
-    if (!enabled || !key) { setOn(false); return undefined; }
-    const list = key.split(","), buf = {}; let dirty = false, ws = null, stop = false, paused = false, retry = 0, timer = null;
-    const connect = () => {
-      // 03/12: mỗi luồng tự kiểm "mình còn là luồng hiện tại" — ẩn/hiện tab nhanh, luồng cũ đóng muộn KHÔNG mở thêm luồng thừa
-      const sock = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${list.map((x) => `${x.toLowerCase()}@miniTicker`).join("/")}`);
-      ws = sock;
-      sock.onopen = () => { if (ws !== sock) return; retry = 0; setOn(true); };
-      sock.onmessage = (m) => { try { const d = JSON.parse(m.data)?.data; if (d?.s && +d.c > 0) { buf[d.s] = +d.c; dirty = true; } } catch { /* bỏ qua gói lỗi */ } };
-      sock.onclose = () => { if (ws !== sock) return; setOn(false); if (!stop && !paused) timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
-      sock.onerror = () => { try { sock.close(); } catch { /* đã đóng */ } };
-    };
-    connect();
-    const tick = setInterval(() => {
-      if (!dirty) return; dirty = false;
-      setPx((o) => { const n = { ...o }; for (const k of Object.keys(buf)) { const v = buf[k], c = o[k]; n[k] = { c: v, dir: c && v !== c.c ? (v > c.c ? 1 : -1) : c?.dir || 0 }; } return n; });
-    }, 1000);
-    // 03/12: ẩn tab → đóng luồng giá (đỡ pin / mạng điện thoại), hiện lại → mở lại ngay
-    const vis = () => {
-      if (document.hidden) { paused = true; clearTimeout(timer); try { ws?.close(); } catch { /* đã đóng */ } return; }
-      paused = false;
-      if (!ws || ws.readyState > 1) { clearTimeout(timer); retry = 0; connect(); } // luồng cũ đang đóng (2) → mở luồng mới; onclose của luồng cũ tự bỏ qua
-    };
-    document.addEventListener("visibilitychange", vis);
-    return () => { stop = true; clearTimeout(timer); clearInterval(tick); document.removeEventListener("visibilitychange", vis); try { ws?.close(); } catch { /* đã đóng */ } };
-  }, [enabled, key]);
-  return { px, on };
-}
-
 export default function CoinLive({ active }) {
   const { settings = {}, isOwner } = useData(); // thành viên có quyền "Bot thật": CHỈ XEM — mọi nút điều khiển chỉ chủ
   const logBot = useBotLog();
   const session = settings.paperBot || null;
   const [st, setSt] = useState(null), [cmd, setCmd] = useState(null), [hist, setHist] = useState(null), [err, setErr] = useState(""), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false);
-  const { px: livePx, on: pxOn } = useLivePx(Object.keys(st?.active || {}), active && !!st);
+  // 05/12: 1 luồng giá chung (nến realtime mọi cặp của bot, như tab Demo) — dùng cho bảng giá, bảng tín hiệu, biểu đồ và thẻ lệnh
+  const liveC = useMemo(() => liveCfg(st), [st]);
+  const { live, shown, ver, status: wsStatus } = useLive(!!active && !!st, liveC.coins, liveC.tfs);
+  const livePx = Object.fromEntries(Object.entries(st?.active || {}).map(([sym, a]) => [sym, shown.current[a?.coin]]).filter(([, v]) => v));
+  const pxOn = wsStatus === "live";
   const [slow, setSlow] = useState(false), [note, setNote] = useState(null), [closing, setClosing] = useState(false), [closeTxt, setCloseTxt] = useState("");
   // 03/12: nút Làm mới KHÔNG khoá khi đang đọc (lượt treo thì vẫn bấm lại được — lượt mới thay lượt cũ).
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → phản hồi cũ về muộn KHÔNG đè số mới
@@ -253,7 +225,33 @@ export default function CoinLive({ active }) {
         {note && <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${note.bad ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{note.t}</div>}
         {st.waiting && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[12.5px] font-bold text-amber-800">⏸ {st.waiting}</div>}
         {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện trạng thái đọc lúc {hms(loadedAt)}</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
+        {/* 05/12: bảng giá realtime mọi cặp của bot — như tab Demo */}
+        {liveC.coins.length > 0 && (
+          <div className="mt-2 grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-slate-100 pt-2 sm:flex sm:flex-wrap sm:gap-x-4">
+            {(() => { const w = ({ live: ["bg-emerald-500", "Realtime"], connecting: ["bg-amber-400", "Đang nối giá…"], reconnect: ["bg-amber-400", "Nối lại giá…"], off: ["bg-slate-300", "Giá tạm dừng"] })[wsStatus] || ["bg-slate-300", "Giá tạm dừng"]; return <span className="col-span-3 flex items-center gap-1.5 text-[11px] font-bold text-slate-500"><span className={`h-2 w-2 rounded-full ${w[0]}`} /><Radio size={12} /> {w[1]}</span>; })()}
+            {liveC.coins.map((c) => { const s = shown.current[c], fresh = s && Date.now() - s.at < 1500, has = act.some((a) => a.coin === c); return (
+              <span key={c} title={s ? `${c} ${fmtPx(s.c)}${has ? " · bot đang có lệnh" : ""}` : c} className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-md px-1 py-0.5 text-[11.5px] font-extrabold tabular-nums sm:px-1.5 sm:text-[12.5px] ${fresh ? (s.dir > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700") : "text-slate-800"} ${has ? "ring-1 ring-amber-300" : ""}`}>
+                <span className="mr-1 text-[10px] font-bold text-slate-400 sm:text-[10.5px]">{c}</span>{s ? fmtPx(s.c) : "…"}{s?.dir ? <span className={`hidden sm:inline ${s.dir > 0 ? "text-emerald-500" : "text-rose-500"}`}>{s.dir > 0 ? " ▲" : " ▼"}</span> : null}
+              </span>
+            ); })}
+          </div>
+        )}
       </Card>
+
+      {(() => { // Tóm tắt 1 dòng như tab Demo: đang làm gì · lệnh gần nhất · nhịp lệnh · tiến độ tháng
+        const ent = realT.map((t) => Number(t.openedAt) || Number(t.exitAt)).filter(Number.isFinite), first = ent.length ? Math.min(...ent) : null;
+        const lastOpen = act.filter((a) => a.stage === "open").sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0))[0];
+        const lastE = lastOpen ? { coin: lastOpen.coin, tf: lastOpen.tf, at: Number(lastOpen.openedAt) } : lastT ? { coin: lastT.coin, tf: lastT.tf, at: Number(lastT.openedAt) || Number(lastT.exitAt) } : null;
+        const nOpen = act.filter((a) => a.stage === "open").length, nPend = act.length - nOpen;
+        return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[12.5px] text-slate-600 shadow-sm">
+            <b className={nOpen ? "text-emerald-700" : "text-slate-700"}>{stopped ? "Bot đang dừng" : nOpen ? `Đang mở ${nOpen} lệnh${nPend ? ` · ${nPend} lệnh chờ` : ""}` : nPend ? `${nPend} lệnh chờ khớp` : "Đang chờ tín hiệu"}</b>
+            {lastE?.at > 0 && <span>Lệnh gần nhất <b className="text-slate-800">{lastE.coin} {TF[lastE.tf] || lastE.tf}</b> · {dt(lastE.at)}</span>}
+            {first && <span>TB <b className="text-slate-800">{fmtNum((realT.length + nOpen) / Math.max(1, (Date.now() - first) / (7 * 86400000)), 1, 0)}</b> lệnh/tuần</span>}
+            <span className={monthN >= MONTH_TARGET ? "font-bold text-emerald-700" : ""}>{monthLabel(monthOf(Date.now()))}: <b>{monthN}/{MONTH_TARGET}</b> lệnh</span>
+          </div>
+        );
+      })()}
 
       <RulesCard st={st} session={session} cmd={cmd} />
 
@@ -270,6 +268,8 @@ export default function CoinLive({ active }) {
         <Num label="Lệnh chờ / đang mở" v={`${act.filter((a) => a.stage === "entry").length} / ${act.filter((a) => a.stage === "open").length}`} />
         <Num label={`Lệnh ${monthLabel(monthOf(Date.now())).toLowerCase()}`} v={<span className={monthN >= MONTH_TARGET ? "text-emerald-600" : undefined}>{monthN}/{MONTH_TARGET}</span>} sub={closes.length ? `gần đây thắng ${fmtPct((wins / closes.length) * 100, 0)}` : "mục tiêu ≥ 10 lệnh/tháng"} />
       </div>
+
+      <LiveBoard st={st} hist={hist} session={session} live={live} shown={shown} ver={ver} active={!!active} stopped={stopped} />
 
       <Card className="!p-3">
         <Title right={pxOn && act.length ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh chờ & vị thế ({act.length})</Title>
@@ -294,6 +294,23 @@ export default function CoinLive({ active }) {
           {lastT && <div className="mt-1.5 text-slate-500">Lệnh gần nhất: <b className="text-slate-700">{lastT.coin} {TF[lastT.tf] || lastT.tf}</b> {Number(lastT.side) === -1 ? "BÁN" : "MUA"} · {viReason(lastT.reason) || "đã đóng"} <b className={tone(Number(lastT.pnl))}>{fmtUsdSigned(Number(lastT.pnl))}</b> · đóng {dt(Number(lastT.exitAt))} — chi tiết ở "Lịch sử lệnh" bên dưới</div>}
         </div>}
       </Card>
+
+      {(() => { // Hoạt động gần đây (như tab Demo): vào lệnh / chốt / dời cắt lỗ / đóng — đầy đủ ở "Nhật ký bot"
+        const feed = (st.events || []).filter((e) => ["placed", "open", "close", "partial", "moveSl", "be", "expired"].includes(e.ev) && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")).slice(0, 8);
+        return (
+          <Card className="!p-3">
+            <Title icon={Activity}>Hoạt động gần đây</Title>
+            {feed.length ? <div className="space-y-1">{feed.map((e, i) => { const t = typeof e.at === "number" ? (e.at > 1e9 ? e.at : null) : Date.parse(String(e.at || "").replace(" ", "T")) || null, fresh = t && Date.now() - t < 15 * 60000; return (
+              <div key={i} className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-[12px] ${fresh ? "bg-amber-50" : ""}`}>
+                <span className="w-[74px] shrink-0 tabular-nums text-[11px] text-slate-400">{evAt(e)}</span>
+                <span className="min-w-0 truncate">{e.ev === "placed" || e.ev === "open" ? <>{e.side ? side(e.side) : null} <b>{e.coin} {TF[e.tf] || ""}</b> <span className="text-slate-500">{e.ev === "open" ? "khớp lệnh" : e.sw3 && !e.limEntry ? "vào lệnh" : "đặt lệnh chờ"}{e.price != null ? ` @ ${fmtPx(e.price)}` : e.lim != null ? ` @ ${fmtPx(e.lim)}` : ""}</span></>
+                  : <><span className="font-bold text-slate-600">{e.ev === "close" ? "Đóng" : EV[e.ev] || e.ev}</span> <b>{e.coin} {TF[e.tf] || ""}</b> <span className="text-slate-500">{e.ev === "close" ? viReason(e.reason) || e.why || "" : e.ev === "moveSl" && e.from != null ? `${fmtPx(e.from)} → ${fmtPx(e.to)}${e.why ? ` · ${e.why}` : ""}` : e.ev === "partial" && e.price != null ? `@ ${fmtPx(e.price)}` : e.why || ""}</span></>}</span>
+                {e.ev === "close" && e.pnl != null && <span className={`ml-auto shrink-0 font-extrabold tabular-nums ${tone(e.pnl)}`}>{fmtUsdSigned(e.pnl)}</span>}
+              </div>
+            ); })}</div> : <div className="text-[12px] leading-snug text-slate-500">Chưa có hoạt động — bot đang chờ tín hiệu đạt đủ luật.</div>}
+          </Card>
+        );
+      })()}
 
       <LiveResults hist={hist} st={st} session={session} />
 
@@ -447,6 +464,9 @@ function LiveResults({ hist, st, session }) {
   const pf = S.pf == null ? "—" : S.pf === Infinity ? "∞" : fmtNum(S.pf, 2);
   const modeRow = <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-400">Chế độ<span className="ml-auto">{modeTabs}</span></div>;
   const lastExit = list.filter((t) => t.exitAt != null).reduce((a, t) => (!a || t.exitAt > a.exitAt ? t : a), null);
+  // 05/12 (giống Demo): lãi/lỗ theo NGÀY đóng lệnh (giờ VN) + thống kê theo từng cặp × khung
+  const days = (() => { const m = new Map(); for (const t of list) { if (t.exitAt == null || t.pnl == null) continue; const d = new Date(t.exitAt + 7 * 3600000).toISOString().slice(0, 10); m.set(d, (m.get(d) || 0) + t.pnl); } return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, v]) => ({ d, v: Math.round(v * 100) / 100 })); })();
+  const byPair = (() => { const m = new Map(); for (const t of list) { if (t.exitAt == null) continue; const k = `${t.coin}|${t.tf}`, x = m.get(k) || { k, coin: t.coin, tf: t.tf, n: 0, win: 0, loss: 0, R: 0, nR: 0, pnl: 0 }; x.n++; const o = outcomeOf(t); if (o === 1) x.win++; else if (o === -1) x.loss++; if (t.r != null) { x.R += t.r; x.nR++; } x.pnl += t.pnl || 0; m.set(k, x); } return [...m.values()].sort((a, b) => b.pnl - a.pnl); })();
   return (<>
     <Fold ns={NS} id="results" icon={BarChart3} title="Kết quả lệnh thật" summary={`${MODE_L[m] || m} · ${S.n} lệnh · ${fmtUsdSigned(S.total)} · thắng ${fmtPct(S.winRate, 0)}`}>
       {modeRow}
@@ -475,6 +495,33 @@ function LiveResults({ hist, st, session }) {
           </ResponsiveContainer>
         </div>
       ) : <div className="py-4 text-center text-[12px] text-slate-400">Cần ít nhất 1 lệnh đã đóng để vẽ đường vốn.</div>}
+      {days.length > 1 && (<>
+        <div className="mt-2 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Lãi/lỗ theo ngày · {days.filter((d) => d.v > 0).length}/{days.length} ngày lãi</div>
+        <div className="h-24">
+          <ResponsiveContainer>
+            <BarChart data={days}>
+              <XAxis dataKey="d" tickFormatter={(d) => d.slice(8, 10) + "/" + d.slice(5, 7)} tick={{ fontSize: 10 }} minTickGap={20} />
+              <Tooltip formatter={(v) => [fmtUsdSigned(v), "Lãi/lỗ"]} labelFormatter={(d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`} />
+              <ReferenceLine y={0} stroke="#cbd5e1" />
+              <Bar dataKey="v" isAnimationActive={false}>{days.map((d) => <Cell key={d.d} fill={d.v >= 0 ? "#10b981" : "#f43f5e"} />)}</Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </>)}
+    </Fold>
+
+    <Fold ns={NS} id="pairs" icon={Table2} title="Thống kê theo cặp" summary={`${MODE_L[m] || m} · ${byPair.length} cặp có lệnh đã đóng${byPair[0] ? ` · tốt nhất ${byPair[0].coin} ${fmtUsdSigned(byPair[0].pnl)}` : ""}`}>
+      {byPair.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[420px] text-[12px] tabular-nums">
+            <thead><tr className="text-left text-[10.5px] font-bold uppercase tracking-wide text-slate-400"><th className="py-1.5 pr-2">Cặp</th><th className="px-2 text-right">Lệnh</th><th className="px-2 text-right">Thắng</th><th className="px-2 text-right"><Term k="avgR" /></th><th className="pl-2 text-right">Lãi / lỗ</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{byPair.map((x) => (
+              <tr key={x.k}><td className="py-1.5 pr-2 font-bold text-slate-700">{x.coin} <span className="font-semibold text-slate-400">{TF[x.tf] || x.tf}</span></td><td className="px-2 text-right">{x.n}</td><td className="px-2 text-right">{x.win}/{x.win + x.loss} <span className="text-slate-400">({fmtNum(x.win + x.loss ? (x.win / (x.win + x.loss)) * 100 : 0, 0, 0)}%)</span></td><td className={`px-2 text-right font-bold ${tone(x.nR ? x.R / x.nR : null)}`}>{x.nR ? fmtR(x.R / x.nR) : "—"}</td><td className={`pl-2 text-right font-extrabold ${tone(x.pnl)}`}>{fmtUsdSigned(x.pnl)}</td></tr>
+            ))}</tbody>
+          </table>
+          <div className="mt-1.5 text-[11px] text-slate-400">Chỉ tính lệnh đã đóng, đã trừ phí. Thắng/thua chấm theo tiền sau phí (giống Kết quả lệnh thật).</div>
+        </div>
+      ) : <div className="py-4 text-center text-[12px] text-slate-400">Chưa có lệnh đã đóng.</div>}
     </Fold>
 
     <Fold ns={NS} id="cal" icon={CalendarDays} title="Lịch lãi/lỗ" summary={`${MODE_L[m] || m} · theo ngày đóng lệnh`}>
