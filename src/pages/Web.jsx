@@ -479,9 +479,9 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
                 <YAxis yAxisId="l" tick={{ fontSize: 10 }} tickFormatter={k} width={36} />
                 <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10 }} tickFormatter={k} width={36} />
                 <Tooltip formatter={chartTip} />
-                {site.gsc && <Bar yAxisId="l" dataKey="clicks" name="Click Google" fill="#818cf8" radius={[3, 3, 0, 0]} />}
-                {site.ga && <Line yAxisId="r" dataKey="users" name="Người dùng (GA4)" stroke="#10b981" strokeWidth={2} dot={false} />}
-                {site.ga && <Line yAxisId="l" dataKey="keyEvents" name="Chuyển đổi" stroke="#f59e0b" strokeWidth={2} dot={false} />}
+                {site.gsc && <Bar isAnimationActive={false} yAxisId="l" dataKey="clicks" name="Click Google" fill="#818cf8" radius={[3, 3, 0, 0]} />}
+                {site.ga && <Line isAnimationActive={false} yAxisId="r" dataKey="users" name="Người dùng (GA4)" stroke="#10b981" strokeWidth={2} dot={false} />}
+                {site.ga && <Line isAnimationActive={false} yAxisId="l" dataKey="keyEvents" name="Chuyển đổi" stroke="#f59e0b" strokeWidth={2} dot={false} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>)}

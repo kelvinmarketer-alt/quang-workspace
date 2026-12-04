@@ -16,14 +16,19 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") {
     // 16/11/2026: Văn phòng AI (/van-phong/…) là trang riêng → lưu riêng, không đè trang Workspace khi mất mạng
     const shell = /^\/van-phong(\/|$)/.test(url.pathname) ? "/van-phong/" : "/";
+    // 04/12: sóng chập chờn (có vạch nhưng không chạy) → trước chờ tới khi lỗi mạng mới dùng bản lưu (có khi 10–30 giây).
+    // Nay chờ mạng tối đa 3 giây; quá thì mở bản trang đã lưu (file /assets của nó vẫn nằm trong bộ nhớ), bản mới vẫn tải ngầm cho lần sau.
+    const net = fetch(req, { cache: "no-cache" }).then(async (res) => { // luôn hỏi lại máy chủ (không dùng HTML cũ trong bộ nhớ đệm HTTP)
+      if (res.ok) { const c = await caches.open(CACHE); await c.put(shell, res.clone()); }
+      return res;
+    });
+    event.waitUntil(net.catch(() => {}));
     event.respondWith((async () => {
-      try {
-        const res = await fetch(req, { cache: "no-cache" }); // luôn hỏi lại máy chủ (không dùng HTML cũ trong bộ nhớ đệm HTTP)
-        if (res.ok) { const c = await caches.open(CACHE); c.put(shell, res.clone()); }
-        return res;
-      } catch {
-        return (await caches.match(shell)) || Response.error();
-      }
+      const first = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r("slow"), 3000))]);
+      if (first && first !== "slow") return first;
+      const saved = await caches.match(shell);
+      if (saved) return saved;
+      return first === "slow" ? net.catch(() => Response.error()) : Response.error();
     })());
     return;
   }

@@ -6,22 +6,10 @@ import "./fx.css";
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const vn = (v, d = 0) => Number(v || 0).toLocaleString("vi-VN", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-// Số đếm chạy tới giá trị mới
-export function useCountUp(target, ms = 900) {
-  const [v, setV] = useState(target);
-  const from = useRef(target);
-  useEffect(() => {
-    const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (still || typeof requestAnimationFrame === "undefined") { setV(target); from.current = target; return undefined; }
-    const a = from.current, t0 = performance.now(); let raf;
-    const step = (t) => { const k = clamp((t - t0) / ms), e = 1 - Math.pow(1 - k, 3); setV(a + (target - a) * e); if (k < 1) raf = requestAnimationFrame(step); else from.current = target; };
-    raf = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(raf); from.current = target; };
-  }, [target, ms]);
-  return v;
-}
+// 04/12 sếp: bỏ hiệu ứng → số hiện ngay giá trị thật (giữ tên hàm để các trang không phải sửa)
+export function useCountUp(target) { return target; }
 // Lần đầu vẽ: bắt đầu từ 0 rồi mới chạy lên (thanh, ống tự đầy khi mở trang)
-function useMounted() { const [m, setM] = useState(false); useEffect(() => { const t = setTimeout(() => setM(true), 60); return () => clearTimeout(t); }, []); return m; }
+function useMounted() { return true; } // 04/12: không còn hiệu ứng "tự đầy" → vẽ đúng mức ngay lần đầu
 
 const WAVE = "M0 12 Q50 0 100 12 T200 12 T300 12 T400 12 V24 H0 Z";
 function Waves() {

@@ -247,9 +247,9 @@ function Detail({ owner, p, sum, R, tick, onBack, onHide, aiState, setAiState, a
                 <YAxis yAxisId="l" tick={{ fontSize: 10 }} />
                 <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10 }} />
                 <Tooltip />
-                <Bar yAxisId="l" dataKey="reach" name="Tiếp cận" fill="#818cf8" radius={[3, 3, 0, 0]} />
-                <Line yAxisId="r" dataKey="engagement" name="Tương tác" stroke="#ec4899" strokeWidth={2} dot={false} />
-                <Line yAxisId="r" dataKey="messages" name="Tin nhắn mới" stroke="#10b981" strokeWidth={2} dot={false} />
+                <Bar isAnimationActive={false} yAxisId="l" dataKey="reach" name="Tiếp cận" fill="#818cf8" radius={[3, 3, 0, 0]} />
+                <Line isAnimationActive={false} yAxisId="r" dataKey="engagement" name="Tương tác" stroke="#ec4899" strokeWidth={2} dot={false} />
+                <Line isAnimationActive={false} yAxisId="r" dataKey="messages" name="Tin nhắn mới" stroke="#10b981" strokeWidth={2} dot={false} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>

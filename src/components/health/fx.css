@@ -90,3 +90,7 @@
   .sk-fill.slosh, .sk-drop, .sk-splash, .sk-burst i, .sk-plate.on, .sk-foot.on, .sk-cup.pop { animation-duration: .01s !important; }
   .sk-draw { stroke-dashoffset: 0; animation: none; }
 }
+
+/* 04/12 sếp: tắt hiệu ứng toàn app (index.css). Phần chỉ để trang trí chuyển động thì ẩn hẳn; đường biểu đồ hiện đủ ngay. */
+.sk-wave.w2, .sk-bubble, .sk-drop, .sk-splash, .sk-ember, .sk-burst, .sk-walker, .sk-endpulse, .sk-medal.got::after { display: none !important; }
+.sk-draw { stroke-dashoffset: 0 !important; }

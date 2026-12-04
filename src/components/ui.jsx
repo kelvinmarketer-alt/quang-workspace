@@ -50,7 +50,7 @@ export function FitMoney({ value, className = "" }) {
 
 export function StatCard({ icon: Icon, label, value, sub, tone = "indigo", money = true }) {
   return (
-    <div className="card fade-up p-3.5 sm:p-5">
+    <div className="card p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[12px]">{label}</div>

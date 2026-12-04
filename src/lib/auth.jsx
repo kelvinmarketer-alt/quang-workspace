@@ -11,8 +11,19 @@ function clearLocalData() {
   } catch { /* chế độ riêng tư */ }
 }
 
+// 04/12 (đo 4G yếu): phiên quá 1 giờ thì supabase phải gia hạn qua mạng xong getSession mới trả → mở app chỉ thấy vòng xoay
+// thêm 0,6–3 giây. Có phiên lưu trên máy → vẽ app NGAY bằng phiên đó; gia hạn chạy ngầm (mọi truy vấn dữ liệu vẫn tự chờ
+// supabase gia hạn xong mới gửi, nên không lộ gì thêm). Gia hạn thất bại (đã đăng xuất nơi khác) → onAuthStateChange trả null → về màn đăng nhập.
+function storedSession() {
+  try {
+    const key = supabase.auth.storageKey || "sb-dbfffwtnxhytcoczhxhf-auth-token";
+    const s = JSON.parse(localStorage.getItem(key) || "null");
+    return s?.user?.id && s.refresh_token ? s : undefined;
+  } catch { return undefined; }
+}
+
 export function AuthProvider({ children }) {
-  const [session, setSession] = useState(undefined); // undefined = đang tải
+  const [session, setSession] = useState(storedSession); // undefined = đang tải
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));

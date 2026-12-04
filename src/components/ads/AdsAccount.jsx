@@ -157,10 +157,10 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
                   <YAxis yAxisId="l" tick={{ fontSize: 10 }} tickFormatter={fmtShort} />
                   <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10 }} tickFormatter={fmtShort} />
                   <Tooltip formatter={(v, n) => (n === "Chi phí" || n === "CPM" ? vnd(v) : int(v))} />
-                  <Bar yAxisId="l" dataKey="spend" name="Chi phí" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                  <Bar isAnimationActive={false} yAxisId="l" dataKey="spend" name="Chi phí" fill="#818cf8" radius={[4, 4, 0, 0]} />
                   {a.group === "conv"
-                    ? <Line yAxisId="r" dataKey="results" name={isG ? "Chuyển đổi" : "Kết quả"} stroke="#10b981" strokeWidth={2} dot={false} />
-                    : <Line yAxisId="r" dataKey="reach" name="Tiếp cận" stroke="#f59e0b" strokeWidth={2} dot={false} />}
+                    ? <Line isAnimationActive={false} yAxisId="r" dataKey="results" name={isG ? "Chuyển đổi" : "Kết quả"} stroke="#10b981" strokeWidth={2} dot={false} />
+                    : <Line isAnimationActive={false} yAxisId="r" dataKey="reach" name="Tiếp cận" stroke="#f59e0b" strokeWidth={2} dot={false} />}
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
