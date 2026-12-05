@@ -1,14 +1,16 @@
 // 05/12 sếp: "giao diện bên demo có gì thì bên tiền thật phải có cái đó" → tab Bot thật dùng lại đúng các khối của Demo
 // (bảng tín hiệu, phễu tín hiệu, biểu đồ nến kèm mức vào / cắt lỗ / chốt) nhưng số liệu là LỆNH THẬT của bot:
 // lệnh đang mở + lệnh chờ lấy từ dòng status (st.active), lệnh đã đóng lấy từ dòng history. Không đụng logic bot.
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 import BotSignalBoard from "../BotSignalBoard.jsx";
-import { BotChart } from "./BotChart.jsx";
 import { SignalFunnel } from "./botShared.jsx";
 import { Card } from "../ui.jsx";
 import { TFS } from "../../lib/paperBot.js";
 import { normLive } from "../../lib/liveStats.js";
 import { demoFromCache } from "../../lib/coinShared.js";
+// 05/12: biểu đồ = đúng bộ biểu đồ trang Thị trường (đổi khung, vẽ, căn chart, chỉ báo, toàn màn hình) + lệnh thật — tải lười khi tới khối này
+const LiveProChart = lazy(() => import("./LiveProChart.jsx"));
 
 // Danh sách cặp / khung bot thật đang chạy (cfgSummary bot gửi lên) + cặp còn lệnh dù đã bị xoá khỏi danh sách
 export function liveCfg(st) {
@@ -61,11 +63,9 @@ export default function LiveBoard({ st, hist, session, live, shown, ver, active,
   const [pick, setPick] = useState(null);
   const sel = pick && cfg.coins.includes(pick.coin) && cfg.tfs.includes(pick.tf) ? pick : firstOpen ? { coin: firstOpen.coin, tf: firstOpen.tf } : { coin: cfg.coins[0], tf: cfg.tfs[0] };
   const counts = useMemo(() => { const n = new Map(), op = new Set(); for (const t of trades) { const k = `${t.coin}|${t.tf}`; n.set(k, (n.get(k) || 0) + 1); if (t.status === "open") op.add(k); } for (const p of pending) op.add(`${p.coin}|${p.tf}`); return { n, op }; }, [trades, pending]);
-  // Nến tải từ ~90 ngày trước (hoặc từ lệnh thật đầu tiên nếu sớm hơn); làm tròn theo ngày để bộ nhớ đệm nến dùng lại được
-  const startAt = useMemo(() => { const first = Math.min(Date.now() - 90 * 86400000, ...trades.map((t) => t.entryAt).filter(Number.isFinite)); return Math.floor(first / 86400000) * 86400000; }, [trades.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chartTrades = useMemo(() => trades.filter((t) => t.coin === sel.coin), [trades, sel.coin]); // mọi khung: đổi khung xem vẫn thấy lệnh
+  const chartPending = useMemo(() => pending.filter((p) => p.coin === sel.coin), [pending, sel.coin]);
   if (!sel.coin) return null;
-  const chartTrades = trades.filter((t) => t.coin === sel.coin && t.tf === sel.tf);
-  const chartPending = pending.filter((p) => p.coin === sel.coin && p.tf === sel.tf);
   const nLive = trades.length;
 
   return (<>
@@ -83,10 +83,10 @@ export default function LiveBoard({ st, hist, session, live, shown, ver, active,
         {cfg.coins.flatMap((c) => cfg.tfs.map((t) => [c, t])).map(([c, t]) => { const on = sel.coin === c && sel.tf === t, k = `${c}|${t}`; return (
           <button key={k} aria-pressed={on} onClick={() => setPick({ coin: c, tf: t })} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{c} {TFS[t].label} <span className={on ? "text-white/60" : "text-slate-400"}>{counts.n.get(k) || 0}</span>{counts.op.has(k) && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />}</button>
         ); })}
-        <span className="ml-auto hidden text-[11px] text-slate-400 sm:inline">lệnh THẬT · ▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</span>
       </div>
-      <div className="px-3 pt-1 text-[11px] text-slate-400 sm:hidden">{sel.coin} {TFS[sel.tf]?.label} · lệnh THẬT · ▲▼ vào lệnh · ● thoát</div>
-      <BotChart coin={sel.coin} tf={sel.tf} startAt={startAt} rawAt={Math.floor(Date.now() / 900000)} trades={chartTrades} pending={chartPending} live={live} ver={ver} focus={null} trail={trail} />
+      <Suspense fallback={<div className="flex h-[420px] items-center justify-center gap-2 text-[13px] font-bold text-slate-400"><Loader2 size={16} className="animate-spin" /> Đang mở biểu đồ…</div>}>
+        <LiveProChart coin={sel.coin} baseTf={sel.tf} trades={chartTrades} pending={chartPending} trail={trail} active={active} />
+      </Suspense>
     </Card>
   </>);
 }
