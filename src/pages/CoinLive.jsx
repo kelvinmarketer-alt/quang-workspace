@@ -8,6 +8,7 @@ import { Card, Badge } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
 import { bookedPart, partPct, restPct } from "../lib/botPart.js";
 import { checkManual } from "../lib/botManual.js";
+import { parsePx } from "../lib/pxParse.js";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { useData } from "../lib/store.jsx";
 import { useAuth } from "../lib/auth.jsx";
@@ -915,23 +916,31 @@ function PushHint() {
 function PosEdit({ a, cmd, mark, onSent }) {
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const canTp1 = !a.partDone && a.q1 > 0;
-  const init = () => ({ sl: String(a.sl ?? ""), tp1: canTp1 ? String(a.tp ?? "") : "", tp: a.tpMan ? String(a.tpMan) : "", lock: !!a.slLock });
+  const init = () => ({ sl: a.sl != null ? fmtPx(a.sl) : "", tp1: canTp1 ? fmtPx(a.tp) : "", tp: a.tpMan ? fmtPx(a.tpMan) : "", lock: !!a.slLock }); // điền sẵn kiểu Việt (56.437,4)
   const [f, setF] = useState(init);
   const sent = cmd?.manual?.[a.id], waiting = sent && Number(sent.at) > (a.manualAt || 0) && Date.now() - Number(sent.at) < 180000;
   const ack = a.manAck && sent && a.manAck.at === Number(sent.at) ? a.manAck : null;
-  const num = (v) => { const n = Number(String(v).trim().replace(",", ".")); return String(v).trim() === "" || !isFinite(n) ? null : n; };
+  const ref = mark || a.lim; // số mơ hồ (50.000) → chọn cách đọc gần giá hiện tại
+  const pv = (v) => parsePx(v, ref), slP = pv(f.sl), tp1P = pv(f.tp1), tpP = pv(f.tp);
+  const bad = [[slP, "Cắt lỗ"], [canTp1 ? tp1P : null, `Mức chốt ${partPct(a)}%`], [tpP, "Chốt lời toàn bộ"]].filter(([v]) => Number.isNaN(v)).map(([, l]) => `${l}: không đọc được số (gõ kiểu 52.000 hoặc 52000,5)`);
+  const num = (v) => (v == null || Number.isNaN(v) ? null : v);
   const m = {};
-  const sl = num(f.sl), tp1 = num(f.tp1), tp = num(f.tp);
+  const sl = num(slP), tp1 = num(tp1P), tp = num(tpP);
   if (sl != null && sl !== a.sl) m.sl = sl;
   if (canTp1 && tp1 != null && tp1 !== a.tp) m.tp1 = tp1;
   if ((tp ?? 0) !== (a.tpMan || 0)) m.tp = tp ?? 0;
   if (f.lock !== !!a.slLock) m.lock = f.lock;
-  const chk = Object.keys(m).length ? checkManual(a, m, mark || 0) : null;
+  const chk0 = Object.keys(m).length ? checkManual(a, m, mark || 0) : null;
+  const chk = bad.length ? { ok: false, errs: [...bad, ...(chk0?.errs || [])] } : chk0;
+  const reads = (raw, v) => (v != null && !Number.isNaN(v) && String(raw).trim() && fmtPx(v) !== String(raw).trim() ? <span className="mt-0.5 block font-semibold text-slate-500">app đọc là <b className="text-slate-800">{fmtPx(v)}</b></span> : null);
+  const gain = mark > 0 ? (a.lim - mark) * a.side * -1 : 0; // giá đã đi có lợi bao nhiêu (>0 = đang lãi)
+  const pre = (p) => fmtPx(p);
+  const presets = [["Hoà vốn", a.lim], a.dist > 0 && gain > a.dist * 1.05 ? ["Khoá 1R", a.lim + a.side * a.dist] : null, gain > 0 ? ["Khoá ½ lãi", a.lim + (mark - a.lim) / 2] : null].filter(Boolean);
   const qty = a.filledQty || a.qty || 0, atSl = sl != null && qty ? (sl - a.lim) * a.side * qty : null;
   const send = async () => {
     if (!chk?.ok) return;
     const L = [];
-    if (m.sl != null) L.push(`Cắt lỗ ${fmtPx(a.sl)} → ${fmtPx(m.sl)} (chạm thì ${atSl >= 0 ? "lãi" : "lỗ"} ~${fmtUsd(Math.abs(atSl))})`);
+    if (m.sl != null) L.push(`Cắt lỗ ${fmtPx(a.sl)} → ${fmtPx(m.sl)} (${Math.abs(atSl) < 0.005 ? "chạm thì hoà vốn" : `chạm thì ${atSl >= 0 ? "lãi" : "lỗ"} ~${fmtUsd(Math.abs(atSl))}`})`);
     if (m.tp1 != null) L.push(`Mức chốt ${partPct(a)}% ${fmtPx(a.tp)} → ${fmtPx(m.tp1)}`);
     if (m.tp != null) L.push(m.tp ? `Chốt lời TOÀN BỘ khi giá tới ${fmtPx(m.tp)}` : "Bỏ chốt lời đặt tay");
     if (m.lock != null) L.push(m.lock ? "Khoá SL — bot KHÔNG tự dời theo đỉnh/đáy 20 nến nữa" : "Mở khoá — bot tự dời SL theo 20 nến như cũ");
@@ -955,9 +964,12 @@ function PosEdit({ a, cmd, mark, onSent }) {
           <div className="mb-2 text-[11.5px] text-slate-500">Giá hiện tại <b className="tabular-nums text-slate-800">{mark ? fmtPx(mark) : "—"}</b> · lệnh {a.side === 1 ? "MUA: cắt lỗ phải DƯỚI giá, chốt lời TRÊN giá" : "BÁN: cắt lỗ phải TRÊN giá, chốt lời DƯỚI giá"}</div>
           <div className="grid gap-2 sm:grid-cols-3">
             <label className="text-[11px] font-bold text-rose-600">Cắt lỗ<input inputMode="decimal" value={f.sl} onChange={(e) => setF({ ...f, sl: e.target.value })} className={inp} />
-              {atSl != null && <span className={`mt-0.5 block font-semibold ${atSl >= 0 ? "text-emerald-600" : "text-rose-500"}`}>chạm thì {atSl >= 0 ? "lãi" : "lỗ"} ~{fmtUsd(Math.abs(atSl))}{a.riskUsd > 0 ? ` (${fmtR(atSl / a.riskUsd)})` : ""}</span>}</label>
-            {canTp1 && <label className="text-[11px] font-bold text-emerald-600">Mức chốt {partPct(a)}%<input inputMode="decimal" value={f.tp1} onChange={(e) => setF({ ...f, tp1: e.target.value })} className={inp} /></label>}
-            <label className="text-[11px] font-bold text-teal-600">Chốt lời toàn bộ <span className="font-semibold text-slate-400">(trống = không đặt)</span><input inputMode="decimal" value={f.tp} placeholder="để trống" onChange={(e) => setF({ ...f, tp: e.target.value })} className={inp} /></label>
+              {presets.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{presets.map(([l, p]) => <button key={l} type="button" onClick={(e) => { e.preventDefault(); setF({ ...f, sl: pre(p) }); }} className="rounded-md border border-slate-200 px-1.5 py-0.5 text-[10.5px] font-bold text-slate-600 hover:bg-slate-50">{l}</button>)}</span>}
+              {reads(f.sl, slP)}
+              {atSl != null && (Math.abs(atSl) < 0.005 ? <span className="mt-0.5 block font-semibold text-slate-500">chạm thì hoà vốn (chỉ mất phí)</span> : <span className={`mt-0.5 block font-semibold ${atSl >= 0 ? "text-emerald-600" : "text-rose-500"}`}>chạm thì {atSl >= 0 ? "lãi" : "lỗ"} ~{fmtUsd(Math.abs(atSl))}{a.riskUsd > 0 ? ` (${fmtR(atSl / a.riskUsd)})` : ""}</span>)}</label>
+            {canTp1 && <label className="text-[11px] font-bold text-emerald-600">Mức chốt {partPct(a)}%<input inputMode="decimal" value={f.tp1} onChange={(e) => setF({ ...f, tp1: e.target.value })} className={inp} />{reads(f.tp1, tp1P)}</label>}
+            <label className="text-[11px] font-bold text-teal-600">Chốt lời toàn bộ <span className="font-semibold text-slate-400">(trống = không đặt)</span><input inputMode="decimal" value={f.tp} placeholder="để trống" onChange={(e) => setF({ ...f, tp: e.target.value })} className={inp} />{reads(f.tp, tpP)}
+              {tp != null && qty > 0 && <span className="mt-0.5 block font-semibold text-emerald-600">tới đó lãi ~{fmtUsd(Math.abs((tp - a.lim) * a.side * qty))}{a.riskUsd > 0 ? ` (${fmtR(((tp - a.lim) * a.side * qty) / a.riskUsd)})` : ""}</span>}</label>
           </div>
           <label className="mt-2 flex items-center gap-2 text-[12px] font-semibold text-slate-600"><input type="checkbox" checked={f.lock} onChange={(e) => setF({ ...f, lock: e.target.checked })} className="h-4 w-4 accent-indigo-600" />Khoá cắt lỗ — bot không tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 nữa</label>
           <div className="mt-1.5 text-[10.5px] leading-snug text-slate-400">Giới hạn an toàn: cắt lỗ cách giá ≥ 0,1% và nếu chạm lỗ không quá 2 lần rủi ro ban đầu ({fmtUsd(2 * (a.riskUsd || 0))}). Không khoá thì bot vẫn tự dời cắt lỗ chặt hơn sau mỗi nến H4.</div>
