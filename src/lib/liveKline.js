@@ -5,6 +5,7 @@ import { pairOf } from "./ta.js";
 import { useMt5Live } from "./mt5Source.js";
 import { openStream } from "./wsStream.js";
 
+const AGG_N = { "3M": 3, "6M": 6, "12M": 12 };
 const CONN = new Map(); // key → { subs, close } — 02/12: ẩn tab tạm ngắt, rớt mạng nối lại chờ tăng dần (wsStream.js)
 
 function join(pair, interval, fut, cb) {
@@ -35,6 +36,11 @@ function join(pair, interval, fut, cb) {
 export function mergeBar(candles, bar) {
   if (!candles.length) return candles;
   const last = candles[candles.length - 1];
+  if (bar.agg) { // 06/12: nến 3/6/12 tháng gộp — nến tháng đang chạy ghép vào nhóm cuối
+    if (bar.time === last.time) { const volume = (last._pv || 0) + bar.volume, buy = (last._pb || 0) + bar.buy; return [...candles.slice(0, -1), { ...last, high: Math.max(last.high, bar.high), low: Math.min(last.low, bar.low), close: bar.close, volume, buy, sell: Math.max(0, volume - buy) }]; }
+    if (bar.time > last.time) return [...candles.slice(1), { ...bar, agg: undefined, _pv: 0, _pb: 0 }];
+    return candles;
+  }
   if (bar.time === last.time) return [...candles.slice(0, -1), bar];
   if (bar.time > last.time) return [...candles.slice(1), bar];
   return candles;
@@ -48,7 +54,9 @@ export function useLiveKline(sym, interval, market, enabled, onBar, every = 1000
     if (!enabled || !sym || !interval || !market || market === "mt5") return;
     let pend = null, timer = null;
     const flush = () => { timer = null; if (pend) { const b = pend; pend = null; cb.current(b); } };
-    const off = join(pairOf(sym), interval, market === "futures", (bar, closed) => {
+    const n = AGG_N[interval];
+    const off = join(pairOf(sym), n ? "1M" : interval, market === "futures", (bar, closed) => {
+      if (n) { const d = new Date(bar.time * 1000), m = d.getUTCMonth(); bar = { ...bar, agg: n, time: Date.UTC(d.getUTCFullYear(), m - (m % n), 1) / 1000 }; }
       pend = bar;
       if (closed) { clearTimeout(timer); flush(); } else if (!timer) timer = setTimeout(flush, every);
     });

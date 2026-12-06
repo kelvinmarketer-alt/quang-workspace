@@ -81,9 +81,10 @@ export default function LiveBoard({ st, hist, session, live, shown, ver, active,
     <Card className="!p-0 overflow-hidden">
       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-slate-100 px-3 py-2 [scrollbar-width:thin] sm:flex-wrap">
         {cfg.coins.flatMap((c) => cfg.tfs.map((t) => [c, t])).map(([c, t]) => { const on = sel.coin === c && sel.tf === t, k = `${c}|${t}`; return (
-          <button key={k} aria-pressed={on} onClick={() => setPick({ coin: c, tf: t })} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{c} {TFS[t].label} <span className={on ? "text-white/60" : "text-slate-400"}>{counts.n.get(k) || 0}</span>{counts.op.has(k) && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />}</button>
+          <button key={k} aria-pressed={on} onClick={() => setPick({ coin: c, tf: t })} title={`${c} ${TFS[t].label}: bot thật đã vào ${counts.n.get(k) || 0} lệnh (đã đóng + đang mở)${counts.op.has(k) ? " · chấm vàng = đang có lệnh mở / lệnh chờ" : ""}`} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>{c} {TFS[t].label} <span className={on ? "text-white/60" : "text-slate-400"}>{counts.n.get(k) || 0}</span>{counts.op.has(k) && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" />}</button>
         ); })}
       </div>
+      <div className="border-b border-slate-100 px-3 py-1 text-[10.5px] text-slate-400">Số sau tên mã = số lệnh thật bot đã vào ở mã/khung đó (đã đóng + đang mở) · <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 align-middle" /> = đang có lệnh mở hoặc lệnh chờ · bấm để xem biểu đồ</div>
       <Suspense fallback={<div className="flex h-[420px] items-center justify-center gap-2 text-[13px] font-bold text-slate-400"><Loader2 size={16} className="animate-spin" /> Đang mở biểu đồ…</div>}>
         <LiveProChart coin={sel.coin} baseTf={sel.tf} trades={chartTrades} pending={chartPending} trail={trail} active={active} />
       </Suspense>

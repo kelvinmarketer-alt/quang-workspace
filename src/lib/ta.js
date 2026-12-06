@@ -12,6 +12,48 @@ export const TF = {
   "1w": { api: "1w", htf: "1M", label: "1W", ms: 604800000 },
 };
 
+// 06/12 sếp: "khung thời gian trên tất cả các chart được tuỳ chỉnh và bổ sung… 1 tháng, 3 tháng, 6 tháng, 12 tháng"
+// → khung cho BIỂU ĐỒ (TF ở trên giữ nguyên cho bot/backtest). 3M/6M/12M Binance không có → gộp từ nến 1 tháng (agg = số tháng).
+const H = 3600000, D = 86400000;
+export const CHART_TF = {
+  "1m": { api: "1m", htf: "15m", label: "1m", ms: 60000 },
+  "3m": { api: "3m", htf: "1h", label: "3m", ms: 180000 },
+  "5m": TF["5m"], "15m": TF["15m"],
+  "30m": { api: "30m", htf: "4h", label: "30m", ms: 1800000 },
+  "1h": TF["1h"],
+  "2h": { api: "2h", htf: "1d", label: "2H", ms: 2 * H },
+  "4h": TF["4h"],
+  "6h": { api: "6h", htf: "1d", label: "6H", ms: 6 * H },
+  "8h": { api: "8h", htf: "1d", label: "8H", ms: 8 * H },
+  "12h": { api: "12h", htf: "1w", label: "12H", ms: 12 * H },
+  "1d": TF["1d"],
+  "3d": { api: "3d", htf: "1w", label: "3D", ms: 3 * D },
+  "1w": TF["1w"],
+  "1M": { api: "1M", htf: "1M", label: "1Th", ms: 30 * D, month: 1 },
+  "3M": { api: "3M", htf: "1M", label: "3Th", ms: 91 * D, month: 3, agg: 3 },
+  "6M": { api: "6M", htf: "1M", label: "6Th", ms: 182 * D, month: 6, agg: 6 },
+  "12M": { api: "12M", htf: "1M", label: "12Th", ms: 365 * D, month: 12, agg: 12 },
+};
+export const CHART_TF_DEFAULT = ["5m", "15m", "1h", "4h", "1d", "1w", "1M"];
+const AGG = { "3M": 3, "6M": 6, "12M": 12 };
+// Giờ mở nến (giây UTC) chứa thời điểm ms — khung tháng theo lịch (1M mở ngày 1, 3M mở tháng 1/4/7/10…)
+export function barOpenSec(tf, ms) {
+  const t = CHART_TF[tf] || TF[tf];
+  if (t?.month) { const d = new Date(ms), m = d.getUTCMonth(); return Date.UTC(d.getUTCFullYear(), m - (m % t.month), 1) / 1000; }
+  const step = (t?.ms || 3600000) / 1000;
+  return Math.floor(ms / 1000 / step) * step;
+}
+// Gộp nến 1 tháng thành n tháng; _pv = khối lượng các tháng trước trong nhóm (để ghép nến realtime)
+function aggMonths(rows, n) {
+  const out = [];
+  for (const k of rows) {
+    const d = new Date(k.time * 1000), m = d.getUTCMonth(), g = Date.UTC(d.getUTCFullYear(), m - (m % n), 1) / 1000, last = out[out.length - 1];
+    if (last && last.time === g) { last.high = Math.max(last.high, k.high); last.low = Math.min(last.low, k.low); last.close = k.close; last._pv = last.volume; last._pb = last.buy; last.volume += k.volume; last.buy += k.buy; last.sell = Math.max(0, last.volume - last.buy); }
+    else out.push({ ...k, time: g, _pv: 0, _pb: 0 });
+  }
+  return out;
+}
+
 // Nguồn giá Binance: Futures USDⓈ-M (bot trade ở đây, có cả XAUUSDT) hoặc Spot — cùng đường dẫn klines / ticker
 export const MARKETS = {
   futures: { label: "Futures", base: "https://fapi.binance.com/fapi/v1" },
@@ -27,6 +69,7 @@ const rp = (x) => (x == null || !isFinite(x) ? null : Number(Number(x).toPrecisi
 // opts: { market: "futures"|"spot", startTime, endTime } (ms). Mã không có trên sàn → lỗi có badSymbol = true.
 export async function fetchKlines(symbol, interval, limit = 300, opts = {}) {
   if (opts.market === "mt5") return (await import("./mt5Source.js")).mt5Klines(String(symbol).toUpperCase(), interval, limit, opts);
+  if (AGG[interval]) return aggMonths(await fetchKlines(symbol, "1M", Math.min(1500, limit * AGG[interval]), opts), AGG[interval]);
   const pair = pairOf(symbol), m = MARKETS[opts.market] || MARKETS.spot;
   const q = `symbol=${pair}&interval=${interval}&limit=${limit}${opts.startTime != null ? `&startTime=${Math.floor(opts.startTime)}` : ""}${opts.endTime != null ? `&endTime=${Math.floor(opts.endTime)}` : ""}`;
   const r = await fetch(`${m.base}/klines?${q}`);

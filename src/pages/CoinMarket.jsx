@@ -1,6 +1,7 @@
 import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, RefreshCw, Rewind, Search, Settings as SettingsIcon, ShieldAlert, Sparkles, Target, TrendingDown, TrendingUp, X } from "lucide-react";
 import BotView, { sw3Brief, useSw3Now } from "../components/BotView.jsx";
-import { COIN_MARKETS, MARKETS, TF, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
+import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
+import TfPicker, { validTf } from "../components/TfPicker.jsx";
 import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
@@ -64,7 +65,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const activeRef = useRef(active); activeRef.current = active; // tab Thị trường đang ẩn → không poll nến
   const hasKey = settings.aiReady ?? !!(settings.openaiKey || "").trim();
   const [sym, setSym] = useState(() => ls.get(K.sym, fx ? "XAUUSD" : "BTC"));
-  const [tf, setTf] = useState(() => { const v = ls.get(K.tf, "4h"); return TF[v] ? v : "4h"; });
+  const [tf, setTf] = useState(() => validTf(ls.get(K.tf, "4h"), fx));
   const [mkt, setMkt] = useState(() => (fx ? "mt5" : ls.get("qws_mkt_market", "futures") === "spot" ? "spot" : "futures")); // nguồn ưu tiên; mã không có → tự sang sàn kia
   const [extraLocal, setExtraLocal] = useState(() => ls.get(K.watch, []));
   const extraWatch = extraProp ?? extraLocal, setExtraWatch = onExtra ?? setExtraLocal;
@@ -157,10 +158,10 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   }, [active, botShow, sessKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const botList = useMemo(() => (botShow && bot.key === sessKey && bot.trades ? bot.trades.filter((t) => t.coin === sym && t.tf === tf) : []), [botShow, bot, sessKey, sym, tf]);
   const botMarks = useMemo(() => {
-    const step = TF[tf].ms / 1000, m = [];
+    const m = [];
     for (const t of botList) {
       m.push({ time: Math.floor(t.entryAt / 1000), position: t.side === 1 ? "belowBar" : "aboveBar", color: t.side === 1 ? "#10b981" : "#f43f5e", shape: t.side === 1 ? "arrowUp" : "arrowDown", text: t.side === 1 ? "L" : "S" });
-      if (t.exitAt && t.r != null) m.push({ time: Math.floor((t.exitAt - 1) / 1000 / step) * step, position: t.side === 1 ? "aboveBar" : "belowBar", color: t.r >= 0 ? "#059669" : "#e11d48", shape: "circle", text: sR(t.r, 1) });
+      if (t.exitAt && t.r != null) m.push({ time: barOpenSec(tf, t.exitAt - 1), position: t.side === 1 ? "aboveBar" : "belowBar", color: t.r >= 0 ? "#059669" : "#e11d48", shape: "circle", text: sR(t.r, 1) });
     }
     return m;
   }, [botList, tf]);
@@ -464,11 +465,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
             <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:px-3 sm:flex-wrap [&>*]:shrink-0">
               <LayoutPicker n={grid.n} setN={setLayout} />
               {!multi && (<>
-                <div className="flex rounded-lg bg-slate-100 p-0.5">
-                  {Object.keys(TF).map((k) => (
-                    <button key={k} onClick={() => setTf(k)} className={`rounded-md px-2 py-1 text-[12px] font-extrabold sm:px-2.5 ${tf === k ? "bg-white text-amber-600 shadow" : "text-slate-500"}`}>{TF[k].label}</button>
-                  ))}
-                </div>
+                <TfPicker tf={tf} setTf={setTf} fx={fx} />
                 <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại giá" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
               </>)}
               {full && isOwner && <AlertPop store={alertStore} pair={pairOf(sym)} market={usedMkt} price={price} fx={fx} />}

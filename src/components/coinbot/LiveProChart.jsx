@@ -7,7 +7,8 @@ import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ExternalLink, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
 import { CandleChart, DrawBar, FlowBar, TagBar, buildLines, loadFlows, loadTags, precisionOf, px, toggleEma, useFlow } from "../CoinCharts.jsx";
 import { FullPortal, usePriceAlerts } from "../market/MarketAlerts.jsx";
-import { TF, analyze, fetchKlines } from "../../lib/ta.js";
+import { CHART_TF as TF, analyze, barOpenSec, fetchKlines } from "../../lib/ta.js";
+import TfPicker from "../TfPicker.jsx";
 import { TOOL_KEYS, makeScale } from "../../lib/chartDraw.js";
 import { mergeBar, useLiveKline } from "../../lib/liveKline.js";
 import { onResume } from "../../lib/wsStream.js";
@@ -23,7 +24,7 @@ const TF_KEY = "qws_live_chart_tf";
 
 // Lệnh thật → mốc trên biểu đồ (giây UTC, khớp mở nến của khung đang xem)
 export function liveMarks(trades, tf) {
-  const step = TF[tf].ms / 1000, snap = (ms) => Math.floor(ms / 1000 / step) * step, m = [];
+  const snap = (ms) => barOpenSec(tf, ms), m = [];
   for (const t of trades) {
     if (!Number.isFinite(t.entryAt)) continue;
     m.push({ time: snap(t.entryAt), position: t.side === 1 ? "belowBar" : "aboveBar", color: t.side === 1 ? "#10b981" : "#f43f5e", shape: t.side === 1 ? "arrowUp" : "arrowDown", text: t.side === 1 ? "L" : "S" });
@@ -169,12 +170,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
             <span className={`text-xl font-extrabold tabular-nums text-slate-900 ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
           </div>
           <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:px-3 [&>*]:shrink-0">
-            <div className="flex rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Khung thời gian">
-              {Object.keys(TF).map((k) => (
-                <button key={k} onClick={() => setTf(k)} aria-pressed={tf === k} title={k === baseTf ? "Khung bot đang chạy" : undefined}
-                  className={`rounded-md px-2 py-1 text-[12px] font-extrabold sm:px-2.5 ${tf === k ? "bg-white text-amber-600 shadow" : "text-slate-500"}`}>{TF[k].label}{k === baseTf && <span className="ml-0.5 text-[9px] text-amber-500">●</span>}</button>
-              ))}
-            </div>
+            <TfPicker tf={tf} setTf={setTf} baseTf={baseTf} />
             <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại nến" title="Tải lại nến" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
             {!full && <button onClick={openMarket} title="Mở mã này ở trang Thị trường (nhiều ô, backtest, AI)" className="flex items-center gap-1 rounded-lg border border-slate-200 p-1.5 text-[12px] font-bold text-slate-500 hover:bg-slate-50"><ExternalLink size={14} /><span className="hidden sm:inline">Thị trường</span></button>}
             <button onClick={full ? exitFull : enterFull} title={full ? "Thoát toàn màn hình (Esc)" : "Biểu đồ toàn màn hình"} aria-label={full ? "Thoát toàn màn hình" : "Biểu đồ toàn màn hình"}

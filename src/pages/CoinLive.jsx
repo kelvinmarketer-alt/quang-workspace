@@ -103,6 +103,7 @@ export default function CoinLive({ active }) {
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 12000); return () => clearTimeout(t); }, [note]);
   // 21/11: lệnh đã chốt một phần → lấy khớp lệnh THẬT trên sàn (lãi + phí) qua hàm qws-binance, mỗi 60 giây (chỉ chủ, chỉ tiền thật)
   const [fills, setFills] = useState(null);
+  const [openPos, setOpenPos] = useState({}); // 06/12: lệnh nào đang mở chi tiết (mặc định thu gọn 1 dòng)
   const fillKey = Object.entries(st?.active || {}).filter(([, a]) => a.stage === "open" && a.partDone && a.openedAt).map(([s, a]) => `${s}:${a.openedAt}`).sort().join(",");
   useEffect(() => {
     if (!active || !isOwner || !fillKey || st?.mode !== "live") return undefined;
@@ -274,8 +275,26 @@ export default function CoinLive({ active }) {
       <Card className="!p-3">
         <Title right={pxOn && act.length ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh chờ & vị thế ({act.length})</Title>
         {act.length ? <div className="space-y-1.5">{act.map((a) => { const bp = partOf(a), u = st.posPnl?.[a.sym]?.uPnl, total = bp?.total ?? null; return (
-          <div key={a.sym} className="rounded-xl border border-slate-100 bg-slate-50/60 p-2.5 text-[12px]">
-            <div className="flex items-center gap-2 whitespace-nowrap">{side(a.side)}<b>{a.coin} {TF[a.tf] || a.tf}</b><Badge tone={a.stage === "open" ? "emerald" : "amber"}>{a.stage === "open" ? "Đang mở" : "Lệnh chờ"}</Badge>{a.stage === "open" && st.posPnl?.[a.sym] && (total != null ? <span className="ml-auto flex items-baseline gap-1"><span className="text-[10.5px] font-semibold text-slate-400">tổng lệnh</span><b className={`text-[13.5px] tabular-nums ${tone(total)}`}>{fmtUsdSigned(total)}</b></span> : <b className={`ml-auto text-[13.5px] tabular-nums ${tone(u)}`}>{fmtUsdSigned(u)}</b>)}</div>
+          <div key={a.sym} className="rounded-xl border border-slate-100 bg-slate-50/60 text-[12px]">
+            {(() => { // 06/12 sếp: dòng thu gọn — giá hiện tại, vào, cắt lỗ, chốt, lãi/lỗ $, R, đã chốt $; bấm mới mở chi tiết
+              const isOpen = a.stage === "open", pnl = isOpen ? (total ?? u ?? null) : null, R = pnl != null && a.riskUsd > 0 ? pnl / a.riskUsd : null, lp = livePx[a.sym], ex = !!openPos[a.sym];
+              const cell = (lbl, v, cls = "text-slate-700") => <span className="flex min-w-0 flex-col leading-tight"><span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{lbl}</span><b className={`truncate tabular-nums ${cls}`}>{v}</b></span>;
+              return (
+                <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [a.sym]: !o[a.sym] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(120px,1.3fr)_repeat(7,minmax(0,1fr))_16px]">
+                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="truncate">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}</span>
+                  <ChevronDown size={15} className={`justify-self-end text-slate-400 transition sm:order-last ${ex ? "rotate-180" : ""}`} />
+                  {cell("Giá", lp ? <span className={lp.dir > 0 ? "text-emerald-600" : lp.dir < 0 ? "text-rose-600" : ""}>{fmtPx(lp.c)}</span> : "—")}
+                  {cell("Vào", fmtPx(a.lim))}
+                  {cell("Cắt lỗ", fmtPx(a.sl), "text-rose-500")}
+                  {cell(a.sw3 ? (a.beOnly || a.q1 === 0 ? "Hoà vốn tại" : `Chốt ${partPct(a)}%`) : "Chốt lời", <>{fmtPx(a.tp)}{a.partDone ? " ✓" : ""}</>, "text-emerald-600")}
+                  {cell("Lãi/lỗ", pnl != null ? fmtUsdSigned(pnl) : "—", tone(pnl))}
+                  {cell("R", R != null ? fmtR(R) : "—", tone(R))}
+                  {cell("Đã chốt", bp && bp.src !== "nho" && bp.src !== "demo" && bp.part != null ? fmtUsdSigned(bp.part) : "—", bp?.part != null ? tone(bp.part) : "text-slate-400")}
+                </button>
+              );
+            })()}
+            {openPos[a.sym] && <div className="border-t border-slate-100 px-2.5 pb-2.5 pt-1.5">
+            <div className="flex items-center gap-2 whitespace-nowrap"><Badge tone={a.stage === "open" ? "emerald" : "amber"}>{a.stage === "open" ? "Đang mở" : "Lệnh chờ"}</Badge>{a.stage === "open" && st.posPnl?.[a.sym] && (total != null ? <span className="ml-auto flex items-baseline gap-1"><span className="text-[10.5px] font-semibold text-slate-400">tổng lệnh</span><b className={`text-[13.5px] tabular-nums ${tone(total)}`}>{fmtUsdSigned(total)}</b></span> : <b className={`ml-auto text-[13.5px] tabular-nums ${tone(u)}`}>{fmtUsdSigned(u)}</b>)}</div>
             {bp?.src === "nho" && <div className="mt-1 rounded-lg bg-amber-50/80 px-2 py-1 text-[11.5px] leading-snug text-slate-600"><b className="text-amber-700">🛡 Lệnh nhỏ — không chốt được {partPct(a)}%</b> · khối lượng {fmtQty(a.filledQty ?? a.qty)} chia {partPct(a)}% làm tròn ra 0 nên sàn không nhận lệnh chốt. Giá đã chạm mức chốt → cắt lỗ dời về giá vào, cả lệnh chạy tiếp (chưa có lãi đã chốt).</div>}
             {bp && bp.src !== "nho" && <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-lg bg-emerald-50/70 px-2 py-1 text-[11.5px] tabular-nums text-slate-600">
               <span className="font-bold text-emerald-700">✓ Đã chốt {partPct(a)}%</span>
@@ -289,6 +308,7 @@ export default function CoinLive({ active }) {
             {a.sw3 && a.stage === "open" && (() => { const g = sw3Targets(a.lim, a.side, a.dist); return g && <div className="mt-1 flex flex-wrap gap-x-3 text-[11.5px] tabular-nums"><span className="text-emerald-600"><Term k="tpExp">Chốt lời kỳ vọng</Term> <b>{fmtPx(g.avg)}</b> (+{SW3_TP.avgR.toLocaleString("vi-VN")}R)</span><span className="text-teal-600"><Term k="tpFar" align="right" /> {fmtPx(g.far)} (+{SW3_TP.farR.toLocaleString("vi-VN")}R)</span></div>; })()}
             {a.sw3 && a.stage === "open" && a.adopt && a.partDone && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>Vào theo lệnh Demo đang chạy:</b> bot giữ TOÀN BỘ khối lượng, không chốt một phần (Demo đã chốt trước khi bot vào). Cắt lỗ {fmtPx(a.sl)} đặt sẵn trên sàn — {(a.sl - a.lim) * a.side < 0 ? <>chạm thì lỗ khoảng <b>{fmtUsd(a.riskUsd)}</b> (chưa hoà vốn)</> : "đã khoá lời"}. Không có mức chốt lời cố định: sau mỗi nến H4 đóng, cắt lỗ tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến, giá quay lại chạm cắt lỗ thì đóng.</div>}
             {a.sw3 && a.stage === "open" && !(a.adopt && a.partDone) && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{a.beOnly || a.q1 === 0 ? "Cả lệnh (không chốt được)" : a.partDone ? `${restPct(a)}% còn lại` : `Sau khi chốt ${partPct(a)}%`}:</b> không đặt mức chốt lời cố định — cắt lỗ trên sàn tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 sau mỗi nến đóng{a.partDone ? " (đã về hoà vốn trở lên)" : ""}, giữ tới khi chạm cắt lỗ.</div>}
+            </div>}
           </div>
         ); })}</div> : <div className="py-3 text-center text-[12px] text-slate-400">Chưa có lệnh — bot đang chờ tín hiệu đạt đủ luật (trung bình vài lệnh mỗi tuần). Lệnh chờ / đang chạy sẽ hiện ngay tại đây.
           {lastT && <div className="mt-1.5 text-slate-500">Lệnh gần nhất: <b className="text-slate-700">{lastT.coin} {TF[lastT.tf] || lastT.tf}</b> {Number(lastT.side) === -1 ? "BÁN" : "MUA"} · {viReason(lastT.reason) || "đã đóng"} <b className={tone(Number(lastT.pnl))}>{fmtUsdSigned(Number(lastT.pnl))}</b> · đóng {dt(Number(lastT.exitAt))} — chi tiết ở "Lịch sử lệnh" bên dưới</div>}

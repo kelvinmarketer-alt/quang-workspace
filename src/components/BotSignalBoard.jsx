@@ -46,9 +46,11 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
   const [press, setPress] = useState({});
   // 28/11 (sếp "hoàn hảo 10/10"): cặp CHƯA CÓ LỆNH gom vào 1 dòng gập (38 thẻ ≈ 4.500px trên điện thoại); cặp có lệnh luôn hiện
   const [showIdle, setShowIdle] = useFoldState("qws_bot_open", "idle", false);
+  // 06/12 sếp: "bảng tín hiệu hiển thị dạng dropdown, không ấn vào thì không hiển thị các tín hiệu bên trong" → mặc định gập, nhớ theo máy
+  const [boardOpen, setBoardOpen] = useFoldState("qws_bot_open", "board", false);
   const sig = streams.map(([c, t]) => c + t).join(",");
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active || !boardOpen) return undefined; // gập bảng thì không tải lực mua/bán (đỡ gọi Binance)
     let off = false;
     const go = async () => {
       const out = {};
@@ -58,7 +60,7 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
     go();
     const t = setInterval(() => { if (!document.hidden) go(); }, 300000);
     return () => { off = true; clearInterval(t); };
-  }, [sig, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, active, boardOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = streams.map(([coin, tf]) => {
     const mine = trades.filter((x) => x.coin === coin && x.tf === tf && x.status !== "skip");
@@ -131,12 +133,15 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
 
   return (
     <Card className="!p-0 overflow-hidden">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
+      <div role="button" tabIndex={0} aria-expanded={boardOpen} onClick={(e) => { if (!e.target.closest?.("[data-noflip]")) setBoardOpen(!boardOpen); }} onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); setBoardOpen(!boardOpen); } }}
+        className={`flex cursor-pointer select-none flex-wrap items-center gap-2 px-3 py-2 hover:bg-slate-50 ${boardOpen ? "border-b border-slate-100" : ""}`}>
         <Radar size={15} className="text-cyan-500" />
         <span className="text-[13px] font-extrabold uppercase tracking-wide text-slate-800">Bảng tín hiệu bot</span>
-        <InfoTip label="Giải thích bảng tín hiệu"><b className="text-slate-800">Bảng này đọc thế nào?</b><br />Mỗi dòng là 1 mã bot đang theo dõi.<br /><b>ĐANG CÓ LỆNH</b>: bot đang giữ lệnh mã này (giá vào, cắt lỗ, mức chốt 20%, lãi/lỗ hiện tại).<br /><b>CHỜ KHỚP</b>: vừa có tín hiệu, bot đặt lệnh chờ — giá hồi về thì khớp, 4 giờ không hồi thì vào giá thị trường.<br /><b>CHƯA CÓ LỆNH</b>: mã này chưa có tín hiệu mới. Bot chờ một nến H4 đóng đạt đủ 5 điều kiện (phá đỉnh/đáy 30 nến, khối lượng lớn, thuận xu hướng mã và BTC, cú phá đầu tiên). Dòng chữ bên cạnh chỉ là <b>lệnh gần nhất đã đóng</b> của mã đó để tham khảo — không phải lệnh đang chờ.<br /><b>Lực mua/bán 20 nến</b>: trong 20 nến gần nhất, bao nhiêu % khối lượng là mua chủ động.</InfoTip>
-        <span className="text-[11px] text-slate-400">{rows.filter((r) => r.st === "open").length} đang có lệnh · {rows.filter((r) => r.st === "pend").length} chờ khớp · {rows.filter((r) => r.st === "wait").length} chưa có lệnh · bấm dòng để xem biểu đồ</span>
+        <span data-noflip className="inline-flex"><InfoTip label="Giải thích bảng tín hiệu"><b className="text-slate-800">Bảng này đọc thế nào?</b><br />Mỗi dòng là 1 mã bot đang theo dõi.<br /><b>ĐANG CÓ LỆNH</b>: bot đang giữ lệnh mã này (giá vào, cắt lỗ, mức chốt 20%, lãi/lỗ hiện tại).<br /><b>CHỜ KHỚP</b>: vừa có tín hiệu, bot đặt lệnh chờ — giá hồi về thì khớp, 4 giờ không hồi thì vào giá thị trường.<br /><b>CHƯA CÓ LỆNH</b>: mã này chưa có tín hiệu mới. Bot chờ một nến H4 đóng đạt đủ 5 điều kiện (phá đỉnh/đáy 30 nến, khối lượng lớn, thuận xu hướng mã và BTC, cú phá đầu tiên). Dòng chữ bên cạnh chỉ là <b>lệnh gần nhất đã đóng</b> của mã đó để tham khảo — không phải lệnh đang chờ.<br /><b>Lực mua/bán 20 nến</b>: trong 20 nến gần nhất, bao nhiêu % khối lượng là mua chủ động.</InfoTip></span>
+        <span className="text-[11px] text-slate-400">{rows.filter((r) => r.st === "open").length} đang có lệnh · {rows.filter((r) => r.st === "pend").length} chờ khớp · {rows.filter((r) => r.st === "wait").length} chưa có lệnh{boardOpen ? " · bấm dòng để xem biểu đồ" : ""}</span>
+        <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-slate-400">{boardOpen ? "Thu gọn" : "Xem tín hiệu"}<ChevronDown size={16} className={`transition ${boardOpen ? "rotate-180" : ""}`} /></span>
       </div>
+      {boardOpen && <>
       <div className="hidden grid-cols-[130px_1fr_150px] gap-3 border-b border-slate-100 px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-wide text-slate-400 md:grid">
         <span>Cặp</span><span>Lệnh theo luật bot (từng khung)</span><span className="text-right">Lực mua / bán 20 nến</span>
       </div>
@@ -148,6 +153,7 @@ export default function BotSignalBoard({ cfg, trades, pending = [], live, ver, a
         </>; })()}
       </div>
       <div className="flex items-center gap-1.5 border-t border-slate-100 px-3 py-1.5 text-[10.5px] text-slate-400"><CheckCircle2 size={11} /> Cùng luật với bot thật (v{cfg.cfgVer}). Lực mua/bán = khối lượng khớp chủ động 20 nến gần nhất trên Binance Futures.</div>
+      </>}
     </Card>
   );
 }

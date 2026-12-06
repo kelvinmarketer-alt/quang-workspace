@@ -8,7 +8,8 @@ import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, 
 import { DrawLayer, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, TOOLS, HINT, COLORS, MAX_PER_COIN } from "../lib/chartDraw.js";
 import { DrawIcon } from "./DrawIcons.jsx";
 import { ask } from "./ConfirmDialog.jsx";
-import { TF, fetchKlines, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
+import { CHART_TF as TF, fetchKlines, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
+import TfPicker from "./TfPicker.jsx";
 import { useChartPrefs, savePrefs, heikinAshi, STYLES } from "../lib/chartPrefs.js";
 import { fmtNum } from "../lib/format.js";
 import { useWhale, cvdOf, flowMarks, bigMin, usdK } from "../lib/whale.js";
@@ -655,9 +656,7 @@ function GridCell({ onEma, i, cell, mkt, watch, tags, compact, focused, selected
         <span className={`font-mono text-[12.5px] font-extrabold tabular-nums ${chg == null ? "text-slate-700" : chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{px(price)}</span>
         {st.market && st.market !== mkt && st.market !== "mt5" && <span className="text-[10px] font-semibold text-amber-600">{st.market === "spot" ? "Spot" : "Futures"}</span>}
         <div className="ml-auto flex items-center gap-1">
-          <div className="flex rounded-md bg-slate-100 p-0.5">
-            {Object.keys(TF).map((k) => <button key={k} onClick={() => onChange(i, { tf: k })} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${tf === k ? "bg-white text-amber-600 shadow" : "text-slate-500"}`}>{TF[k].label}</button>)}
-          </div>
+          <TfPicker size="sm" tf={tf} setTf={(k) => onChange(i, { tf: k })} fx={mkt === "mt5"} />
           <button onClick={() => onFocus(i)} title={focused ? "Về lưới" : "Phóng to ô này"} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">{focused ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>
         </div>
       </div>
