@@ -67,6 +67,12 @@ describe("Demo · bảng tín hiệu: cặp chưa có lệnh gom 1 dòng gập",
   it("không hiện từng thẻ CHƯA CÓ LỆNH; bấm dòng gom → hiện, nhớ lựa chọn", async () => {
     const B = (await import("../src/components/BotSignalBoard.jsx")).default;
     await act(async () => { render(<B cfg={{ coins: ["BTC", "ETH", "SOL"], tfs: ["4h"], cfgVer: 1 }} trades={[]} pending={[]} active={false} />); });
+    // 06/12: cả bảng gập mặc định → chỉ thấy dòng tiêu đề; bấm mới hiện tín hiệu bên trong, nhớ lựa chọn
+    const head = screen.getByRole("button", { name: /Bảng tín hiệu bot/ });
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /3 cặp chưa có lệnh/ })).toBeNull();
+    await act(async () => { fireEvent.click(head); });
+    expect(JSON.parse(localStorage.getItem("qws_bot_open"))).toMatchObject({ board: true });
     const btn = screen.getByRole("button", { name: /3 cặp chưa có lệnh/ });
     expect(btn.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("BTC/USDT")).toBeNull();
