@@ -7,6 +7,7 @@
 // - Báo về app: trạng thái (dòng 'status'), lịch sử lệnh đã đóng (dòng 'history'), thông báo đẩy về điện thoại (qws-send-push).
 // Chạy: npm start · thử không đặt lệnh: npm run dry · 1 vòng: npm run once
 import fs from "node:fs";
+import { checkManual } from "./manual.js";
 import { fillText, pendingText, partialText, closeText } from "./pushText.js";
 import crypto from "node:crypto";
 import { makeClient, MAIN, sleep, noteBan, banLeft, banReason, isBanMsg } from "./binance.js";
@@ -304,7 +305,7 @@ async function closed(symbol, a, why = null) {
   } catch { /* bỏ qua */ }
   const net = pnl - fee, R = a.riskUsd ? net / a.riskUsd : null, exitAt = now(), d = Math.abs(a.lim - a.sl);
   // lý do đóng: biết trước (hết giờ / đóng tất cả) hoặc đoán theo giá thoát gần TP hay SL (±0,25R)
-  const reason = why || a.closeWhy || (a.sw3 ? (a.partDone ? (exit != null && (exit - a.lim) * a.side > 0.05 * (a.dist || d) ? (a.beOnly ? "Dời SL khoá lời (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + dời SL khoá lời`) : (a.beOnly ? "Hoà vốn (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + hoà vốn`)) : a.slSeq ? "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)" : "Cắt lỗ") : exit == null || !d ? null : Math.abs(exit - a.tp) <= 0.25 * d ? "TP" : Math.abs(exit - a.sl) <= 0.25 * d ? "SL" : "Khác");
+  const reason = why || a.closeWhy || (a.tpMan && exit != null && Math.abs(exit - a.tpMan) <= 0.25 * (a.dist || d) ? "Chốt lời đặt tay" : null) || (a.sw3 ? (a.partDone ? (exit != null && (exit - a.lim) * a.side > 0.05 * (a.dist || d) ? (a.beOnly ? "Dời SL khoá lời (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + dời SL khoá lời`) : (a.beOnly ? "Hoà vốn (lệnh nhỏ, không chốt được)" : `Chốt ${pctLbl(a)} + hoà vốn`)) : a.slSeq ? "Dời SL theo đáy/đỉnh 20 nến (giảm lỗ)" : "Cắt lỗ") : exit == null || !d ? null : Math.abs(exit - a.tp) <= 0.25 * d ? "TP" : Math.abs(exit - a.sl) <= 0.25 * d ? "SL" : "Khác");
   log(`🏁 ${a.coin} ${a.tf} đóng${exit ? ` @ ${exit}` : ""}${reason ? ` (${reason})` : ""} · lãi/lỗ ${net.toFixed(2)} USDT${R != null ? ` (${R.toFixed(2)}R)` : ""}`);
   journal({ ev: "close", ...a, exit, pnl: net, R, reason, exitAt });
   addHist(histRow({ ...a, exit, pnl: net, R, reason }, exitAt));
@@ -537,7 +538,7 @@ async function manageSW3(symbol, a, amt) {
     }
   }
   const lv = lastRaw?.sw3Levels?.[a.coin];
-  if (lv && lv.barAt >= a.entryBarAt && lv.barAt !== a.trailBarAt) { // mỗi nến H4 đóng (kể từ nến vào lệnh) → dời theo đáy/đỉnh 20 nến
+  if (lv && !a.slLock && lv.barAt >= a.entryBarAt && lv.barAt !== a.trailBarAt) { // mỗi nến H4 đóng (kể từ nến vào lệnh) → dời theo đáy/đỉnh 20 nến
     a.trailBarAt = lv.barAt;
     const lvl = (a.side === 1 ? lv.lo : lv.hi) * (a.k || 1);
     if (isFinite(lvl) && (lvl - a.sl) * a.side > 0) await moveSl(symbol, a, lvl, "dời theo đáy/đỉnh 20 nến H4");
@@ -545,7 +546,63 @@ async function manageSW3(symbol, a, amt) {
   const oo = await ex.openOrders(symbol), algo = await ex.openAlgo(symbol);
   const hasSl = [...oo, ...algo].some((x) => /STOP/.test(x.type || x.orderType || "") && !/TAKE/.test(x.type || x.orderType || ""));
   if (!hasSl) { log(`⚠ ${a.coin} thiếu SL → đặt lại ở ${a.sl}`); a.slSeq = (a.slSeq || 0) + 1; await placeSl(symbol, a); }
+  if (a.tpMan && ![...oo, ...algo].some((x) => /TAKE_PROFIT/.test(x.type || x.orderType || ""))) { log(`⚠ ${a.coin} thiếu chốt lời đặt tay → đặt lại ở ${a.tpMan}`); await placeTpMan(symbol, a).catch((e) => log(`Lỗi đặt lại chốt lời tay ${a.coin}:`, e.message)); }
   if (!a.partDone && a.q1 > 0 && a.tp1Cid && !oo.some((o) => o.clientOrderId === a.tp1Cid) && left >= a.filledQty * 0.999) { log(`⚠ ${a.coin} thiếu lệnh chốt ${pctLbl(a)} → đặt lại`); await ex.placeLimit({ symbol, side: closeSide(a.side), quantity: a.q1, price: a.tp, clientId: a.tp1Cid, reduceOnly: true }).catch((e) => log(`Lỗi đặt lại chốt ${pctLbl(a)} ${a.coin}:`, e.message)); }
+}
+
+// ---------- Sửa SL/TP thủ công từ app (06/12 sếp duyệt) ----------
+// App ghi command.manual = { [id lệnh]: { at, sl?, tp1?, tp? (0 = bỏ), lock? } }. Bot kiểm tra an toàn rồi đặt lại lệnh trên sàn,
+// báo kết quả vào a.manAck { at, ok, msg } (app đọc qua status.active). Không đặt được → GIỮ lệnh cũ, KHÔNG bao giờ tự đóng vị thế.
+async function setSlExact(symbol, a, price) { // đặt SL đúng mức (kể cả nới ra) — lỗi thì đặt lại SL cũ
+  if (a.protKind === "algo" && a.slRef) await ex.cancelAlgo(a.slRef).catch(() => {}); else if (a.slCidNow) await ex.cancel(symbol, a.slCidNow).catch(() => {});
+  const old = a.sl; a.sl = price; a.slSeq = (a.slSeq || 0) + 1;
+  try { await placeSl(symbol, a); }
+  catch (e) { a.sl = old; a.slSeq++; await placeSl(symbol, a).catch((e2) => log(`⚠ ${a.coin} đặt lại SL cũ lỗi: ${e2.message} — vòng sau tự đặt lại`)); throw e; }
+  return old;
+}
+const tpCid = (a) => a.entryCid.replace("qwsE", `qwsM${a.tpSeq || 0}`).slice(0, 36);
+async function cancelTpMan(symbol, a) { if (!a.tpManRef) return; if (a.tpManKind === "algo") await ex.cancelAlgo(a.tpManRef).catch(() => {}); else await ex.cancel(symbol, a.tpManCid).catch(() => {}); a.tpManRef = null; }
+async function placeTpMan(symbol, a) {
+  a.tpSeq = (a.tpSeq || 0) + 1; a.tpManCid = tpCid(a);
+  const r = await ex.conditional({ symbol, side: closeSide(a.side), type: "TAKE_PROFIT_MARKET", stopPrice: a.tpMan, clientId: a.tpManCid });
+  a.tpManRef = r.algoId || r.orderId; a.tpManKind = r.kind;
+}
+async function applyManual(cmd) {
+  const M = cmd?.manual; if (!M || typeof M !== "object") return false;
+  let did = false;
+  for (const [symbol, a] of Object.entries(S.active)) {
+    const m = M[a.id]; if (!m || !(Number(m.at) > (a.manualAt || 0))) continue;
+    a.manualAt = Number(m.at); did = true;
+    const ack = (ok, msg) => { a.manAck = { at: a.manualAt, ok, msg, doneAt: now() }; log(`${ok ? "✍" : "✖"} ${a.coin} sửa tay: ${msg}`); };
+    if (a.stage !== "open") { ack(false, "Lệnh chưa khớp — chỉ sửa được lệnh đang mở"); continue; }
+    if (!a.sw3) { ack(false, "Lệnh kiểu cũ (không phải SW3) — chưa hỗ trợ sửa tay"); continue; }
+    try {
+      const mark = DRY ? Number(m.mark) || posPnl?.[symbol]?.mark : posPnl?.[symbol]?.mark || Number((await ex.markPrice(symbol))?.markPrice) || 0;
+      const tick = DRY ? 0 : (await ex.symbolInfo(symbol)).tick;
+      const c = checkManual(a, m, mark, tick);
+      if (!c.ok) { ack(false, c.errs.join(" · ")); continue; }
+      const done = [];
+      if (c.out.sl != null && c.out.sl !== a.sl) { const old = DRY ? a.sl : await setSlExact(symbol, a, c.out.sl); if (DRY) a.sl = c.out.sl; a.slMan = true; done.push(`cắt lỗ ${old} → ${a.sl}`); journal({ ev: "moveSl", id: a.id, coin: a.coin, from: old, to: a.sl, why: "sửa tay trong app" }); }
+      if (c.out.tp1 != null && c.out.tp1 !== a.tp) {
+        const old = a.tp;
+        if (!DRY) { await ex.cancel(symbol, a.tp1Cid).catch(() => {}); a.tp1Cid = a.entryCid.replace("qwsE", `qwsP${(a.tp1Seq = (a.tp1Seq || 0) + 1)}`).slice(0, 36); a.tp = c.out.tp1; try { await ex.placeLimit({ symbol, side: closeSide(a.side), quantity: a.q1, price: a.tp, clientId: a.tp1Cid, reduceOnly: true }); } catch (e) { a.tp = old; a.tp1Cid = a.entryCid.replace("qwsE", `qwsP${++a.tp1Seq}`).slice(0, 36); await ex.placeLimit({ symbol, side: closeSide(a.side), quantity: a.q1, price: a.tp, clientId: a.tp1Cid, reduceOnly: true }).catch(() => {}); throw e; } }
+        else a.tp = c.out.tp1;
+        done.push(`mức chốt ${pctLbl(a)} ${old} → ${a.tp}`);
+      }
+      if (c.out.tp != null && c.out.tp !== (a.tpMan || 0)) {
+        const old = a.tpMan || 0;
+        if (!DRY) await cancelTpMan(symbol, a);
+        a.tpMan = c.out.tp || null;
+        if (a.tpMan && !DRY) { try { await placeTpMan(symbol, a); } catch (e) { a.tpMan = null; throw e; } }
+        done.push(a.tpMan ? `chốt lời toàn bộ ở ${a.tpMan}` : `bỏ chốt lời đặt tay (${old})`);
+      }
+      if (c.out.lock != null && c.out.lock !== !!a.slLock) { a.slLock = c.out.lock; done.push(a.slLock ? "khoá SL (bot không tự dời theo 20 nến)" : "mở khoá SL (bot tự dời lại)"); }
+      ack(true, done.length ? done.join(" · ") : "không có gì thay đổi");
+      if (done.length) { journal({ ev: "manual", id: a.id, coin: a.coin, msg: done.join(" · ") }); note(`✍ ${a.coin}: đã sửa tay`, `${done.join(" · ")} · ${modeLbl(a.mode)}`, `qws-bot-man-${a.id}-${a.manualAt}`); }
+    } catch (e) { ack(false, `Sàn từ chối: ${e.message} — giữ nguyên lệnh cũ`); }
+  }
+  if (did) save();
+  return did;
 }
 
 // ---------- Lệnh thử (chỉ Testnet) từ app (command.testTradeAt) ----------
@@ -727,6 +784,7 @@ async function cycle(state) {
   const sendStatus = (f) => pushStatus({ ...base, cfgSummary: cfgSummary(), closeAllHandled: S.closeAllHandled || 0, histCount: HIST.length, waiting: null, rules: cfgSrc, stopped: !!stop, risk: RISK, maxOpen: MAX_OPEN, dailyStop: DAILY_STOP, active: S.active, lastScan: state.lastScan || null, lossRun: lossRun(), riskNow: riskNow(), learnFrom: demoStart, followDemo: appCfg.followDemo !== false, positions: posMap, events: (S.events || []).slice(0, 40), test: S.test || null, wallet, posPnl, push: lastPush_ }, f).catch(() => {});
   if (urgent) await sendStatus("now"); // 14/11: vừa xử lý Dừng / Chạy lại / Đóng hết → báo app NGAY (không đợi quét tín hiệu + giới hạn 30 giây)
   if (!DRY && Number(cmd?.testTradeAt) > (S.testHandled || 0)) await startTest(Number(cmd.testTradeAt), posMap, stop);
+  if (await applyManual(cmd).catch((e) => { log("Lỗi sửa tay:", e.message); return false; })) await sendStatus("now"); // sửa SL/TP từ app → báo kết quả ngay
   await manage(posMap);
   const closedBar = Math.floor(now() / 300000); // mỗi nến M5 đóng (+8s cho sàn chốt nến) → quét tín hiệu
   let raw = null;

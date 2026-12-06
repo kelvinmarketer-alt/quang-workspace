@@ -7,6 +7,7 @@ import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis
 import { Card, Badge } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
 import { bookedPart, partPct, restPct } from "../lib/botPart.js";
+import { checkManual } from "../lib/botManual.js";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { useData } from "../lib/store.jsx";
 import { useAuth } from "../lib/auth.jsx";
@@ -280,13 +281,13 @@ export default function CoinLive({ active }) {
               const isOpen = a.stage === "open", pnl = isOpen ? (total ?? u ?? null) : null, R = pnl != null && a.riskUsd > 0 ? pnl / a.riskUsd : null, lp = livePx[a.sym], ex = !!openPos[a.sym];
               const cell = (lbl, v, cls = "text-slate-700") => <span className="flex min-w-0 flex-col leading-tight"><span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{lbl}</span><b className={`truncate tabular-nums ${cls}`}>{v}</b></span>;
               return (
-                <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [a.sym]: !o[a.sym] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(120px,1.3fr)_repeat(7,minmax(0,1fr))_16px]">
-                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="truncate">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}</span>
+                <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [a.sym]: !o[a.sym] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(150px,1.4fr)_repeat(7,minmax(0,1fr))_16px]">
+                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="truncate">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}{(a.slMan || a.tpMan || a.slLock) && <span title="Có sửa tay (cắt lỗ / chốt lời / khoá SL)" className="text-[11px]">✍</span>}</span>
                   <ChevronDown size={15} className={`justify-self-end text-slate-400 transition sm:order-last ${ex ? "rotate-180" : ""}`} />
                   {cell("Giá", lp ? <span className={lp.dir > 0 ? "text-emerald-600" : lp.dir < 0 ? "text-rose-600" : ""}>{fmtPx(lp.c)}</span> : "—")}
                   {cell("Vào", fmtPx(a.lim))}
                   {cell("Cắt lỗ", fmtPx(a.sl), "text-rose-500")}
-                  {cell(a.sw3 ? (a.beOnly || a.q1 === 0 ? "Hoà vốn tại" : `Chốt ${partPct(a)}%`) : "Chốt lời", <>{fmtPx(a.tp)}{a.partDone ? " ✓" : ""}</>, "text-emerald-600")}
+                  {a.tpMan && (a.partDone || !(a.q1 > 0)) ? cell("TP đặt tay", fmtPx(a.tpMan), "text-teal-600") : cell(a.sw3 ? (a.beOnly || a.q1 === 0 ? "Hoà vốn tại" : `Chốt ${partPct(a)}%`) : "Chốt lời", <>{fmtPx(a.tp)}{a.partDone ? " ✓" : ""}</>, "text-emerald-600")}
                   {cell("Lãi/lỗ", pnl != null ? fmtUsdSigned(pnl) : "—", tone(pnl))}
                   {cell("R", R != null ? fmtR(R) : "—", tone(R))}
                   {cell("Đã chốt", bp && bp.src !== "nho" && bp.src !== "demo" && bp.part != null ? fmtUsdSigned(bp.part) : "—", bp?.part != null ? tone(bp.part) : "text-slate-400")}
@@ -307,7 +308,8 @@ export default function CoinLive({ active }) {
             <div className="mt-1 flex flex-wrap gap-x-3 tabular-nums text-slate-600"><span>Vào {fmtPx(a.lim)}</span><span className="text-rose-500">Cắt lỗ {fmtPx(a.sl)}</span><span className="text-emerald-600">{a.sw3 ? (a.adopt && a.partDone ? `Demo đã chốt ở ${fmtPx(a.tp)} (trước khi bot vào)` : a.beOnly || a.q1 === 0 ? `Lệnh nhỏ: tới ${fmtPx(a.tp)} dời hoà vốn${a.partDone ? " ✓" : ""}` : `Chốt ${partPct(a)}% ${fmtPx(a.tp)}${a.partDone ? " ✓" : ""}`) : `Chốt lời ${fmtPx(a.tp)}`}</span><span>Khối lượng {fmtQty(a.filledQty ?? a.qty)}</span>{a.stage === "entry" && a.until && <span className="text-slate-400"><b className="font-bold text-amber-600">{timeLeft(a.until)}</b> · huỷ nếu chưa khớp lúc {new Date(a.until).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>}</div>
             {a.sw3 && a.stage === "open" && (() => { const g = sw3Targets(a.lim, a.side, a.dist); return g && <div className="mt-1 flex flex-wrap gap-x-3 text-[11.5px] tabular-nums"><span className="text-emerald-600"><Term k="tpExp">Chốt lời kỳ vọng</Term> <b>{fmtPx(g.avg)}</b> (+{SW3_TP.avgR.toLocaleString("vi-VN")}R)</span><span className="text-teal-600"><Term k="tpFar" align="right" /> {fmtPx(g.far)} (+{SW3_TP.farR.toLocaleString("vi-VN")}R)</span></div>; })()}
             {a.sw3 && a.stage === "open" && a.adopt && a.partDone && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>Vào theo lệnh Demo đang chạy:</b> bot giữ TOÀN BỘ khối lượng, không chốt một phần (Demo đã chốt trước khi bot vào). Cắt lỗ {fmtPx(a.sl)} đặt sẵn trên sàn — {(a.sl - a.lim) * a.side < 0 ? <>chạm thì lỗ khoảng <b>{fmtUsd(a.riskUsd)}</b> (chưa hoà vốn)</> : "đã khoá lời"}. Không có mức chốt lời cố định: sau mỗi nến H4 đóng, cắt lỗ tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến, giá quay lại chạm cắt lỗ thì đóng.</div>}
-            {a.sw3 && a.stage === "open" && !(a.adopt && a.partDone) && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{a.beOnly || a.q1 === 0 ? "Cả lệnh (không chốt được)" : a.partDone ? `${restPct(a)}% còn lại` : `Sau khi chốt ${partPct(a)}%`}:</b> không đặt mức chốt lời cố định — cắt lỗ trên sàn tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 sau mỗi nến đóng{a.partDone ? " (đã về hoà vốn trở lên)" : ""}, giữ tới khi chạm cắt lỗ.</div>}
+            {a.sw3 && a.stage === "open" && !(a.adopt && a.partDone) && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{a.beOnly || a.q1 === 0 ? "Cả lệnh (không chốt được)" : a.partDone ? `${restPct(a)}% còn lại` : `Sau khi chốt ${partPct(a)}%`}:</b> {a.tpMan ? <>chốt lời toàn bộ đặt tay ở <b>{fmtPx(a.tpMan)}</b></> : "không đặt mức chốt lời cố định"} — {a.slLock ? <>cắt lỗ <b>khoá</b> ở {fmtPx(a.sl)} (bot không tự dời)</> : <>cắt lỗ trên sàn tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 sau mỗi nến đóng{a.partDone ? " (đã về hoà vốn trở lên)" : ""}</>}, giữ tới khi chạm {a.tpMan ? "chốt lời hoặc cắt lỗ" : "cắt lỗ"}.</div>}
+            {a.stage === "open" && a.sw3 && isOwner && <PosEdit a={a} cmd={cmd} mark={livePx[a.sym]?.c || st.posPnl?.[a.sym]?.mark} onSent={(t) => { setFastUntil(Date.now() + 120000); setNote({ t: "Đã gửi lệnh sửa — bot nhận trong vài giây." }); logBot(t); reload?.(); }} />}
             </div>}
           </div>
         ); })}</div> : <div className="py-3 text-center text-[12px] text-slate-400">Chưa có lệnh — bot đang chờ tín hiệu đạt đủ luật (trung bình vài lệnh mỗi tuần). Lệnh chờ / đang chạy sẽ hiện ngay tại đây.
@@ -904,6 +906,69 @@ function PushHint() {
         : s === "denied" ? <>Máy này đã <b>chặn thông báo</b> của app — mở cài đặt trình duyệt / cài đặt thông báo của điện thoại, cho phép lại rồi tải lại trang.</>
         : <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 flex-1">Máy này <b>chưa bật thông báo đẩy</b> — sẽ không nhận tin từ bot trên máy này.</span><button disabled={busy || !user} onClick={enable} className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50">{busy ? "Đang bật…" : "Bật thông báo trên máy này"}</button></div>}
       {msg && <div className="mt-1 font-bold text-rose-700">{msg}</div>}
+    </div>
+  );
+}
+
+// 06/12 sếp duyệt: sửa SL / chốt 20% / chốt lời toàn bộ / khoá SL ngay trên app. Ghi command.manual[id] → bot kiểm an toàn rồi đặt lại trên sàn,
+// trả kết quả qua status.active[sym].manAck. App kiểm trước bằng đúng hàm của bot (lib/botManual.js) để báo lỗi ngay.
+function PosEdit({ a, cmd, mark, onSent }) {
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const canTp1 = !a.partDone && a.q1 > 0;
+  const init = () => ({ sl: String(a.sl ?? ""), tp1: canTp1 ? String(a.tp ?? "") : "", tp: a.tpMan ? String(a.tpMan) : "", lock: !!a.slLock });
+  const [f, setF] = useState(init);
+  const sent = cmd?.manual?.[a.id], waiting = sent && Number(sent.at) > (a.manualAt || 0) && Date.now() - Number(sent.at) < 180000;
+  const ack = a.manAck && sent && a.manAck.at === Number(sent.at) ? a.manAck : null;
+  const num = (v) => { const n = Number(String(v).trim().replace(",", ".")); return String(v).trim() === "" || !isFinite(n) ? null : n; };
+  const m = {};
+  const sl = num(f.sl), tp1 = num(f.tp1), tp = num(f.tp);
+  if (sl != null && sl !== a.sl) m.sl = sl;
+  if (canTp1 && tp1 != null && tp1 !== a.tp) m.tp1 = tp1;
+  if ((tp ?? 0) !== (a.tpMan || 0)) m.tp = tp ?? 0;
+  if (f.lock !== !!a.slLock) m.lock = f.lock;
+  const chk = Object.keys(m).length ? checkManual(a, m, mark || 0) : null;
+  const qty = a.filledQty || a.qty || 0, atSl = sl != null && qty ? (sl - a.lim) * a.side * qty : null;
+  const send = async () => {
+    if (!chk?.ok) return;
+    const L = [];
+    if (m.sl != null) L.push(`Cắt lỗ ${fmtPx(a.sl)} → ${fmtPx(m.sl)} (chạm thì ${atSl >= 0 ? "lãi" : "lỗ"} ~${fmtUsd(Math.abs(atSl))})`);
+    if (m.tp1 != null) L.push(`Mức chốt ${partPct(a)}% ${fmtPx(a.tp)} → ${fmtPx(m.tp1)}`);
+    if (m.tp != null) L.push(m.tp ? `Chốt lời TOÀN BỘ khi giá tới ${fmtPx(m.tp)}` : "Bỏ chốt lời đặt tay");
+    if (m.lock != null) L.push(m.lock ? "Khoá SL — bot KHÔNG tự dời theo đỉnh/đáy 20 nến nữa" : "Mở khoá — bot tự dời SL theo 20 nến như cũ");
+    if (!(await ask(`Sửa lệnh ${a.coin} (${a.side === 1 ? "MUA" : "BÁN"}) trên sàn?\n${L.join("\n")}\nBot nhận trong vài giây, kiểm tra lại rồi mới đặt trên Binance.`, { ok: "Gửi cho bot" }))) return;
+    setBusy(true); setErr("");
+    const at = Date.now();
+    const { error } = await mergeCmd((base) => ({ manual: { ...Object.fromEntries(Object.entries(base.manual || {}).filter(([, v]) => at - Number(v?.at || 0) < 7 * 86400000)), [a.id]: { ...m, at, sym: a.sym, mark } } }), cmd);
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    setOpen(false); onSent?.(`Sửa ${a.coin}: ${L.join(" · ")}`);
+  };
+  const inp = "w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[13px] font-bold tabular-nums text-slate-800 focus:border-indigo-400 focus:outline-none";
+  return (
+    <div className="mt-1.5">
+      {(waiting || ack) && <div className={`mb-1 rounded-lg px-2 py-1 text-[11.5px] leading-snug ${waiting ? "bg-amber-50 text-amber-700" : ack.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+        {waiting ? <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Đã gửi lệnh sửa — chờ bot xác nhận…</span> : <><b>{ack.ok ? "✓ Bot đã sửa trên sàn:" : "✖ Bot không sửa:"}</b> {ack.msg}</>}
+      </div>}
+      {(a.slMan || a.tpMan || a.slLock) && <div className="mb-1 flex flex-wrap gap-1.5 text-[11px] font-bold">{a.slMan && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-700">✍ Cắt lỗ đặt tay</span>}{a.tpMan && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">✍ Chốt lời toàn bộ {fmtPx(a.tpMan)}</span>}{a.slLock && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-amber-700">🔒 Khoá SL — bot không tự dời</span>}</div>}
+      {!open ? <button type="button" onClick={() => { setF(init()); setErr(""); setOpen(true); }} disabled={!!waiting} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50">✍ Sửa cắt lỗ / chốt lời</button> : (
+        <div className="rounded-xl border border-indigo-200 bg-white p-2.5">
+          <div className="mb-2 text-[11.5px] text-slate-500">Giá hiện tại <b className="tabular-nums text-slate-800">{mark ? fmtPx(mark) : "—"}</b> · lệnh {a.side === 1 ? "MUA: cắt lỗ phải DƯỚI giá, chốt lời TRÊN giá" : "BÁN: cắt lỗ phải TRÊN giá, chốt lời DƯỚI giá"}</div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="text-[11px] font-bold text-rose-600">Cắt lỗ<input inputMode="decimal" value={f.sl} onChange={(e) => setF({ ...f, sl: e.target.value })} className={inp} />
+              {atSl != null && <span className={`mt-0.5 block font-semibold ${atSl >= 0 ? "text-emerald-600" : "text-rose-500"}`}>chạm thì {atSl >= 0 ? "lãi" : "lỗ"} ~{fmtUsd(Math.abs(atSl))}{a.riskUsd > 0 ? ` (${fmtR(atSl / a.riskUsd)})` : ""}</span>}</label>
+            {canTp1 && <label className="text-[11px] font-bold text-emerald-600">Mức chốt {partPct(a)}%<input inputMode="decimal" value={f.tp1} onChange={(e) => setF({ ...f, tp1: e.target.value })} className={inp} /></label>}
+            <label className="text-[11px] font-bold text-teal-600">Chốt lời toàn bộ <span className="font-semibold text-slate-400">(trống = không đặt)</span><input inputMode="decimal" value={f.tp} placeholder="để trống" onChange={(e) => setF({ ...f, tp: e.target.value })} className={inp} /></label>
+          </div>
+          <label className="mt-2 flex items-center gap-2 text-[12px] font-semibold text-slate-600"><input type="checkbox" checked={f.lock} onChange={(e) => setF({ ...f, lock: e.target.checked })} className="h-4 w-4 accent-indigo-600" />Khoá cắt lỗ — bot không tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 nữa</label>
+          <div className="mt-1.5 text-[10.5px] leading-snug text-slate-400">Giới hạn an toàn: cắt lỗ cách giá ≥ 0,1% và nếu chạm lỗ không quá 2 lần rủi ro ban đầu ({fmtUsd(2 * (a.riskUsd || 0))}). Không khoá thì bot vẫn tự dời cắt lỗ chặt hơn sau mỗi nến H4.</div>
+          {chk && !chk.ok && <div className="mt-1.5 rounded-lg bg-rose-50 px-2 py-1 text-[11.5px] font-semibold text-rose-700">{chk.errs.join(" · ")}</div>}
+          {err && <div className="mt-1.5 rounded-lg bg-rose-50 px-2 py-1 text-[11.5px] font-semibold text-rose-700">{err}</div>}
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-1.5 text-[12px] font-bold text-slate-500 hover:bg-slate-100">Huỷ</button>
+            <button type="button" onClick={send} disabled={busy || !chk?.ok} className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">{busy && <Loader2 size={12} className="animate-spin" />}{chk ? "Gửi cho bot" : "Chưa thay đổi gì"}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
