@@ -1,7 +1,7 @@
 {
-  "sha": "6b273540650757b489169eba12540f388d521e1a",
-  "date": "2026-12-06T17:34:00+07:00",
-  "msg": "Đóng / huỷ TỪNG lệnh từ app: command.manual[id].close → vị thế mở đóng MARKET reduceOnly đúng KL trên sàn rồi dọn SL/TP (lý do 'Đóng tay từ app'); lệnh chờ → huỷ (khớp một phần thì đóng phần đã khớp); lệnh gửi >10 phút bỏ qua; sàn từ chối/còn sót KL → giữ SL/TP, báo lỗi; kết quả status.manDone (lệnh đã đóng vẫn đọc được)",
+  "sha": "d548f12f1678b9f2159e39c8ab57e4b99280676d",
+  "date": "2026-12-06T17:53:01+07:00",
+  "msg": "Đóng tất cả nhanh hơn (~15 giây → ~2 giây trên sàn giả lập trễ 150ms/lần gọi): bắn lệnh đóng MARKET mọi vị thế CÙNG LÚC, huỷ lệnh treo song song (6 cặp/lần), dò vị thế 0,3 giây/lần thay vì chờ cứng 1,5 giây, ghi kết quả song song; closed() đọc lãi/lỗ song song với dọn lệnh; đóng từng lệnh cũng bỏ chờ cứng. Giữ nguyên luật an toàn: cặp đóng lỗi vẫn giữ SL/TP",
   "files": [
     {
       "path": "README.md",
@@ -29,7 +29,7 @@
     },
     {
       "path": "lib/main.js",
-      "sha": "65fc3322617c3aefa1c0c144b040ebaf1fe57f0e"
+      "sha": "a5973d10cc6c284e8d6c34d69c6923982f09c1ad"
     },
     {
       "path": "lib/manual.js",

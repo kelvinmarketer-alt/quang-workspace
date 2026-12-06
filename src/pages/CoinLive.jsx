@@ -222,7 +222,7 @@ export default function CoinLive({ active }) {
         )}
         {closeSent && !closing && (
           <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${st.closeAllDoneAt >= closeSent || !nLeft ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
-            Lệnh ĐÓNG HẾT gửi lúc {dt(closeSent)} — {st.closeAllDoneAt >= closeSent ? "bot đã xử lý xong." : nLeft ? `đang chờ máy chạy bot xử lý (~15–30 giây, còn ${nLeft} lệnh/vị thế)…` : "✓ bot không còn lệnh chờ / vị thế nào."} Bot giữ trạng thái DỪNG cho tới khi bấm “Chạy lại”.
+            Lệnh ĐÓNG HẾT gửi lúc {dt(closeSent)} — {st.closeAllDoneAt >= closeSent ? "bot đã xử lý xong." : nLeft ? `đang chờ máy chạy bot xử lý (thường 3–6 giây, còn ${nLeft} lệnh/vị thế)…` : "✓ bot không còn lệnh chờ / vị thế nào."} Bot giữ trạng thái DỪNG cho tới khi bấm “Chạy lại”.
           </div>
         )}
         {note && <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${note.bad ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{note.t}</div>}

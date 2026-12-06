@@ -296,11 +296,12 @@ async function protect(symbol, a, qty, why, o = null) {
 }
 async function closed(symbol, a, why = null) {
   // Vị thế đã đóng (chạm SL/TP/đóng tay) → dọn lệnh còn treo + ghi kết quả
-  await ex.cancelAll(symbol).catch(() => {});
-  for (const x of await ex.openAlgo(symbol)) await ex.cancelAlgo(x.algoId).catch(() => {});
+  const clean = (async () => { await ex.cancelAll(symbol).catch(() => {}); for (const x of await ex.openAlgo(symbol)) await ex.cancelAlgo(x.algoId).catch(() => {}); })();
+  const trP = ex.userTrades(symbol, { startTime: a.openedAt - 60000 }); trP.catch(() => {}); // đọc lãi/lỗ song song với dọn lệnh (nhanh hơn ~0,5 giây/lệnh)
+  await clean;
   let pnl = 0, fee = 0, exit = null;
   try {
-    const tr = await ex.userTrades(symbol, { startTime: a.openedAt - 60000 });
+    const tr = await trP;
     for (const t of tr) { pnl += Number(t.realizedPnl); fee += Number(t.commission); }
     const last = tr.filter((t) => Number(t.realizedPnl) !== 0).pop(); exit = last ? Number(last.price) : null;
   } catch { /* bỏ qua */ }
@@ -586,8 +587,7 @@ async function manualClose(symbol, a, m, posMap, ack) {
       if (a.stage !== "open") await protect(symbol, a, Math.abs(amt), "khớp một phần, huỷ tay").catch(() => {}); // phần đã khớp vẫn phải có SL
       return ack(false, `Sàn từ chối lệnh đóng: ${e.message} — vị thế vẫn mở, SL/TP giữ nguyên`);
     }
-    await sleep(1500); // chờ sàn chốt khớp
-    const left = await posAmt(symbol).catch(() => null);
+    const left = await waitFlat([symbol], [symbol], 3000).then((l) => l[symbol] || 0).catch(() => null); // dò 0,3 giây/lần thay vì chờ cứng 1,5 giây
     if (left) { delete a.closeWhy; if (a.stage !== "open") await protect(symbol, a, Math.abs(left), "khớp một phần, huỷ tay").catch(() => {}); return ack(false, `Đã gửi lệnh đóng nhưng sàn vẫn còn vị thế ${left} — bot giữ SL/TP, bấm đóng lại hoặc kiểm tra Binance`); }
     if (!a.openedAt) a.openedAt = a.placedAt || now();
     ack(true, `Đã đóng vị thế ${Math.abs(amt)} ${a.coin} theo giá thị trường`);
@@ -682,32 +682,46 @@ async function startTest(at, posMap, stop) {
 // ---------- 3) "Đóng tất cả" từ app ----------
 // CHỈ các cặp của bot (botSymbols: cặp trong luật + mặc định + cặp còn lệnh bot) trong ví Futures. Đóng vị thế bằng MARKET reduceOnly rồi huỷ mọi lệnh (thường + algo/điều kiện).
 // Cặp nào đóng không được → giữ SL/TP + theo dõi tiếp, chỉ huỷ lệnh chờ vào; thử lại tối đa 5 vòng rồi báo lỗi.
+// chạy fn cho từng phần tử, tối đa n việc cùng lúc (không dồn quá nhiều lệnh gọi sàn một lúc)
+async function pool(items, n, fn) { const q = [...items]; await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); })); }
+// dò vị thế trên sàn 0,3 giây/lần tới khi các cặp `wait` về 0 (tối đa ms) → trả các vị thế còn lại trong `syms`
+async function waitFlat(syms, wait, ms) {
+  const end = now() + ms;
+  for (;;) {
+    const left = {};
+    for (const p of await ex.positions()) if (Number(p.positionAmt) !== 0 && syms.includes(p.symbol)) left[p.symbol] = Number(p.positionAmt);
+    if (!wait.some((x) => left[x]) || now() >= end) return left;
+    await sleep(300);
+  }
+}
 const CA = { tries: 0, done: [] };
 async function closeAll(at, posMap) {
   if (!CA.tries) log("🧹 Nhận lệnh ĐÓNG TẤT CẢ từ app — đóng vị thế + huỷ mọi lệnh của bot (các cặp của bot, ví Futures; không đụng Spot)");
   CA.tries++;
   const errs = [];
   if (!DRY) {
-    const mine = botSymbols();
-    for (const symbol of mine) {
-      const amt = posMap[symbol] || 0, coin = symCoin(symbol);
-      try {
-        if (amt) { await ex.marketClose({ symbol, side: amt > 0 ? "SELL" : "BUY", quantity: Math.abs(amt) }); if (!CA.done.includes(coin)) CA.done.push(coin); }
-        await ex.cancelAll(symbol);
-        for (const x of await ex.openAlgo(symbol)) await ex.cancelAlgo(x.algoId);
-      } catch (e) {
-        errs.push(`${coin}: ${e.message}`);
-        if (amt) for (const o of await ex.openOrders(symbol).catch(() => [])) if (!o.reduceOnly && !o.closePosition) await ex.cancel(symbol, o.clientOrderId).catch(() => {});
+    const mine = botSymbols(), failed = new Set();
+    // 06/12 (sếp thấy chậm ~13–16 giây): trước đây đóng + huỷ LẦN LƯỢT từng cặp (~20 cặp × 2–3 lần gọi sàn) rồi chờ cứng 1,5 giây.
+    // Giờ: (1) bắn lệnh đóng MARKET mọi vị thế CÙNG LÚC → (2) huỷ lệnh treo song song (6 cặp/lần) → (3) dò vị thế 0,3 giây/lần → (4) ghi kết quả song song.
+    await Promise.all(mine.filter((symbol) => posMap[symbol]).map(async (symbol) => {
+      const amt = posMap[symbol], coin = symCoin(symbol);
+      try { await ex.marketClose({ symbol, side: amt > 0 ? "SELL" : "BUY", quantity: Math.abs(amt) }); if (!CA.done.includes(coin)) CA.done.push(coin); }
+      catch (e) { // đóng không được → GIỮ SL/TP, chỉ huỷ lệnh chờ vào
+        failed.add(symbol); errs.push(`${coin}: ${e.message}`);
+        for (const o of await ex.openOrders(symbol).catch(() => [])) if (!o.reduceOnly && !o.closePosition) await ex.cancel(symbol, o.clientOrderId).catch(() => {});
       }
-    }
-    if (CA.done.length) await sleep(1500); // chờ sàn chốt khớp lệnh đóng
-    const left = {};
-    for (const p of await ex.positions()) if (Number(p.positionAmt) !== 0 && mine.includes(p.symbol)) left[p.symbol] = Number(p.positionAmt);
-    for (const [symbol, a] of Object.entries(S.active)) {
-      if (left[symbol]) continue; // còn vị thế → giữ để bot tiếp tục bảo vệ SL/TP
+    }));
+    await pool(mine.filter((symbol) => !failed.has(symbol)), 6, async (symbol) => {
+      try { await ex.cancelAll(symbol); for (const x of await ex.openAlgo(symbol)) await ex.cancelAlgo(x.algoId); }
+      catch (e) { errs.push(`${symCoin(symbol)}: ${e.message}`); }
+    });
+    const shut = mine.filter((symbol) => posMap[symbol] && !failed.has(symbol));
+    const left = await waitFlat(mine, shut, shut.length ? 3000 : 0); // chờ sàn chốt khớp lệnh đóng (thường < 1 giây)
+    await Promise.all(Object.entries(S.active).map(async ([symbol, a]) => {
+      if (left[symbol]) return; // còn vị thế → giữ để bot tiếp tục bảo vệ SL/TP
       if (a.stage === "open" || posMap[symbol]) { if (!a.openedAt) a.openedAt = a.placedAt || now(); await closed(symbol, a, "Đóng tất cả").catch((e) => log(`Lỗi ghi kết quả ${symbol}:`, e.message)); }
       delete S.active[symbol];
-    }
+    }));
     for (const symbol of Object.keys(left)) if (!errs.some((e) => e.startsWith(`${symCoin(symbol)}:`))) errs.push(`${symCoin(symbol)}: vẫn còn vị thế ${left[symbol]}`);
   } else S.active = {};
   if (errs.length && CA.tries < 5) { log(`⚠ Đóng tất cả chưa xong (lần ${CA.tries}/5): ${errs.join("; ")} — thử lại vòng sau`); save(); return false; }
