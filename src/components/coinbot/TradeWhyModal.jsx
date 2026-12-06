@@ -7,7 +7,7 @@ import { TFS, loadKlines, symOf } from "../../lib/paperBot.js";
 import { marketWhy } from "../../lib/tradeMarket.js";
 import { fmtNum } from "../../lib/format.js";
 import { viReason } from "../../lib/glossary.js";
-import { TradeWhy, dt, px, rr, setupName, side, tone, tpLbl, usd } from "./botShared.jsx";
+import { TradeWhy, exitWhyText, dt, px, rr, setupName, side, tone, tpLbl, usd } from "./botShared.jsx";
 
 const H4 = TFS["4h"].ms;
 
@@ -41,7 +41,8 @@ export function MarketWhy({ t, klFrom }) {
   );
 }
 
-export default function TradeWhyModal({ t, lv, klFrom, onClose, onChart }) {
+// 07/12 (sếp): dùng chung cho Lịch sử lệnh TIỀN THẬT — demo = lệnh Demo cùng tín hiệu (lấy lý do vào lệnh + so giá); không có onChart → ẩn nút biểu đồ.
+export default function TradeWhyModal({ t, lv, klFrom, onClose, onChart, demo, live }) {
   const closeRef = useRef(onClose); closeRef.current = onClose; // giá realtime làm vẽ lại liên tục → không gắn lại phím Esc mỗi lần
   useEffect(() => {
     const k = (e) => { if (e.key === "Escape") closeRef.current(); };
@@ -67,12 +68,14 @@ export default function TradeWhyModal({ t, lv, klFrom, onClose, onChart }) {
             <span className="text-emerald-600">{tpLbl(t)} {px(t.tp)}</span>
             <span>{t.exitAt ? <>{viReason(t.reason)} @ <b className="text-slate-700">{px(t.exit)}</b> · {dt(t.exitAt)}</> : `đang mở · giá ${px(t.last)}`}</span>
           </div>
-          <TradeWhy t={t} lv={lv} wide />
+          {live && demo && <div className="rounded-lg bg-indigo-50/70 px-2.5 py-1.5 text-[11.5px] leading-snug text-indigo-900"><b>Demo cùng tín hiệu:</b> vào {px(demo.entry)}{demo.exitAt ? <> → {viReason(demo.reason)} @ {px(demo.exit)} ({rr(demo.r)})</> : " · Demo vẫn đang giữ lệnh"} · bot thật vào {px(t.entry)}{t.entry > 0 && demo.entry > 0 ? ` (lệch ${fmtNum(Math.abs(((t.entry - demo.entry) / demo.entry) * 100), 2, 2)}% ${(t.entry - demo.entry) * t.side > 0 ? "— giá xấu hơn" : "— giá tốt hơn hoặc bằng"})` : ""}.</div>}
+          {t.why3 ? <TradeWhy t={t} lv={lv} wide />
+            : t.exitAt ? <div className="rounded-lg bg-white/70 px-2.5 py-2 text-[11.5px] leading-snug text-slate-600 ring-1 ring-slate-100"><b className="text-slate-800">Vì sao đóng lệnh</b><p className="mt-1"><b>{viReason(t.reason)}</b> @ {px(t.exit)} · {dt(t.exitAt)}<br />{exitWhyText(t)}</p>{live && <p className="mt-1 text-slate-400">Chưa có chi tiết "vì sao vào" — máy này chưa có kết quả Demo đã lưu (mở tab Demo tự động một lần để có).</p>}</div> : null}
           {t.status !== "skip" && t.status !== "reject" && <MarketWhy t={t} klFrom={klFrom} />}
           {t.lesson && <div className="rounded-lg bg-rose-50 px-2.5 py-2 text-[11.5px] leading-snug text-rose-800"><b>Rút kinh nghiệm:</b> {t.lesson}</div>}
         </div>
         <div className="flex gap-2 border-t border-slate-200 bg-white px-3 py-2.5 sm:rounded-b-2xl">
-          <button onClick={onChart} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-[13px] font-bold text-slate-600 hover:bg-slate-50 sm:flex-none sm:px-4"><BarChart3 size={15} />Xem trên biểu đồ</button>
+          {onChart && <button onClick={onChart} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 py-2.5 text-[13px] font-bold text-slate-600 hover:bg-slate-50 sm:flex-none sm:px-4"><BarChart3 size={15} />Xem trên biểu đồ</button>}
           <button onClick={onClose} className="flex-1 rounded-xl bg-slate-900 py-2.5 text-[13px] font-bold text-white sm:ml-auto sm:flex-none sm:px-6">Đóng</button>
         </div>
       </div>

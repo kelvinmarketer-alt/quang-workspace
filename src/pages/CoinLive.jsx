@@ -17,7 +17,8 @@ import { pushSupported, permission, isSubscribed, enablePush } from "../lib/push
 import { runSessionAsync } from "../lib/botRunner.js";
 import { finalize, cfgOf } from "../lib/paperBot.js";
 import { normLive, liveSummary, outcomeOf, compareDemoLive, cfgDiff, rulesText, setupName } from "../lib/liveStats.js";
-import { monthOf, monthLabel, MONTH_TARGET, mergeCmd, useUsdVnd } from "../lib/coinShared.js";
+import { monthOf, monthLabel, MONTH_TARGET, mergeCmd, useUsdVnd, demoFromCache } from "../lib/coinShared.js";
+import TradeWhyModal from "../components/coinbot/TradeWhyModal.jsx";
 import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
 import PnlCalendar from "../components/PnlCalendar.jsx";
@@ -390,7 +391,7 @@ function RulesCard({ st, session, cmd }) {
         : <div className="rounded-lg bg-amber-50 p-2 text-[12px] font-bold text-amber-800">Bot trên máy bàn là bản cũ, chưa báo bộ luật đang chạy. {st.version?.source === "site" ? "Bấm Cài đặt bot → Tự cập nhật → “Cập nhật ngay”." : "Bản này chưa biết tự cập nhật từ web: tải ZIP mới MỘT LẦN (repo qws-live-bot → Code → Download ZIP), bấm go-cai-dat.bat, giải nén chép đè (giữ .env và thư mục data), bấm cai-dat-windows.bat — từ đó bot tự cập nhật, không cần token."}</div>}
       {sum && (!demo ? <div className="mt-1 text-[12px] text-slate-500">Chưa có phiên Demo (tab Demo tự động) để so sánh luật.</div>
         : diffs.length ? (
-          <div className="mt-1.5 rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900">
+          <div className="mt-1.5 rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900 [overflow-wrap:anywhere]">
             <b>Khác phiên Demo ({diffs.length}):</b>
             <ul className="mt-0.5 space-y-0.5">{diffs.map((d) => <li key={d.key}>• {d.label}: Demo <b>{d.demo}</b> · Bot <b>{d.bot}</b></li>)}</ul>
             <div className="mt-1 text-[11px] text-amber-800/80">Bot đọc lại cấu hình phiên Demo mỗi ~5 phút — vừa sửa phiên Demo thì chờ vài phút; vẫn khác thì cập nhật bot.</div>
@@ -453,6 +454,14 @@ function LiveResults({ hist, st, session }) {
   const vnd = useUsdVnd();
 
   const [mode, setMode] = useState(null), [filter, setFilter] = useState("all"), [pair, setPair] = useState("all"), [showN, setShowN] = useState(30), [mon, setMon] = useState("all");
+  // 07/12 (sếp): bấm 1 lệnh thật → popup chi tiết như Demo. Lý do vào lệnh lấy từ lệnh Demo CÙNG id (bot thật = cùng tín hiệu) trong kết quả Demo đã lưu ở máy (không chạy lại phiên).
+  const [pick, setPick] = useState(null), [demoT, setDemoT] = useState(null);
+  useEffect(() => {
+    if (!pick || !session || demoT) return undefined;
+    let off = false;
+    demoFromCache(session).then((c) => { if (!off) setDemoT(new Map((c?.fin?.trades || []).map((x) => [x.id, x]))); });
+    return () => { off = true; };
+  }, [pick, session, demoT]);
   const m = mode && modes.includes(mode) ? mode : st.mode || "testnet";
   const list = useMemo(() => all.filter((t) => t.mode === m), [all, m]);
   // 13/11: lịch lãi/lỗ theo ngày đóng lệnh — theo chế độ đang chọn (không cộng tiền Testnet với tiền thật), ô tách theo setup
@@ -583,7 +592,7 @@ function LiveResults({ hist, st, session }) {
         ))}</div>
       )}
       <div className="divide-y divide-slate-100">{shown.slice(0, showN).map((t, i) => (
-        <div key={`${t.id || i}-${t.exitAt || ""}`} className="px-1 py-2">
+        <button type="button" key={`${t.id || i}-${t.exitAt || ""}`} onClick={() => setPick(t)} title="Bấm để xem vì sao vào / vì sao đóng" className="block w-full px-1 py-2 text-left hover:bg-slate-50">
           <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12.5px] sm:gap-2">
             {side(t.side)}<b>{t.coin}</b><span className="text-slate-400">{TF[t.tf] || t.tf}</span><span className="hidden min-w-0 truncate text-slate-500 sm:inline">{setupName(t.setup)}</span>
             {t.exitAt == null && <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[10.5px] font-bold text-amber-700">ĐANG MỞ</span>}
@@ -595,9 +604,13 @@ function LiveResults({ hist, st, session }) {
             <span className="hidden text-rose-500 sm:inline">Cắt lỗ {fmtPx(t.sl)}</span><span className="hidden text-emerald-600 sm:inline">{t.setup === "SW3" ? `Chốt ${partPct(t)}%` : "Chốt lời"} {fmtPx(t.tp)}</span>
             {(t.reason || t.exitAt) && <span>{viReason(t.reason) || "Đóng"}{t.exitAt ? ` · ${dt(t.exitAt)}` : ""}</span>}
             {t.riskUsd != null && <span className="hidden text-slate-400 sm:inline">rủi ro {fmtUsd(t.riskUsd)}</span>}
+            <span className="font-semibold text-indigo-600">vì sao vào / vì sao đóng ›</span>
           </div>
-        </div>
+        </button>
       ))}</div>
+      {pick && (() => { const d = demoT?.get(pick.id) || null; const t = { ...pick, why3: d?.why3, fill: d?.fill, lesson: d?.lesson, curSl: pick.curSl ?? pick.sl }; return (
+        <TradeWhyModal t={t} live demo={d} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} onClose={() => setPick(null)} />
+      ); })()}
       {!shown.length && <div className="py-6 text-center text-[12px] text-slate-400">Không có lệnh nào khớp bộ lọc.</div>}
       {shown.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-slate-50 py-2 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({shown.length - showN})</button>}
     </Fold>
