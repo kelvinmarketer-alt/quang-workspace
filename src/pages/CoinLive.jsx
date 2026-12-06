@@ -36,7 +36,7 @@ const fmtR = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${
 const oTone = (t) => { const o = outcomeOf(t); return o == null ? tone(t?.r) : o === 0 ? "text-slate-400" : o > 0 ? "text-emerald-600" : "text-rose-600"; }; // 22/11: màu theo lãi/lỗ $ sau phí (khớp cách đếm thắng/thua)
 const tone = (v) => (v == null || !isFinite(v) ? "text-slate-900" : v >= 0 ? "text-emerald-600" : "text-rose-600");
 const side = (s) => <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-extrabold text-white ${s === 1 ? "bg-emerald-500" : "bg-rose-500"}`}>{s === 1 ? "MUA" : "BÁN"}</span>;
-const EV = { placed: "Đặt lệnh chờ", open: "Khớp lệnh", close: "Đóng lệnh", expired: "Huỷ (giá không về)", skip: "Bỏ tín hiệu", error: "Lỗi", closeAll: "Đóng hết vị thế", moveSl: "Dời cắt lỗ", partial: "Chốt một phần", be: "Dời hoà vốn (lệnh nhỏ)", test: "Lệnh thử" };
+const EV = { placed: "Đặt lệnh chờ", open: "Khớp lệnh", close: "Đóng lệnh", expired: "Huỷ (giá không về)", skip: "Bỏ tín hiệu", error: "Lỗi", closeAll: "Đóng hết vị thế", cancel: "Huỷ lệnh chờ (tay)", moveSl: "Dời cắt lỗ", partial: "Chốt một phần", be: "Dời hoà vốn (lệnh nhỏ)", test: "Lệnh thử" };
 const MODE_L = { testnet: "Testnet", live: "Tiền thật" };
 const plain = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/\s+/g, " ").trim();
 const Title = ({ icon: I, children, right }) => <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{I && <I size={13} className="text-indigo-500" />}{children}{right && <span className="ml-auto normal-case tracking-normal">{right}</span>}</div>;
@@ -276,6 +276,9 @@ export default function CoinLive({ active }) {
 
       <Card className="!p-3">
         <Title right={pxOn && act.length ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh chờ & vị thế ({act.length})</Title>
+        {Object.entries(st.manDone || {}).filter(([id, r]) => r.close && Date.now() - Number(r.doneAt || 0) < 15 * 60000 && !act.some((a) => a.id === id)).map(([id, r]) => (
+          <div key={id} className={`mb-1.5 rounded-lg px-2.5 py-1.5 text-[12px] leading-snug ${r.ok ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}><b>{r.ok ? "✓" : "✖"} {r.coin}:</b> {r.msg} <span className="text-[10.5px] opacity-70">· {dt(Number(r.doneAt))}</span></div>
+        ))}
         {act.length ? <div className="space-y-1.5">{act.map((a) => { const bp = partOf(a), u = st.posPnl?.[a.sym]?.uPnl, total = bp?.total ?? null; return (
           <div key={a.sym} className="rounded-xl border border-slate-100 bg-slate-50/60 text-[12px]">
             {(() => { // 06/12 sếp: dòng thu gọn — giá hiện tại, vào, cắt lỗ, chốt, lãi/lỗ $, R, đã chốt $; bấm mới mở chi tiết
@@ -283,7 +286,7 @@ export default function CoinLive({ active }) {
               const cell = (lbl, v, cls = "text-slate-700") => <span className="flex min-w-0 flex-col leading-tight"><span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{lbl}</span><b className={`truncate tabular-nums ${cls}`}>{v}</b></span>;
               return (
                 <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [a.sym]: !o[a.sym] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(150px,1.4fr)_repeat(7,minmax(0,1fr))_16px]">
-                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="truncate">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}{(a.slMan || a.tpMan || a.slLock) && <span title="Có sửa tay (cắt lỗ / chốt lời / khoá SL)" className="text-[11px]">✍</span>}</span>
+                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="shrink-0">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}{posClosing(a, cmd) && <Badge tone="rose">Đóng…</Badge>}{(a.slMan || a.tpMan || a.slLock) && <span title="Có sửa tay (cắt lỗ / chốt lời / khoá SL)" className="text-[11px]">✍</span>}</span>
                   <ChevronDown size={15} className={`justify-self-end text-slate-400 transition sm:order-last ${ex ? "rotate-180" : ""}`} />
                   {cell("Giá", lp ? <span className={lp.dir > 0 ? "text-emerald-600" : lp.dir < 0 ? "text-rose-600" : ""}>{fmtPx(lp.c)}</span> : "—")}
                   {cell("Vào", fmtPx(a.lim))}
@@ -310,7 +313,8 @@ export default function CoinLive({ active }) {
             {a.sw3 && a.stage === "open" && (() => { const g = sw3Targets(a.lim, a.side, a.dist); return g && <div className="mt-1 flex flex-wrap gap-x-3 text-[11.5px] tabular-nums"><span className="text-emerald-600"><Term k="tpExp">Chốt lời kỳ vọng</Term> <b>{fmtPx(g.avg)}</b> (+{SW3_TP.avgR.toLocaleString("vi-VN")}R)</span><span className="text-teal-600"><Term k="tpFar" align="right" /> {fmtPx(g.far)} (+{SW3_TP.farR.toLocaleString("vi-VN")}R)</span></div>; })()}
             {a.sw3 && a.stage === "open" && a.adopt && a.partDone && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>Vào theo lệnh Demo đang chạy:</b> bot giữ TOÀN BỘ khối lượng, không chốt một phần (Demo đã chốt trước khi bot vào). Cắt lỗ {fmtPx(a.sl)} đặt sẵn trên sàn — {(a.sl - a.lim) * a.side < 0 ? <>chạm thì lỗ khoảng <b>{fmtUsd(a.riskUsd)}</b> (chưa hoà vốn)</> : "đã khoá lời"}. Không có mức chốt lời cố định: sau mỗi nến H4 đóng, cắt lỗ tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến, giá quay lại chạm cắt lỗ thì đóng.</div>}
             {a.sw3 && a.stage === "open" && !(a.adopt && a.partDone) && <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{a.beOnly || a.q1 === 0 ? "Cả lệnh (không chốt được)" : a.partDone ? `${restPct(a)}% còn lại` : `Sau khi chốt ${partPct(a)}%`}:</b> {a.tpMan ? <>chốt lời toàn bộ đặt tay ở <b>{fmtPx(a.tpMan)}</b></> : "không đặt mức chốt lời cố định"} — {a.slLock ? <>cắt lỗ <b>khoá</b> ở {fmtPx(a.sl)} (bot không tự dời)</> : <>cắt lỗ trên sàn tự dời theo {a.side === 1 ? "đáy" : "đỉnh"} 20 nến H4 sau mỗi nến đóng{a.partDone ? " (đã về hoà vốn trở lên)" : ""}</>}, giữ tới khi chạm {a.tpMan ? "chốt lời hoặc cắt lỗ" : "cắt lỗ"}.</div>}
-            {a.stage === "open" && a.sw3 && isOwner && <PosEdit a={a} cmd={cmd} mark={livePx[a.sym]?.c || st.posPnl?.[a.sym]?.mark} onSent={(t) => { setFastUntil(Date.now() + 120000); setNote({ t: "Đã gửi lệnh sửa — bot nhận trong vài giây." }); logBot(t); reload?.(); }} />}
+            {isOwner && <PosClose a={a} cmd={cmd} live={st.mode === "live"} pnl={a.stage === "open" ? (total ?? u ?? null) : null} mark={livePx[a.sym]?.c || st.posPnl?.[a.sym]?.mark} onSent={(t) => { setFastUntil(Date.now() + 120000); setNote({ t: "Đã gửi lệnh đóng — bot xử lý trong vài giây." }); logBot(t); reload?.(); }} />}
+            {a.stage === "open" && a.sw3 && isOwner && !posClosing(a, cmd) && <PosEdit a={a} cmd={cmd} mark={livePx[a.sym]?.c || st.posPnl?.[a.sym]?.mark} onSent={(t) => { setFastUntil(Date.now() + 120000); setNote({ t: "Đã gửi lệnh sửa — bot nhận trong vài giây." }); logBot(t); reload?.(); }} />}
             </div>}
           </div>
         ); })}</div> : <div className="py-3 text-center text-[12px] text-slate-400">Chưa có lệnh — bot đang chờ tín hiệu đạt đủ luật (trung bình vài lệnh mỗi tuần). Lệnh chờ / đang chạy sẽ hiện ngay tại đây.
@@ -319,7 +323,7 @@ export default function CoinLive({ active }) {
       </Card>
 
       {(() => { // Hoạt động gần đây (như tab Demo): vào lệnh / chốt / dời cắt lỗ / đóng — đầy đủ ở "Nhật ký bot"
-        const feed = (st.events || []).filter((e) => ["placed", "open", "close", "partial", "moveSl", "be", "expired"].includes(e.ev) && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")).slice(0, 8);
+        const feed = (st.events || []).filter((e) => ["placed", "open", "close", "partial", "moveSl", "be", "expired", "cancel"].includes(e.ev) && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")).slice(0, 8);
         return (
           <Card className="!p-3">
             <Title icon={Activity}>Hoạt động gần đây</Title>
@@ -911,6 +915,37 @@ function PushHint() {
   );
 }
 
+// 06/12 sếp: "bổ sung tính năng đóng vị thế từng lệnh trên bot". Ghi command.manual[id] = { at, close: true } → bot đóng MARKET đúng khối lượng
+// trên sàn (hoặc huỷ lệnh chờ), dọn SL/TP, ghi lịch sử "Đóng tay từ app"; kết quả ở status.manDone[id] (lệnh đã đóng thì biến khỏi danh sách).
+// Bot bỏ qua lệnh gửi > 10 phút; sàn từ chối thì giữ nguyên SL/TP.
+const posClosing = (a, cmd) => { const m = cmd?.manual?.[a.id]; return !!(m?.close && Number(m.at) > (a.manualAt || 0) && Date.now() - Number(m.at) < 10 * 60000); };
+function PosClose({ a, cmd, live, pnl, mark, onSent }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const isOpen = a.stage === "open", wait = posClosing(a, cmd), m = cmd?.manual?.[a.id];
+  const ack = !wait && m?.close && a.manAck?.close && a.manAck.at === Number(m.at) ? a.manAck : null; // còn trong danh sách = bot không đóng được
+  const qty = a.filledQty || a.qty || 0, R = pnl != null && a.riskUsd > 0 ? pnl / a.riskUsd : null;
+  const go = async () => {
+    const msg = isOpen
+      ? `Đóng lệnh ${a.coin} (${a.side === 1 ? "MUA" : "BÁN"}) ngay?\nBot đóng ${fmtQty(qty)} ${a.coin} bằng giá THỊ TRƯỜNG${mark ? ` (~${fmtPx(mark)})` : ""} rồi huỷ cắt lỗ / chốt lời của lệnh này.${pnl != null ? `\nĐang ${pnl >= 0 ? "lãi" : "lỗ"} ~${fmtUsd(Math.abs(pnl))}${R != null ? ` (${fmtR(R)})` : ""} — số chốt thật theo giá lúc khớp, có thể trượt giá.` : ""}\nCác lệnh khác giữ nguyên, bot vẫn chạy.${live ? "\n⚠ TIỀN THẬT." : ""}`
+      : `Huỷ lệnh chờ ${a.coin} (${a.side === 1 ? "MUA" : "BÁN"}) @ ${fmtPx(a.lim)}?\nBot huỷ lệnh chờ vào trên sàn (nếu đã khớp một phần thì đóng luôn phần đó). Bot vẫn chạy với tín hiệu mới.`;
+    if (!(await ask(msg, { ok: isOpen ? "Đóng lệnh" : "Huỷ lệnh chờ", danger: true }))) return;
+    setBusy(true); setErr("");
+    const at = Date.now();
+    const { error } = await mergeCmd((base) => ({ manual: { ...Object.fromEntries(Object.entries(base.manual || {}).filter(([, v]) => at - Number(v?.at || 0) < 7 * 86400000)), [a.id]: { close: true, at, sym: a.sym, mark: mark || null } } }), cmd);
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    onSent?.(isOpen ? `Đóng tay ${a.coin}${pnl != null ? ` (đang ${fmtUsdSigned(pnl)})` : ""}` : `Huỷ lệnh chờ ${a.coin}`);
+  };
+  return (
+    <div className="mt-1.5">
+      {wait && <div className="mb-1 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11.5px] text-amber-700"><Loader2 size={12} className="animate-spin" /> Đã gửi lệnh {isOpen ? "đóng" : "huỷ"} — chờ bot xử lý trên sàn (vài giây; máy bot tắt quá 10 phút thì bot bỏ qua)…</div>}
+      {ack && <div className={`mb-1 rounded-lg px-2 py-1 text-[11.5px] leading-snug ${ack.ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}><b>{ack.ok ? "✓" : "✖ Bot chưa đóng được:"}</b> {ack.msg}</div>}
+      {err && <div className="mb-1 rounded-lg bg-rose-50 px-2 py-1 text-[11.5px] font-semibold text-rose-700">{err}</div>}
+      {!wait && <button type="button" onClick={go} disabled={busy} className="flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50">{busy ? <Loader2 size={12} className="animate-spin" /> : <XOctagon size={13} />}{isOpen ? "Đóng lệnh này" : "Huỷ lệnh chờ"}</button>}
+    </div>
+  );
+}
+
 // 06/12 sếp duyệt: sửa SL / chốt 20% / chốt lời toàn bộ / khoá SL ngay trên app. Ghi command.manual[id] → bot kiểm an toàn rồi đặt lại trên sàn,
 // trả kết quả qua status.active[sym].manAck. App kiểm trước bằng đúng hàm của bot (lib/botManual.js) để báo lỗi ngay.
 function PosEdit({ a, cmd, mark, onSent }) {
@@ -918,7 +953,7 @@ function PosEdit({ a, cmd, mark, onSent }) {
   const canTp1 = !a.partDone && a.q1 > 0;
   const init = () => ({ sl: a.sl != null ? fmtPx(a.sl) : "", tp1: canTp1 ? fmtPx(a.tp) : "", tp: a.tpMan ? fmtPx(a.tpMan) : "", lock: !!a.slLock }); // điền sẵn kiểu Việt (56.437,4)
   const [f, setF] = useState(init);
-  const sent = cmd?.manual?.[a.id], waiting = sent && Number(sent.at) > (a.manualAt || 0) && Date.now() - Number(sent.at) < 180000;
+  const sent0 = cmd?.manual?.[a.id], sent = sent0?.close ? null : sent0, waiting = sent && Number(sent.at) > (a.manualAt || 0) && Date.now() - Number(sent.at) < 180000;
   const ack = a.manAck && sent && a.manAck.at === Number(sent.at) ? a.manAck : null;
   const ref = mark || a.lim; // số mơ hồ (50.000) → chọn cách đọc gần giá hiện tại
   const pv = (v) => parsePx(v, ref), slP = pv(f.sl), tp1P = pv(f.tp1), tpP = pv(f.tp);

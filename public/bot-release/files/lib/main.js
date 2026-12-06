@@ -3,6 +3,7 @@
 // - Mỗi tín hiệu = LỆNH CHỜ (limit) ở giá đóng nến tín hiệu, hết hạn 3 nến chưa khớp → huỷ. Khớp → đặt SL (Stop-Market) + TP (Take-Profit-Market) đóng toàn bộ vị thế.
 // - Quản lý rủi ro: % vốn/lệnh, tối đa N vị thế, 1 vị thế/cặp, đòn bẩy trần, dừng ngày khi lỗ X%, đóng khi giữ quá lâu (time stop).
 // - Dừng khẩn: tạo file data/STOP (hoặc lệnh "Dừng" từ app) → huỷ lệnh chờ, không mở lệnh mới (vị thế đang mở giữ nguyên SL/TP).
+// - "Đóng / huỷ từng lệnh" từ app (command.manual[id].close): đóng MARKET đúng KL trên sàn hoặc huỷ lệnh chờ (manualClose).
 // - "Đóng tất cả" từ app (command.closeAllAt): huỷ mọi lệnh + đóng vị thế các cặp của bot trong ví Futures (KHÔNG đụng Spot).
 // - Báo về app: trạng thái (dòng 'status'), lịch sử lệnh đã đóng (dòng 'history'), thông báo đẩy về điện thoại (qws-send-push).
 // Chạy: npm start · thử không đặt lệnh: npm run dry · 1 vòng: npm run once
@@ -567,13 +568,53 @@ async function placeTpMan(symbol, a) {
   const r = await ex.conditional({ symbol, side: closeSide(a.side), type: "TAKE_PROFIT_MARKET", stopPrice: a.tpMan, clientId: a.tpManCid });
   a.tpManRef = r.algoId || r.orderId; a.tpManKind = r.kind;
 }
-async function applyManual(cmd) {
+// 06/12: ĐÓNG / HUỶ TỪNG LỆNH từ app (command.manual[id] = { at, close: true }).
+// Vị thế đang mở → đóng MARKET reduceOnly đúng khối lượng trên sàn rồi dọn SL/TP (closed). Lệnh chờ vào → huỷ (khớp một phần thì đóng luôn phần đã khớp).
+// Lệnh gửi > 10 phút (máy bot tắt/mất mạng) → bỏ qua cho an toàn. Sàn từ chối → giữ nguyên SL/TP, KHÔNG bỏ trống bảo vệ.
+const posAmt = async (symbol) => Number((await ex.positions()).find((p) => p.symbol === symbol)?.positionAmt) || 0;
+async function manualClose(symbol, a, m, posMap, ack) {
+  if (now() - Number(m.at) > 10 * 60000) return ack(false, "Lệnh đóng gửi từ hơn 10 phút trước (máy bot tắt / mất mạng?) — bỏ qua cho an toàn, bấm lại nếu vẫn muốn đóng");
+  const what = a.stage === "open" ? "đóng vị thế" : "huỷ lệnh chờ";
+  if (DRY) { ack(true, `[thử] đã ${what}`); journal({ ev: a.stage === "open" ? "close" : "cancel", ...a, reason: "Đóng tay từ app", why: "Huỷ tay từ app" }); delete S.active[symbol]; delete posMap[symbol]; return; }
+  if (a.stage !== "open") await ex.cancel(symbol, a.entryCid).catch(() => {}); // huỷ lệnh chờ trước để không khớp thêm
+  const amt = await posAmt(symbol);
+  if (amt) {
+    a.closeWhy = "Đóng tay từ app";
+    try { await ex.marketClose({ symbol, side: amt > 0 ? "SELL" : "BUY", quantity: Math.abs(amt) }); }
+    catch (e) {
+      delete a.closeWhy;
+      if (a.stage !== "open") await protect(symbol, a, Math.abs(amt), "khớp một phần, huỷ tay").catch(() => {}); // phần đã khớp vẫn phải có SL
+      return ack(false, `Sàn từ chối lệnh đóng: ${e.message} — vị thế vẫn mở, SL/TP giữ nguyên`);
+    }
+    await sleep(1500); // chờ sàn chốt khớp
+    const left = await posAmt(symbol).catch(() => null);
+    if (left) { delete a.closeWhy; if (a.stage !== "open") await protect(symbol, a, Math.abs(left), "khớp một phần, huỷ tay").catch(() => {}); return ack(false, `Đã gửi lệnh đóng nhưng sàn vẫn còn vị thế ${left} — bot giữ SL/TP, bấm đóng lại hoặc kiểm tra Binance`); }
+    if (!a.openedAt) a.openedAt = a.placedAt || now();
+    ack(true, `Đã đóng vị thế ${Math.abs(amt)} ${a.coin} theo giá thị trường`);
+    delete posMap[symbol];
+    await closed(symbol, a, "Đóng tay từ app").catch((e) => log(`Lỗi ghi kết quả ${a.coin}: ${e.message} — vòng sau ghi lại`));
+    return;
+  }
+  if (a.stage === "open") { ack(true, "Vị thế đã đóng trên sàn từ trước (chạm SL/TP) — bot ghi kết quả"); delete posMap[symbol]; await closed(symbol, a).catch((e) => log(`Lỗi ghi kết quả ${a.coin}: ${e.message}`)); return; }
+  await ex.cancelAll(symbol).catch(() => {});
+  for (const x of await ex.openAlgo(symbol).catch(() => [])) await ex.cancelAlgo(x.algoId).catch(() => {});
+  ack(true, "Đã huỷ lệnh chờ vào");
+  journal({ ev: "cancel", ...a, why: "Huỷ tay từ app" });
+  note(`✖ ${a.coin}: đã huỷ lệnh chờ`, `Huỷ tay từ app · ${modeLbl(a.mode)}`, `qws-bot-cancel-${a.id}`);
+  delete S.active[symbol];
+}
+async function applyManual(cmd, posMap = {}) {
   const M = cmd?.manual; if (!M || typeof M !== "object") return false;
   let did = false;
   for (const [symbol, a] of Object.entries(S.active)) {
     const m = M[a.id]; if (!m || !(Number(m.at) > (a.manualAt || 0))) continue;
     a.manualAt = Number(m.at); did = true;
-    const ack = (ok, msg) => { a.manAck = { at: a.manualAt, ok, msg, doneAt: now() }; log(`${ok ? "✍" : "✖"} ${a.coin} sửa tay: ${msg}`); };
+    const ack = (ok, msg) => {
+      a.manAck = { at: a.manualAt, ok, msg, doneAt: now(), close: !!m.close };
+      S.manDone = Object.fromEntries([...Object.entries(S.manDone || {}), [a.id, { ...a.manAck, coin: a.coin }]].slice(-20)); // lệnh đã đóng thì a bị xoá → app đọc kết quả ở đây
+      log(`${ok ? "✍" : "✖"} ${a.coin} ${m.close ? "đóng tay" : "sửa tay"}: ${msg}`);
+    };
+    if (m.close) { try { await manualClose(symbol, a, m, posMap, ack); } catch (e) { ack(false, `Lỗi khi đóng: ${e.message} — kiểm tra Binance`); } continue; }
     if (a.stage !== "open") { ack(false, "Lệnh chưa khớp — chỉ sửa được lệnh đang mở"); continue; }
     if (!a.sw3) { ack(false, "Lệnh kiểu cũ (không phải SW3) — chưa hỗ trợ sửa tay"); continue; }
     try {
@@ -781,10 +822,10 @@ async function cycle(state) {
     save();
   }
   state.stopped = !!stop;
-  const sendStatus = (f) => pushStatus({ ...base, cfgSummary: cfgSummary(), closeAllHandled: S.closeAllHandled || 0, histCount: HIST.length, waiting: null, rules: cfgSrc, stopped: !!stop, risk: RISK, maxOpen: MAX_OPEN, dailyStop: DAILY_STOP, active: S.active, lastScan: state.lastScan || null, lossRun: lossRun(), riskNow: riskNow(), learnFrom: demoStart, followDemo: appCfg.followDemo !== false, positions: posMap, events: (S.events || []).slice(0, 40), test: S.test || null, wallet, posPnl, push: lastPush_ }, f).catch(() => {});
+  const sendStatus = (f) => pushStatus({ ...base, cfgSummary: cfgSummary(), closeAllHandled: S.closeAllHandled || 0, histCount: HIST.length, waiting: null, rules: cfgSrc, stopped: !!stop, risk: RISK, maxOpen: MAX_OPEN, dailyStop: DAILY_STOP, active: S.active, lastScan: state.lastScan || null, lossRun: lossRun(), riskNow: riskNow(), learnFrom: demoStart, followDemo: appCfg.followDemo !== false, positions: posMap, events: (S.events || []).slice(0, 40), test: S.test || null, wallet, posPnl, push: lastPush_, manDone: S.manDone || {} }, f).catch(() => {});
   if (urgent) await sendStatus("now"); // 14/11: vừa xử lý Dừng / Chạy lại / Đóng hết → báo app NGAY (không đợi quét tín hiệu + giới hạn 30 giây)
   if (!DRY && Number(cmd?.testTradeAt) > (S.testHandled || 0)) await startTest(Number(cmd.testTradeAt), posMap, stop);
-  if (await applyManual(cmd).catch((e) => { log("Lỗi sửa tay:", e.message); return false; })) await sendStatus("now"); // sửa SL/TP từ app → báo kết quả ngay
+  if (await applyManual(cmd, posMap).catch((e) => { log("Lỗi sửa tay:", e.message); return false; })) await sendStatus("now"); // sửa SL/TP / đóng từng lệnh từ app → báo kết quả ngay
   await manage(posMap);
   const closedBar = Math.floor(now() / 300000); // mỗi nến M5 đóng (+8s cho sàn chốt nến) → quét tín hiệu
   let raw = null;

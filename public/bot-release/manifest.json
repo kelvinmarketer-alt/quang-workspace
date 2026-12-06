@@ -1,7 +1,7 @@
 {
-  "sha": "e208706ca8c4b2466b569b5efa15be3eb20292f9",
-  "date": "2026-12-06T09:49:20+07:00",
-  "msg": "Sửa SL/TP thủ công từ app: command.manual[id] → kiểm an toàn (đúng phía giá, cách ≥0,1%, lỗ ≤2R), đặt lại SL/chốt 20%/TP toàn bộ trên sàn, khoá SL (không dời theo 20 nến), báo kết quả manAck; sàn từ chối → giữ lệnh cũ, không tự đóng",
+  "sha": "6b273540650757b489169eba12540f388d521e1a",
+  "date": "2026-12-06T17:34:00+07:00",
+  "msg": "Đóng / huỷ TỪNG lệnh từ app: command.manual[id].close → vị thế mở đóng MARKET reduceOnly đúng KL trên sàn rồi dọn SL/TP (lý do 'Đóng tay từ app'); lệnh chờ → huỷ (khớp một phần thì đóng phần đã khớp); lệnh gửi >10 phút bỏ qua; sàn từ chối/còn sót KL → giữ SL/TP, báo lỗi; kết quả status.manDone (lệnh đã đóng vẫn đọc được)",
   "files": [
     {
       "path": "README.md",
@@ -29,7 +29,7 @@
     },
     {
       "path": "lib/main.js",
-      "sha": "7fdc90379a3be1c8b9ed3e11839f08f835e4b2d5"
+      "sha": "65fc3322617c3aefa1c0c144b040ebaf1fe57f0e"
     },
     {
       "path": "lib/manual.js",
