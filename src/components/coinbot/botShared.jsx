@@ -86,6 +86,13 @@ export const EXIT_WHY = {
   "Hoà vốn (lệnh nhỏ, không chốt được)": "Khối lượng quá nhỏ để chốt 20% (làm tròn ra 0). Giá chạm mức chốt nên cắt lỗ dời về giá vào, sau đó giá quay lại → cả lệnh đóng hoà vốn.",
   "Dời SL khoá lời (lệnh nhỏ, không chốt được)": "Khối lượng quá nhỏ để chốt 20%. Cắt lỗ dời về hoà vốn rồi theo xu hướng; giá quay đầu chạm mức đã khoá lời → cả lệnh đóng có lãi.",
 };
+// 06/12: lý do có % chốt khác 20% (phiên cũ 1/3, 33%…) trước không khớp bảng → mục "Vì sao đóng" trống. Quy về mẫu 20% rồi thay đúng %.
+export function exitWhyText(t) {
+  const r = String(t?.reason || ""), k = r.replace(/Chốt (?:\d+%|1\/3)/, "Chốt 20%");
+  const txt = EXIT_WHY[r] || EXIT_WHY[k];
+  if (!txt) return /tay|tất cả/i.test(r) ? "Lệnh do sếp đóng tay trong app, không phải bot tự đóng theo luật." : "";
+  return EXIT_WHY[r] ? txt : txt.replace(/\b20%/g, `${partPct(t)}%`).replace(/\b80%/g, `${restPct(t)}%`);
+}
 export function TradeWhy({ t, lv, wide = false }) {
   if (t.setup !== "SW3" || !t.why3) return t.why3 ? <div className="text-[11.5px] text-slate-500">Tiêu chí lúc vào: {t.why3}</div> : null;
   const m = (re) => (t.why3.match(re) || [])[1];
@@ -108,7 +115,7 @@ export function TradeWhy({ t, lv, wide = false }) {
         {g && <li>Chốt lời kỳ vọng <b>{px(g.avg)}</b> (+1,5R) = mức trung bình phần còn lại đóng ở trong 2.100 lệnh quá khứ; 1/10 lệnh chạy tới <b>{px(g.far)}</b> (+3,8R). Chỉ để tham khảo, không phải lệnh trên sàn.</li>}
       </ul></div>
       <div className={sec}><b className="text-slate-800">3. {t.exitAt ? "Vì sao đóng lệnh" : "Lệnh sẽ đóng khi nào"}</b>
-        {t.exitAt ? <p className="mt-1"><b>{viReason(t.reason)}</b> @ {px(t.exit)} · {dt(t.exitAt)}<br />{EXIT_WHY[t.reason] || ""}</p>
+        {t.exitAt ? <p className="mt-1"><b>{viReason(t.reason)}</b> @ {px(t.exit)} · {dt(t.exitAt)}<br />{exitWhyText(t)}</p>
           : <ul className="mt-1 list-disc space-y-0.5 pl-4"><li>Giá chạm cắt lỗ <b>{px(t.curSl)}</b>{t.be ? " (đã hoà vốn — không lỗ)" : " → lỗ tối đa 1R"}.</li>{!t.part && <li>Hoặc chạm <b>{px(t.tp)}</b> thì chốt {partPct(t)}% trước, phần còn lại chạy tiếp.</li>}<li>Không có giới hạn thời gian — giữ tới khi xu hướng gãy.</li></ul>}
       </div>
     </div>

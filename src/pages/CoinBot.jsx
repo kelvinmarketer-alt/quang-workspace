@@ -17,6 +17,7 @@ import { BotChart } from "../components/coinbot/BotChart.jsx";
 import { EDIT_TFS, FollowNote, Num, OpenCard, SignalFunnel, Title, TradeWhy, ago, confirmLiveFollow, dt, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
 // 03/12: Demo tải nhanh hơn — phần chỉ cần khi bấm (tab Lịch sử / Thống kê / Tối ưu, biểu đồ vốn recharts, form cài đặt) tách file tải lười
 const BotEquity = lazy(() => import("../components/coinbot/BotEquity.jsx"));
+import { MarketWhy } from "../components/coinbot/TradeWhyModal.jsx";
 const BotHistoryTab = lazy(() => import("../components/coinbot/BotHistoryTab.jsx"));
 const BotStatsTab = lazy(() => import("../components/coinbot/BotStatsTab.jsx"));
 const BotOptTab = lazy(() => import("../components/coinbot/BotOptTab.jsx"));
@@ -426,7 +427,7 @@ export default function CoinBot({ active: visible = true }) {
           <div className="px-3 pt-1 text-[11px] text-slate-400 sm:hidden">{sel.coin} {TFS[sel.tf]?.label} · ▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</div>
           <BotChart coin={sel.coin} tf={sel.tf} startAt={session.startAt} rawAt={res.at} trades={chartTrades} pending={chartPending} live={live} ver={ver} focus={focus && focus.coin === sel.coin && focus.tf === sel.tf ? focus : null} trail={raw?.sw3Levels} />
           {focus && <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-100 bg-indigo-50/50 px-3 py-2 text-[12px]">{side(focus.side)}<b>{focus.coin} {TFS[focus.tf].label}</b><span className="text-slate-500">{setupName(focus.setup)}</span><span className="tabular-nums">vào {px(focus.entry)} · cắt lỗ {px(focus.sl)} · {tpLbl(focus)} {px(focus.tp)}</span><span className={`font-extrabold ${tone(focus.r ?? focus.uR)}`}>{focus.exitAt ? `${viReason(focus.reason)} ${rr(focus.r)}` : `đang mở ${rr(focus.uR)}`}</span><button onClick={() => setFocus(null)} className="ml-auto text-[11px] font-bold text-indigo-600">Bỏ chọn</button>{histScroll.current > 0 && <button onClick={backToHistory} className="rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-indigo-600 ring-1 ring-indigo-100">← Về lịch sử</button>}</div>}
-          {focus && focus.setup === "SW3" && <div className="border-t border-slate-100 bg-indigo-50/30 px-3 py-2"><TradeWhy t={focus} lv={focus.exitAt ? null : raw?.sw3Levels?.[focus.coin]} wide /></div>}
+          {focus && focus.setup === "SW3" && <div className="border-t border-slate-100 bg-indigo-50/30 px-3 py-2"><TradeWhy t={focus} lv={focus.exitAt ? null : raw?.sw3Levels?.[focus.coin]} wide /><div className="mt-2"><MarketWhy t={focus} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} /></div></div>}
         </Card>
 
         {open.length > 0 && (
@@ -470,7 +471,7 @@ export default function CoinBot({ active: visible = true }) {
         </>)}
 
         {tab === "history" && (<>
-        <Suspense fallback={tabFb}><BotHistoryTab P={P} res={res} cfg={cfg} isBase={isBase} raw={raw} active={active} status={status} focus={focus} vnd={vnd} showOnChart={showOnChart} filter={filter} setFilter={setFilter} hStream={hStream} setHStream={setHStream} hMonth={hMonth} setHMonth={setHMonth} showN={showN} setShowN={setShowN} /></Suspense>
+        <Suspense fallback={tabFb}><BotHistoryTab P={P} res={res} cfg={cfg} isBase={isBase} raw={raw} active={active} status={status} focus={focus} vnd={vnd} showOnChart={showOnChart} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} filter={filter} setFilter={setFilter} hStream={hStream} setHStream={setHStream} hMonth={hMonth} setHMonth={setHMonth} showN={showN} setShowN={setShowN} /></Suspense>
         </>)}
 
         {tab === "stats" && (<>

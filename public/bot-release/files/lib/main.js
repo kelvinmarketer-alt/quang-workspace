@@ -318,6 +318,7 @@ async function closed(symbol, a, why = null) {
     testStep(ok ? "Gửi thông báo về điện thoại: OK" : `Gửi thông báo về điện thoại LỖI (${lastPush_?.status ?? "?"}) — kiểm tra SUPABASE_SERVICE_KEY / hàm qws-send-push`, ok);
     if (S.test) S.test.closed = true;
   } else note(cT, cB, `qws-bot-close-${a.id}`);
+  noFollow(a.id);
   delete S.active[symbol];
 }
 
@@ -348,6 +349,7 @@ async function scan(posMap, halted) {
   // dọn danh sách đã xử lý (> 2 ngày)
   for (const [k, t] of Object.entries(S.handled)) if (now() - t > 2 * 86400000) delete S.handled[k];
   for (const [k, t] of Object.entries(S.haltSeen || {})) if (now() - t > 2 * 86400000) delete S.haltSeen[k];
+  for (const [k, t] of Object.entries(S.traded || {})) if (now() - t > 60 * 86400000) delete S.traded[k]; // lệnh Demo SW3 hiếm khi giữ > 60 ngày
   save();
   return raw;
 }
@@ -419,6 +421,9 @@ async function placeSW3(p, symbol) {
 // 07/11 (sếp: "Demo chạy thì testnet cũng phải có lệnh"): lệnh Demo ĐANG MỞ mà bot chưa có (tín hiệu trước lúc bật bot / bot tắt lúc tín hiệu)
 // → vào thị trường theo, SL = SL hiện tại của Demo, mức chốt một phần = cùng mức giá Demo. Bỏ nếu giá đã tới mức chốt hoặc còn cách SL < 0,3R gốc.
 // Mỗi lệnh Demo chỉ theo 1 lần (S.traded); tắt bằng config.followOpen = false.
+// 06/12/2026: lệnh bot thật ĐÃ ĐÓNG (chạm SL/TP, đóng tay, đóng tất cả) hoặc lệnh chờ bị huỷ tay → đánh dấu để "theo lệnh Demo đang mở"
+// KHÔNG mở lại chính lệnh đó khi Demo vẫn còn giữ (trước: đóng tay xong ~5 phút sau có thể bị mở lại nếu bật followOpen).
+function noFollow(id) { if (id) (S.traded ||= {})[id] = now(); }
 async function followDemoOpen(raw, posMap) {
   S.traded ||= {}; S.followSkip ||= {};
   const open = (raw.trades || []).filter((t) => t.setup === "SW3" && t.entryAt && t.exitAt == null);
@@ -601,6 +606,7 @@ async function manualClose(symbol, a, m, posMap, ack) {
   ack(true, "Đã huỷ lệnh chờ vào");
   journal({ ev: "cancel", ...a, why: "Huỷ tay từ app" });
   note(`✖ ${a.coin}: đã huỷ lệnh chờ`, `Huỷ tay từ app · ${modeLbl(a.mode)}`, `qws-bot-cancel-${a.id}`);
+  noFollow(a.id);
   delete S.active[symbol];
 }
 async function applyManual(cmd, posMap = {}) {
@@ -720,6 +726,7 @@ async function closeAll(at, posMap) {
     await Promise.all(Object.entries(S.active).map(async ([symbol, a]) => {
       if (left[symbol]) return; // còn vị thế → giữ để bot tiếp tục bảo vệ SL/TP
       if (a.stage === "open" || posMap[symbol]) { if (!a.openedAt) a.openedAt = a.placedAt || now(); await closed(symbol, a, "Đóng tất cả").catch((e) => log(`Lỗi ghi kết quả ${symbol}:`, e.message)); }
+      noFollow(a.id);
       delete S.active[symbol];
     }));
     for (const symbol of Object.keys(left)) if (!errs.some((e) => e.startsWith(`${symCoin(symbol)}:`))) errs.push(`${symCoin(symbol)}: vẫn còn vị thế ${left[symbol]}`);

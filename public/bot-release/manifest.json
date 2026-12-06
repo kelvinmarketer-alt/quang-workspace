@@ -1,7 +1,7 @@
 {
-  "sha": "d548f12f1678b9f2159e39c8ab57e4b99280676d",
-  "date": "2026-12-06T17:53:01+07:00",
-  "msg": "Đóng tất cả nhanh hơn (~15 giây → ~2 giây trên sàn giả lập trễ 150ms/lần gọi): bắn lệnh đóng MARKET mọi vị thế CÙNG LÚC, huỷ lệnh treo song song (6 cặp/lần), dò vị thế 0,3 giây/lần thay vì chờ cứng 1,5 giây, ghi kết quả song song; closed() đọc lãi/lỗ song song với dọn lệnh; đóng từng lệnh cũng bỏ chờ cứng. Giữ nguyên luật an toàn: cặp đóng lỗi vẫn giữ SL/TP",
+  "sha": "278cbf30eb914608290ae404b9d6f57a257fadfc",
+  "date": "2026-12-06T20:38:53+07:00",
+  "msg": "Đóng tay / đóng tất cả / chạm SL-TP rồi thì KHÔNG 'theo lệnh Demo đang mở' lại chính lệnh đó (noFollow → S.traded): trước, nếu bật followOpen, đóng tay xong ~5 phút sau bot có thể mở lại vì Demo vẫn giữ lệnh; lệnh chờ huỷ tay cũng đánh dấu; dọn S.traded > 60 ngày",
   "files": [
     {
       "path": "README.md",
@@ -29,7 +29,7 @@
     },
     {
       "path": "lib/main.js",
-      "sha": "a5973d10cc6c284e8d6c34d69c6923982f09c1ad"
+      "sha": "e00f9735c59032ee22d91907ae82c178580908b6"
     },
     {
       "path": "lib/manual.js",
