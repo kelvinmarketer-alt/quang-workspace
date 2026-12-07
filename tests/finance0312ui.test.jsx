@@ -27,27 +27,31 @@ const ACC = [
 ];
 
 describe("Tài sản · tự đồng bộ số dư các quỹ cá nhân", () => {
-  it("cộng quỹ Techcombank + MoMo (bỏ quỹ thành viên), bỏ khoản ngân hàng nhập tay cũ, ghi mốc sau khi đã đọc quỹ", async () => {
+  it("cộng mọi quỹ (Techcombank + MoMo + quỹ thành viên), gỡ khoản ngân hàng nhập tay cũ sau khi đã đọc quỹ", async () => {
     H.data = { accounts: [...ACC, { tail: "mm1", bank: "MOMO", name: "Tiết kiệm 2", kind: "group", opening_balance: 85_000_000, opening_at: "2026-12-01T03:00:00.000Z" }], txs: [], days: 120 };
-    const snapAssets = vi.fn();
-    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "Tiết kiệm cũ nhập tay", type: "bank", amount: 999_000_000 }, { id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn() });
+    const snapAssets = vi.fn(), deleteAsset = vi.fn(), setToast = vi.fn();
+    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "Tiết kiệm cũ nhập tay", type: "bank", amount: 999_000_000 }, { id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn(), deleteAsset, setToast });
     const A = (await import("../src/pages/Assets.jsx")).default;
     await mount(<A />);
     expect(screen.getByText("Quỹ cá nhân · tự đồng bộ")).toBeTruthy();
     expect(screen.getAllByText("Tiết kiệm 2").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/85\.000\.000/).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Quỹ nhóm")).toBeNull(); // quỹ thành viên không cộng
+    expect(screen.getAllByText("Quỹ nhóm").length).toBeGreaterThan(0); // quỹ thành viên cũng cộng
     expect(screen.queryByText("Tiết kiệm cũ nhập tay")).toBeNull(); // khoản ngân hàng nhập tay cũ không còn hiện / không cộng
-    expect(screen.getAllByText(/99\.345\.678/).length).toBeGreaterThan(0); // 12.345.678 + 2.000.000 + 85.000.000 + 5.000.000 tiền két
+    expect(deleteAsset).toHaveBeenCalledTimes(1);
+    expect(deleteAsset).toHaveBeenCalledWith("a1"); // chỉ gỡ khoản loại ngân hàng, giữ Tiền két
+    expect(setToast).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Tiết kiệm cũ nhập tay") }));
+    expect(screen.getAllByText(/113\.345\.678/).length).toBeGreaterThan(0); // 12.345.678 + 2.000.000 + 9.000.000 + 85.000.000 + 5.000.000 tiền két
   });
   it("chưa đọc được số dư quỹ → không ghi mốc tháng (tránh vết tụt giả)", async () => {
     H.pending = true;
-    const snapAssets = vi.fn();
-    DATA = makeData({ isOwner: true, assets: [{ id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn() });
+    const snapAssets = vi.fn(), deleteAsset = vi.fn();
+    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "TK cũ", type: "bank", amount: 9_000_000 }, { id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn(), deleteAsset });
     const A = (await import("../src/pages/Assets.jsx")).default;
     await mount(<A />);
     expect(screen.getByText(/Đang đọc số dư các quỹ/)).toBeTruthy();
     expect(snapAssets).not.toHaveBeenCalled();
+    expect(deleteAsset).not.toHaveBeenCalled(); // chưa đọc được quỹ thì chưa gỡ khoản nhập tay cũ
   });
   it("sửa chỉ ghi chú → chỉ gửi trường ghi chú (không đè số tiền máy khác vừa sửa)", async () => {
     const updateAsset = vi.fn();

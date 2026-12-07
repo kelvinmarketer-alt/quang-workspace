@@ -25,7 +25,7 @@ export const ASSET_TYPES = [
 ];
 const TYPE = Object.fromEntries(ASSET_TYPES.map((t) => [t.k, t]));
 // 07/12: tiền trong ngân hàng / tiết kiệm KHÔNG nhập tay nữa — tự lấy từ số dư các quỹ cá nhân (Techcombank + MoMo, tab Quỹ).
-// Khoản loại "bank" nhập từ trước (nếu còn sót) bị bỏ qua để không cộng trùng với số dư quỹ.
+// Khoản loại "bank" nhập từ trước bị gỡ khi trang mở (xem effect dọn bên dưới); trong lúc chưa gỡ vẫn bị bỏ qua để không cộng trùng với số dư quỹ.
 const isLegacyBank = (a) => a?.type === "bank";
 const num = (v) => Number(String(v ?? "").replace(/[^\d]/g, "")) || 0;
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
@@ -139,17 +139,27 @@ function useBankAccounts(enabled) {
 }
 
 export default function Assets() {
-  const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay } = useData();
+  const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay, setToast } = useData();
   const inv = useInvestTotal(!!isOwner, coins);
   const vnd = useUsdVnd();
   const investVnd = Math.round((Number(inv.usd) || 0) * vnd);
   const bank = useBankAccounts(!!isOwner);
-  // 07/12: số dư các quỹ cá nhân (Techcombank + MoMo, trừ quỹ thành viên) tự cộng vào tài sản — không nhập tay nữa
+  // 07/12: số dư mọi quỹ cá nhân (Techcombank + MoMo, gồm quỹ thành viên) tự cộng vào tài sản — không nhập tay nữa
   const funds = useMemo(() => ownFunds(bank.accounts), [bank.accounts]);
   const fundsVnd = useMemo(() => Math.round(ownFundsTotal(bank.accounts)), [bank.accounts]);
   const S = useMemo(() => assetSummary(assets, investVnd, fundsVnd), [assets, investVnd, fundsVnd]);
   const [modal, setModal] = useState(null);
   const [openLog, setOpenLog] = useState(null); // khoản đang xem lịch sử thay đổi
+
+  // 07/12: sếp yêu cầu bỏ các khoản "Ngân hàng / tiết kiệm" đã nhập tay (nay lấy từ quỹ). Chỉ dọn SAU khi đã đọc xong số dư quỹ,
+  // để tổng không tụt giữa chừng. Tên + số tiền cũ ghi trong thông báo.
+  useEffect(() => {
+    if (!isOwner || !bank.data) return;
+    const old = assets.filter(isLegacyBank);
+    if (!old.length) return;
+    old.forEach((a) => deleteAsset(a.id));
+    setToast?.({ text: `Đã gỡ ${old.length} khoản ngân hàng / tiết kiệm nhập tay (đã lấy từ quỹ): ${old.map((a) => `${a.name} ${formatShort(toAmount(a.amount))}`).join(" · ")}`, at: Date.now() });
+  }, [isOwner, bank.data, assets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ghi mốc tháng này khi số đầu tư đã tải xong (ví lỗi vẫn ghi phần nhập tay + coin nhập tay)
   // 03/12: chỉ ghi khi cần (shouldSnap) — trước giá coin nhảy mỗi phút là ghi lại khối dữ liệu
@@ -232,7 +242,7 @@ export default function Assets() {
               </div>
             ))}
             <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-sm font-extrabold text-slate-700">Cộng vào tổng tài sản</span><b className="tabular-nums text-sky-600">{formatVND(fundsVnd)}</b></div>
-            <p className="text-[11px] leading-relaxed text-slate-400">Lấy từ số dư các quỹ ở tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> (tài khoản thanh toán, quỹ nhóm sếp quản lý, quỹ MoMo). Quỹ thành viên không phải tiền của sếp nên không cộng. Đổi số dư ở tab Quỹ thì ở đây tự đổi theo.</p>
+            <p className="text-[11px] leading-relaxed text-slate-400">Lấy từ số dư các quỹ ở tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> (tài khoản thanh toán, quỹ nhóm, quỹ MoMo, quỹ thành viên). Đổi số dư ở tab Quỹ thì ở đây tự đổi theo.</p>
           </div>
         )}
       </Card>

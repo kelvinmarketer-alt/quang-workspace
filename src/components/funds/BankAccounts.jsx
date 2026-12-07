@@ -57,10 +57,9 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const snapList = useMemo(() => (sel ? txs.filter((t) => isSnap(t) && t.account_tail === sel).slice(0, 12) : []), [txs, sel]);
   const cIdx = useMemo(() => catIndex(txs), [txs]);
   const nameOf = useMemo(() => Object.fromEntries(accounts.map((a) => [a.tail, a.name])), [accounts]);
-  const live = accounts.filter((a) => a.kind !== "member");
-  const total = live.reduce((s, a) => s + (a.balance || 0), 0);
+  const total = accounts.reduce((s, a) => s + (a.balance || 0), 0); // 07/12: gồm cả quỹ thành viên — Tài sản cũng cộng đủ
   const memberTotal = accounts.filter((a) => a.kind === "member").reduce((s, a) => s + (a.balance || 0), 0);
-  const momoTotal = live.filter(isMomo).reduce((s, a) => s + (a.balance || 0), 0);
+  const momoTotal = accounts.filter(isMomo).reduce((s, a) => s + (a.balance || 0), 0);
   const lsn = data?.listener;
   const lsnOk = lsn && lsn.ok && Date.now() - new Date(lsn.updated_at) < 15 * 60_000;
   // 02/12: 14 ngày không có tin ngân hàng nào từ Zalo → đang cập nhật bằng ảnh / tay, đừng báo "Đang tự cập nhật" (gây hiểu nhầm)
@@ -208,7 +207,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
       <div className="flex flex-wrap items-end justify-between gap-2 px-3 sm:px-0">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Techcombank &amp; MoMo</h2>
-          <div className="mt-0.5 text-xs text-slate-500">Tổng tài khoản & quỹ sếp là chủ: <b className="text-slate-900">{formatVND(total)}</b>{momoTotal > 0 && <> (trong đó MoMo {formatShort(momoTotal)})</>}{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)} (không tính vào tiền của sếp)</>}</div>
+          <div className="mt-0.5 text-xs text-slate-500">Tổng các quỹ cá nhân (tự cộng vào Tài sản): <b className="text-slate-900">{formatVND(total)}</b>{momoTotal > 0 && <> · trong đó MoMo {formatShort(momoTotal)}</>}{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)}</>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {zaloRecent ? (

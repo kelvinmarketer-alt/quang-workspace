@@ -29,14 +29,14 @@ async function mount() {
 }
 
 describe("Quỹ MoMo trong Quỹ cá nhân", () => {
-  it("hiện nhóm 'Quỹ MoMo' riêng, nhãn MoMo (không có ••), tổng gồm MoMo nhưng không gồm quỹ thành viên", async () => {
+  it("hiện nhóm 'Quỹ MoMo' riêng, nhãn MoMo (không có ••), tổng gồm cả MoMo và quỹ thành viên", async () => {
     H.data = base();
     await mount();
     expect(screen.getByText("Quỹ MoMo (sếp là chủ quỹ)")).toBeTruthy();
     expect(screen.getByText("Tiết kiệm 2")).toBeTruthy();
     expect(screen.getByText("MoMo")).toBeTruthy();
     expect(screen.queryByText(/••mm1/)).toBeNull();
-    expect(screen.getAllByText(/86\.329\.739/).length).toBeGreaterThan(0); // 1.000.000 + 85.329.739
+    expect(screen.getAllByText(/95\.329\.739/).length).toBeGreaterThan(0); // 1.000.000 + 85.329.739 + 9.000.000
     expect(screen.getByText(/trong đó MoMo/)).toBeTruthy();
   });
   it("Thêm quỹ MoMo: bắt buộc tên + số dư; lưu với bank = MOMO, tail mm2, kind group", async () => {

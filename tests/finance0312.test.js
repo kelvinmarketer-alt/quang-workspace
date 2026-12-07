@@ -157,7 +157,7 @@ describe("Tài sản — tổng, cơ cấu, kiểm tra, lịch sử, gợi ý ng
     expect(parts.find((p) => p.k === "funds").v).toBe(50e6);
     expect(parts.map((p) => p.pct).reduce((a, b) => a + b)).toBe(100);
   });
-  it("07/12: tiền của sếp = mọi quỹ trừ quỹ thành viên, bỏ quỹ chưa có số dư; MoMo nhận biết qua bank", () => {
+  it("07/12: Tài sản cộng mọi quỹ cá nhân (gồm quỹ thành viên), bỏ quỹ chưa có số dư; MoMo nhận biết qua bank", () => {
     const v = [
       { tail: "9001", kind: "main", balance: 1_000_000 },
       { tail: "9005", kind: "group", balance: 7_000_000 },
@@ -165,8 +165,8 @@ describe("Tài sản — tổng, cơ cấu, kiểm tra, lịch sử, gợi ý ng
       { tail: "9003", kind: "member", balance: 9_000_000 },
       { tail: "9006", kind: "main", balance: null },
     ];
-    expect(ownFundsTotal(v)).toBe(93_329_739);
-    expect(ownFunds(v).map((x) => x.tail)).toEqual(["9001", "9005", "mm1"]);
+    expect(ownFundsTotal(v)).toBe(102_329_739);
+    expect(ownFunds(v).map((x) => x.tail)).toEqual(["9001", "9005", "mm1", "9003"]);
     expect(isMomo(v[2])).toBe(true); expect(isMomo(v[1])).toBe(false);
     expect(kindOf(v[2])).toBe("momo"); expect(kindOf(v[1])).toBe("group"); expect(kindOf({ bank: "MOMO", kind: "member" })).toBe("member");
     expect(nextMomoTail(v)).toBe("mm2"); expect(nextMomoTail([])).toBe("mm1");

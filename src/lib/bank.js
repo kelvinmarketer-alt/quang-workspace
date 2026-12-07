@@ -16,8 +16,9 @@ export function nextMomoTail(accounts) {
   while (used.has(`mm${i}`)) i++;
   return `mm${i}`;
 }
-// 07/12: tiền thật của sếp = mọi quỹ trừ quỹ thành viên (không phải tiền của sếp) — dùng cho Tài sản tự đồng bộ
-export const ownFunds = (views) => (views || []).filter((a) => a.kind !== "member" && a.balance != null);
+// 07/12: Tài sản tự đồng bộ = số dư TẤT CẢ quỹ cá nhân sếp theo dõi (tài khoản thanh toán, quỹ nhóm, quỹ MoMo, quỹ thành viên như "Tiết kiệm")
+// — các khoản "ngân hàng / tiết kiệm" sếp từng nhập tay chính là các quỹ này. Quỹ chưa có số dư thì bỏ qua.
+export const ownFunds = (views) => (views || []).filter((a) => a.balance != null);
 export const ownFundsTotal = (views) => ownFunds(views).reduce((s, a) => s + (Number(a.balance) || 0), 0);
 const VN = "Asia/Ho_Chi_Minh";
 export const vnDay = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: VN }); // YYYY-MM-DD giờ VN
