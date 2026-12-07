@@ -4,8 +4,9 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
 import { num } from "./fundUtil.js";
-import { KIND_LABEL, accountsView, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBankCached, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
+import { KIND_LABEL, MOMO, accountsView, isMomo, kindOf, nextMomoTail, tailLabel, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBankCached, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
+import MomoAddModal from "./MomoAddModal.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 
@@ -29,6 +30,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const [balEdit, setBalEdit] = useState(null); // { tail, value } — sửa số dư tay (chuyển giữa các quỹ của sếp ngân hàng không báo)
   const [balImg, setBalImg] = useState(false); // 02/12: cập nhật số dư các quỹ từ ảnh
   const [txImg, setTxImg] = useState(null); // 02/12: { tail } — thêm giao dịch từ ảnh / nhập tay
+  const [momoAdd, setMomoAdd] = useState(false); // 07/12: thêm quỹ MoMo
 
   // 02/12: đọc đủ tới tháng đang xem (trước cố định 120 ngày → lùi tháng cũ trống); tự tải lại 5 phút/lần (trước 1 phút)
   // 03/12: đọc qua bộ nhớ đệm dùng chung (lib/bank.js loadBankCached) — lùi/tiến tháng đã đọc đủ thì không gọi lại; bấm Tải lại / Thử lại = đọc mới
@@ -58,6 +60,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const live = accounts.filter((a) => a.kind !== "member");
   const total = live.reduce((s, a) => s + (a.balance || 0), 0);
   const memberTotal = accounts.filter((a) => a.kind === "member").reduce((s, a) => s + (a.balance || 0), 0);
+  const momoTotal = live.filter(isMomo).reduce((s, a) => s + (a.balance || 0), 0);
   const lsn = data?.listener;
   const lsnOk = lsn && lsn.ok && Date.now() - new Date(lsn.updated_at) < 15 * 60_000;
   // 02/12: 14 ngày không có tin ngân hàng nào từ Zalo → đang cập nhật bằng ảnh / tay, đừng báo "Đang tự cập nhật" (gây hiểu nhầm)
@@ -84,7 +87,23 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
     if (!(n >= 0) || value === "") return;
     const at = new Date().toISOString();
     setData((d) => ({ ...d, accounts: d.accounts.some((a) => a.tail === tail) ? d.accounts.map((a) => (a.tail === tail ? { ...a, opening_balance: n, opening_at: at } : a)) : [...d.accounts, { tail, name: `Tài khoản ••${tail}`, kind: "main", sort: 50, opening_balance: n, opening_at: at }] }));
-    try { await saveBalanceSnapshot(tail, n, at, "sửa tay", {}, cur); setToast?.({ text: `Đã cập nhật số dư ••${tail}` }); load(); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
+    try { await saveBalanceSnapshot(tail, n, at, "sửa tay", {}, cur); setToast?.({ text: `Đã cập nhật số dư ${cur?.name || "••" + tail}` }); load(); } catch (e) { setToast?.({ text: "Chưa lưu được số dư: " + e.message }); load(); }
+  };
+
+  // 07/12: thêm quỹ MoMo — ghi tài khoản (bank = MOMO) + 1 mốc số dư; sếp là chủ quỹ nên tính vào tiền của sếp
+  const addMomo = async ({ name, balance }) => {
+    const tail = nextMomoTail(data?.accounts);
+    const at = new Date().toISOString();
+    const sort = 30 + (data?.accounts || []).filter(isMomo).length;
+    const extra = { bank: MOMO, name, kind: "group", sort };
+    setData((d) => ({ ...d, accounts: [...d.accounts, { tail, ...extra, opening_balance: balance, opening_at: at }] }));
+    try { await saveBalanceSnapshot(tail, balance, at, "nhập tay", extra, null); setToast?.({ text: `Đã thêm quỹ MoMo "${name}"` }); load(true); } catch (e) { setToast?.({ text: "Chưa thêm được quỹ: " + e.message }); load(true); }
+  };
+  const hideFund = async (a) => {
+    if (!(await ask(`Ẩn quỹ "${a.name}" khỏi danh sách? Số dư quỹ này cũng thôi cộng vào Tài sản.`, { danger: true, ok: "Ẩn quỹ" }))) return;
+    setData((d) => ({ ...d, accounts: d.accounts.filter((x) => x.tail !== a.tail) }));
+    if (sel === a.tail) setSel(null);
+    try { await saveAccount(a.tail, { hidden: true }); setToast?.({ text: `Đã ẩn quỹ "${a.name}"` }); load(true); } catch (e) { setToast?.({ text: "Chưa ẩn được: " + e.message }); load(true); }
   };
 
   const delTx = async (t) => {
@@ -98,7 +117,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
 
   if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ ngân hàng…</div></Card>;
 
-  const groups = ["main", "group", "member"].map((k) => [k, accounts.filter((a) => a.kind === k)]).filter(([, a]) => a.length);
+  const groups = ["main", "group", "momo", "member"].map((k) => [k, accounts.filter((a) => kindOf(a) === k)]).filter(([, a]) => a.length);
 
   // 02/12: lịch sử chi tiêu đặt NGAY DƯỚI các TK thanh toán (trước nằm cuối, sau 13 thẻ quỹ → sếp không thấy)
   const historyCard = (
@@ -188,8 +207,8 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
     <section className="space-y-3" aria-label="Quỹ ngân hàng">
       <div className="flex flex-wrap items-end justify-between gap-2 px-3 sm:px-0">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Techcombank</h2>
-          <div className="mt-0.5 text-xs text-slate-500">Tổng tài khoản & quỹ nhóm sếp quản lý: <b className="text-slate-900">{formatVND(total)}</b>{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)}</>}</div>
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Techcombank &amp; MoMo</h2>
+          <div className="mt-0.5 text-xs text-slate-500">Tổng tài khoản & quỹ sếp là chủ: <b className="text-slate-900">{formatVND(total)}</b>{momoTotal > 0 && <> (trong đó MoMo {formatShort(momoTotal)})</>}{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)} (không tính vào tiền của sếp)</>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {zaloRecent ? (
@@ -199,6 +218,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600" title="14 ngày qua chưa nhận tin biến động số dư nào từ Zalo — số dư theo ảnh / nhập tay của sếp"><Camera size={12} /> Cập nhật bằng ảnh / nhập tay</span>
           )}
+          <button onClick={() => setMomoAdd(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-pink-50 px-2.5 py-1.5 text-[11px] font-bold text-pink-600 hover:bg-pink-100"><Plus size={13} /> Thêm quỹ MoMo</button>
           <button onClick={() => setBalImg(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Camera size={13} /> Cập nhật số dư từ ảnh</button>
           <button onClick={reload} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>
@@ -224,7 +244,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                     ) : (
                       <button onClick={() => setSel(on ? null : a.tail)} aria-pressed={on} className="min-w-0 text-left">
                         <div className="truncate text-sm font-extrabold text-slate-900">{a.name}</div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">••{a.tail}{a.unknown && " · tài khoản mới"}{a.tail === spendTail && <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600"><ShoppingBag size={10} /> Chi tiêu hằng ngày</span>}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{tailLabel(a)}{a.unknown && " · tài khoản mới"}{a.tail === spendTail && <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600"><ShoppingBag size={10} /> Chi tiêu hằng ngày</span>}</div>
                       </button>
                     )}
                     {edit?.tail !== a.tail && a.kind === "main" && <button onClick={() => setSpend(a.tail)} aria-pressed={a.tail === spendTail} aria-label={a.tail === spendTail ? "Bỏ đánh dấu tài khoản chi tiêu" : "Đặt làm tài khoản chi tiêu"} title={a.tail === spendTail ? "Bỏ đánh dấu tài khoản chi tiêu" : "Đặt làm tài khoản chi tiêu hằng ngày"} className={`shrink-0 rounded-lg p-1 hover:bg-rose-50 ${a.tail === spendTail ? "text-rose-500" : "text-slate-300 hover:text-rose-500"}`}><ShoppingBag size={13} /></button>}
@@ -232,7 +252,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                   </div>
                   <button onClick={() => setSel(on ? null : a.tail)} className="mt-2 block w-full text-left">
                     {a.balance == null ? <div className="py-1 text-sm font-bold text-slate-400">Chưa có số dư</div> : <div className="text-xl font-extrabold tabular-nums text-slate-900">{formatVND(a.balance)}</div>}
-                    <div className="text-[11px] text-slate-400">{a.kind === "member" ? `Số dư ghi tay lúc ${timeVN(a.balanceAt)} · ngân hàng không gửi biến động cho thành viên` : a.balanceAt ? `Cập nhật ${timeVN(a.balanceAt)}` : "Tự hiện khi có giao dịch đầu tiên"}</div>
+                    <div className="text-[11px] text-slate-400">{a.kind === "member" ? `Số dư ghi tay lúc ${timeVN(a.balanceAt)} · ngân hàng không gửi biến động cho thành viên` : isMomo(a) ? `Số dư ghi tay lúc ${timeVN(a.balanceAt)} · MoMo không gửi biến động, tự cộng vào Tài sản` : a.balanceAt ? `Cập nhật ${timeVN(a.balanceAt)}` : "Tự hiện khi có giao dịch đầu tiên"}</div>
                     {a.last && (
                       <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs">
                         <span className={`shrink-0 font-bold tabular-nums ${a.last.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{a.last.amount != null ? signed(a.last.amount) : "?"}</span>
@@ -257,6 +277,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
                       {a.kind === "main" && <button onClick={() => setTxImg({ tail: a.tail })} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"><Plus size={11} /> Giao dịch</button>}
+                      {isMomo(a) && <button onClick={() => hideFund(a)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-rose-500 hover:underline"><Trash2 size={11} /> Ẩn quỹ</button>}
                     </div>
                   )}
                 </div>
@@ -269,6 +290,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
       ))}
       {!groups.some(([k]) => k === "main") && historyCard}
 
+      {momoAdd && <MomoAddModal existing={accounts.filter(isMomo).map((a) => a.name)} onClose={() => setMomoAdd(false)} onSave={addMomo} />}
       {balImg && <BankBalanceImageModal accounts={accounts} settings={settings} setToast={setToast} onSaved={load} onClose={() => setBalImg(false)} />}
       {txImg && <BankTxImageModal accounts={accounts} txs={txs} tail={txImg.tail} cats={cats} settings={settings} onManageCats={onManageCats} setToast={setToast} onSaved={() => { load(); setTimeout(() => document.getElementById("bank-history")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }} onClose={() => setTxImg(null)} />}
     </section>

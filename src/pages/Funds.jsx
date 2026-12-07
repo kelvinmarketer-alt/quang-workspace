@@ -216,7 +216,7 @@ function FundsMain() {
         </div>
 
         {personalWithBal.length === 0 && isOwner ? (
-          <div className="mx-3 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500 sm:mx-0">Quỹ cá nhân của sếp đang theo dõi ở mục <b>Quỹ cá nhân · Techcombank</b> phía trên. Mục này dành cho quỹ chia từ lợi nhuận công ty (bấm Phân bổ), chưa có quỹ nào.</div>
+          <div className="mx-3 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500 sm:mx-0">Quỹ cá nhân của sếp đang theo dõi ở mục <b>Quỹ cá nhân · Techcombank &amp; MoMo</b> phía trên. Mục này dành cho quỹ chia từ lợi nhuận công ty (bấm Phân bổ), chưa có quỹ nào.</div>
         ) : personalWithBal.length === 0 ? (
           <Card><div className="py-10 text-center"><PiggyBank size={28} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có quỹ cá nhân nào</div><div className="mt-1 text-xs text-slate-400">Tạo các quỹ: Đầu tư, Cá nhân, Gia đình, Du lịch… rồi bấm Phân bổ để chia lợi nhuận vào từng quỹ.</div><button onClick={() => setFundModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Tạo quỹ đầu tiên</button></div></Card>
         ) : (

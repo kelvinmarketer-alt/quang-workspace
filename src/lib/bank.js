@@ -3,7 +3,22 @@
 // Không đụng blob dữ liệu app (funds/fundTx) → không lẫn với các quỹ phân bổ lợi nhuận, không lo ghi đè giữa các máy.
 import { supabase } from "./supabase.js";
 
-export const KIND_LABEL = { main: "Tài khoản thanh toán", group: "Quỹ nhóm (sếp quản lý)", member: "Quỹ nhóm (thành viên)" };
+export const KIND_LABEL = { main: "Tài khoản thanh toán", group: "Quỹ nhóm (sếp quản lý)", momo: "Quỹ MoMo (sếp là chủ quỹ)", member: "Quỹ nhóm (thành viên)" };
+// 07/12: quỹ MoMo lưu chung bảng qws_bank_accounts với bank = "MOMO" (cột kind chỉ nhận main/group/member → dùng "group" = sếp quản lý).
+// Không có tin báo biến động → số dư cập nhật bằng tay / ảnh. Mã tail tự đặt dạng "mm1", "mm2"…
+export const MOMO = "MOMO";
+export const isMomo = (a) => String(a?.bank || "").toUpperCase() === MOMO;
+export const kindOf = (a) => (isMomo(a) && a.kind !== "member" ? "momo" : a.kind);
+export const tailLabel = (a) => (isMomo(a) ? "MoMo" : `••${a.tail}`);
+export function nextMomoTail(accounts) {
+  const used = new Set((accounts || []).map((a) => a.tail));
+  let i = 1;
+  while (used.has(`mm${i}`)) i++;
+  return `mm${i}`;
+}
+// 07/12: tiền thật của sếp = mọi quỹ trừ quỹ thành viên (không phải tiền của sếp) — dùng cho Tài sản tự đồng bộ
+export const ownFunds = (views) => (views || []).filter((a) => a.kind !== "member" && a.balance != null);
+export const ownFundsTotal = (views) => ownFunds(views).reduce((s, a) => s + (Number(a.balance) || 0), 0);
 const VN = "Asia/Ho_Chi_Minh";
 export const vnDay = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: VN }); // YYYY-MM-DD giờ VN
 export const vnMonth = (iso) => vnDay(iso).slice(0, 7);
@@ -136,7 +151,7 @@ export const isManualTx = (t) => /^(img|tay):/.test(t?.msg_id || "");
 export const isSnap = (t) => /^snap:/.test(t?.msg_id || "");
 export const isZaloTx = (t) => !!t?.msg_id && !/^(img|tay|snap):/.test(t.msg_id);
 // 02/12: chốt số dư (ảnh / sửa tay) → 1 dòng "snap:" giữ LỊCH SỬ số dư (trước chỉ ghi đè số dư ban đầu, mất mốc cũ)
-export const toSnapRow = (tail, balance, at, how = "ảnh") => ({ msg_id: `snap:${tail}:${at}`, bank: "TCB", account_tail: tail, amount: null, balance: Math.round(balance), content: `Chốt số dư (${how})`, sent_at: at, sender_name: how === "ảnh" ? "Ảnh tải lên" : "Nhập tay", status: "done" });
+export const toSnapRow = (tail, balance, at, how = "ảnh", bank = "TCB") => ({ msg_id: `snap:${tail}:${at}`, bank, account_tail: tail, amount: null, balance: Math.round(balance), content: `Chốt số dư (${how})`, sent_at: at, sender_name: how === "ảnh" ? "Ảnh tải lên" : "Nhập tay", status: "done" });
 
 // ---- đọc / ghi Supabase ----
 // 02/12: đọc theo trang 1000 dòng (trước cắt cứng 1000 dòng → tháng cũ / nhiều giao dịch bị thiếu); trần 6000 dòng
@@ -221,8 +236,9 @@ export async function renameBankCat(oldName, newName) {
 export async function saveBalanceSnapshot(tail, balance, at, how = "ảnh", extra = {}, cur = null) {
   const older = cur?.opening_at && new Date(at) < new Date(cur.opening_at);
   if (!older || Object.keys(extra).length) await saveAccount(tail, older ? extra : { opening_balance: Math.round(balance), opening_at: at, ...extra });
-  const rows = [toSnapRow(tail, balance, at, how)];
-  if (cur?.opening_at && cur.opening_balance != null) rows.push(toSnapRow(tail, cur.opening_balance, new Date(cur.opening_at).toISOString(), "mốc cũ"));
+  const bk = extra.bank || cur?.bank || "TCB";
+  const rows = [toSnapRow(tail, balance, at, how, bk)];
+  if (cur?.opening_at && cur.opening_balance != null) rows.push(toSnapRow(tail, cur.opening_balance, new Date(cur.opening_at).toISOString(), "mốc cũ", bk));
   await addBankTx(rows); // trùng mã (mốc cũ đã có) → bỏ qua
 }
 // Xoá 1 mốc số dư: mốc mới nhất còn lại thành số dư ban đầu (trước chỉ xoá dòng snap: → số dư vẫn giữ số đã xoá)

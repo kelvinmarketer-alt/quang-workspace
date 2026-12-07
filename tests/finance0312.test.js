@@ -1,10 +1,10 @@
 // 03/12: lượt rà Tài chính — đối chiếu TK chi tiêu, bộ nhớ đệm ngân hàng, gợi ý Tài sản từ số dư thật, kỳ theo giờ VN,
 // khoá ổn định cho phiếu thu thiếu id, chia % quỹ, phiếu quỹ trùng. Dữ liệu GIẢ (số TK, số dư bịa).
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { spendRecon, toSnapRow, loadBankCached, invalidateBankCache } from "../src/lib/bank.js";
+import { spendRecon, toSnapRow, loadBankCached, invalidateBankCache, ownFunds, ownFundsTotal, isMomo, kindOf, nextMomoTail, tailLabel } from "../src/lib/bank.js";
 import { supabase } from "../src/lib/supabase.js";
 import { diffPatch, pctParts, splitByPct, toAmount } from "../src/lib/financeUtil.js";
-import { assetSummary, assetParts, assetFormErrors, withAssetLog, bankSuggestions, shouldSnap, ASSET_LOG_MAX } from "../src/pages/Assets.jsx";
+import { assetSummary, assetParts, assetFormErrors, withAssetLog, shouldSnap, ASSET_LOG_MAX } from "../src/pages/Assets.jsx";
 import { vnPeriod, vnPrevPeriod, monthRecon, duplicateFundTx, addDaysISO } from "../src/lib/ketoanMonthly.js";
 import { allInstallments, receiptsOf, recentReceipts, monthlyOperatingCost } from "../src/lib/selectors.js";
 import { expenseFormErrors } from "../src/pages/Expenses.jsx";
@@ -123,12 +123,12 @@ describe("financeUtil", () => {
 
 describe("Tài sản — tổng, cơ cấu, kiểm tra, lịch sử, gợi ý ngân hàng", () => {
   it("chuỗi '100.000.000' trước bị tính 0 → nay cộng đúng", () => {
-    const S = assetSummary([{ type: "bank", amount: "100.000.000" }, { type: "debt", amount: 30e6 }], 0);
+    const S = assetSummary([{ type: "cash", amount: "100.000.000" }, { type: "debt", amount: 30e6 }], 0);
     expect(S.gross).toBe(100e6);
     expect(S.net).toBe(70e6);
   });
   it("cơ cấu: % cộng 100, Coin âm (lỗ) không làm thanh tràn", () => {
-    const S = assetSummary([{ type: "bank", amount: 1 }, { type: "gold", amount: 1 }, { type: "cash", amount: 1 }], -5);
+    const S = assetSummary([{ type: "cash", amount: 1 }, { type: "gold", amount: 1 }, { type: "vehicle", amount: 1 }], -5);
     const { parts } = assetParts(S, -5);
     expect(parts.map((p) => p.pct).reduce((a, b) => a + b)).toBe(100);
     expect(parts.reduce((a, p) => a + p.w, 0)).toBeCloseTo(100);
@@ -151,21 +151,26 @@ describe("Tài sản — tổng, cơ cấu, kiểm tra, lịch sử, gợi ý ng
     expect(p.log.at(-1).id).toBeTruthy();
     expect(withAssetLog(null, { amount: 5 }).log[0]).toMatchObject({ from: null, to: 5 });
   });
-  it("gợi ý từ số dư thật: khoản đã gắn lệch → cập nhật; TK thanh toán chưa có → thêm; bỏ quỹ thành viên, TK đã bỏ qua", () => {
-    const accounts = [
-      { tail: "9001", name: "TK A", kind: "main", balance: 12_345_678 },
-      { tail: "9002", name: "TK B", kind: "main", balance: 2_000_000 },
-      { tail: "9003", name: "Quỹ nhóm", kind: "member", balance: 9_000_000 },
-      { tail: "9004", name: "TK C", kind: "main", balance: 500_000 },
-      { tail: "9005", name: "Quỹ sếp quản lý", kind: "group", balance: 7_000_000 },
-      { tail: "9006", name: "TK chưa số dư", kind: "main", balance: null },
+  it("07/12: cơ cấu có phần Quỹ cá nhân, % vẫn cộng 100", () => {
+    const S = assetSummary([{ type: "cash", amount: 20e6 }], 30e6, 50e6);
+    const { parts } = assetParts(S, 30e6);
+    expect(parts.find((p) => p.k === "funds").v).toBe(50e6);
+    expect(parts.map((p) => p.pct).reduce((a, b) => a + b)).toBe(100);
+  });
+  it("07/12: tiền của sếp = mọi quỹ trừ quỹ thành viên, bỏ quỹ chưa có số dư; MoMo nhận biết qua bank", () => {
+    const v = [
+      { tail: "9001", kind: "main", balance: 1_000_000 },
+      { tail: "9005", kind: "group", balance: 7_000_000 },
+      { tail: "mm1", kind: "group", bank: "MOMO", balance: 85_329_739 },
+      { tail: "9003", kind: "member", balance: 9_000_000 },
+      { tail: "9006", kind: "main", balance: null },
     ];
-    const assets = [{ id: "a1", name: "TK A", type: "bank", amount: 10_000_000, bankTail: "9001" }, { id: "a2", name: "Vay", type: "debt", amount: 1, bankTail: "9002" }];
-    const r = bankSuggestions(assets, accounts, { "9004": true });
-    expect(r.updates).toHaveLength(1);
-    expect(r.updates[0]).toMatchObject({ balance: 12_345_678, diff: 2_345_678 });
-    expect(r.add.map((x) => x.tail)).toEqual(["9002"]);
-    expect(bankSuggestions([{ id: "a1", type: "bank", amount: 12_345_678, bankTail: "9001" }], accounts).updates).toHaveLength(0);
+    expect(ownFundsTotal(v)).toBe(93_329_739);
+    expect(ownFunds(v).map((x) => x.tail)).toEqual(["9001", "9005", "mm1"]);
+    expect(isMomo(v[2])).toBe(true); expect(isMomo(v[1])).toBe(false);
+    expect(kindOf(v[2])).toBe("momo"); expect(kindOf(v[1])).toBe("group"); expect(kindOf({ bank: "MOMO", kind: "member" })).toBe("member");
+    expect(nextMomoTail(v)).toBe("mm2"); expect(nextMomoTail([])).toBe("mm1");
+    expect(tailLabel(v[2])).toBe("MoMo"); expect(tailLabel(v[0])).toBe("••9001");
   });
   it("mốc ngày: không ghi lại mỗi phút khi chỉ giá coin nhích", () => {
     const now = 1_700_000_000_000;

@@ -1,4 +1,4 @@
-// 03/12: giao diện Tài chính — gợi ý Tài sản từ số dư ngân hàng (bấm + xác nhận mới ghi), sửa chỉ gửi trường đổi,
+// 03/12 (sửa 07/12): giao diện Tài chính — Tài sản tự đồng bộ số dư quỹ cá nhân, sửa chỉ gửi trường đổi,
 // thẻ đối chiếu TK chi tiêu, phiếu thu thiếu id không trùng key, Thụ động đang tải không cho bấm "Đã nhận". Dữ liệu GIẢ.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
@@ -26,33 +26,28 @@ const ACC = [
   { tail: "9003", name: "Quỹ nhóm", kind: "member", opening_balance: 9_000_000, opening_at: "2026-12-01T03:00:00.000Z" },
 ];
 
-describe("Tài sản · gợi ý từ số dư ngân hàng", () => {
-  it("khoản đã gắn TK lệch số dư → Cập nhật phải xác nhận; huỷ thì không ghi, đồng ý thì ghi + lịch sử", async () => {
-    H.data = { accounts: ACC, txs: [], days: 120 };
-    const updateAsset = vi.fn();
-    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "Tiết kiệm A", type: "bank", amount: 10_000_000, bankTail: "9001" }], updateAsset, snapAssets: vi.fn(), snapAssetDay: vi.fn() });
+describe("Tài sản · tự đồng bộ số dư các quỹ cá nhân", () => {
+  it("cộng quỹ Techcombank + MoMo (bỏ quỹ thành viên), bỏ khoản ngân hàng nhập tay cũ, ghi mốc sau khi đã đọc quỹ", async () => {
+    H.data = { accounts: [...ACC, { tail: "mm1", bank: "MOMO", name: "Tiết kiệm 2", kind: "group", opening_balance: 85_000_000, opening_at: "2026-12-01T03:00:00.000Z" }], txs: [], days: 120 };
+    const snapAssets = vi.fn();
+    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "Tiết kiệm cũ nhập tay", type: "bank", amount: 999_000_000 }, { id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn() });
     const A = (await import("../src/pages/Assets.jsx")).default;
     await mount(<A />);
-    expect(screen.getByText("Gợi ý từ số dư ngân hàng")).toBeTruthy();
-    expect(screen.queryByText(/Quỹ nhóm/)).toBeNull(); // quỹ thành viên không gợi ý
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cập nhật" })); });
-    expect(confirm).toHaveBeenCalled();
-    expect(updateAsset).not.toHaveBeenCalled(); // không bao giờ tự ghi đè
-    confirm.mockReturnValue(true);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cập nhật" })); });
-    expect(updateAsset).toHaveBeenCalledWith("a1", expect.objectContaining({ amount: 12_345_678, log: [expect.objectContaining({ from: 10_000_000, to: 12_345_678 })] }));
+    expect(screen.getByText("Quỹ cá nhân · tự đồng bộ")).toBeTruthy();
+    expect(screen.getAllByText("Tiết kiệm 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/85\.000\.000/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Quỹ nhóm")).toBeNull(); // quỹ thành viên không cộng
+    expect(screen.queryByText("Tiết kiệm cũ nhập tay")).toBeNull(); // khoản ngân hàng nhập tay cũ không còn hiện / không cộng
+    expect(screen.getAllByText(/99\.345\.678/).length).toBeGreaterThan(0); // 12.345.678 + 2.000.000 + 85.000.000 + 5.000.000 tiền két
   });
-  it("TK thanh toán chưa có trong Tài sản → Thêm vào tài sản mở popup điền sẵn số dư + gắn TK", async () => {
-    H.data = { accounts: ACC, txs: [], days: 120 };
-    const addAsset = vi.fn();
-    DATA = makeData({ isOwner: true, assets: [{ id: "a1", name: "Tiết kiệm A", type: "bank", amount: 12_345_678, bankTail: "9001" }], addAsset, snapAssets: vi.fn(), snapAssetDay: vi.fn() });
+  it("chưa đọc được số dư quỹ → không ghi mốc tháng (tránh vết tụt giả)", async () => {
+    H.pending = true;
+    const snapAssets = vi.fn();
+    DATA = makeData({ isOwner: true, assets: [{ id: "a2", name: "Tiền két", type: "cash", amount: 5_000_000 }], snapAssets, snapAssetDay: vi.fn() });
     const A = (await import("../src/pages/Assets.jsx")).default;
     await mount(<A />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Thêm vào tài sản" })); });
-    expect(document.getElementById("asset-name").value).toBe("TK B");
-    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "Thêm" }).pop()); });
-    expect(addAsset).toHaveBeenCalledWith(expect.objectContaining({ type: "bank", amount: 2_000_000, bankTail: "9002", name: "TK B" }));
+    expect(screen.getByText(/Đang đọc số dư các quỹ/)).toBeTruthy();
+    expect(snapAssets).not.toHaveBeenCalled();
   });
   it("sửa chỉ ghi chú → chỉ gửi trường ghi chú (không đè số tiền máy khác vừa sửa)", async () => {
     const updateAsset = vi.fn();
