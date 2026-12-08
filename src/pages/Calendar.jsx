@@ -69,7 +69,7 @@ function EventModal({ initial, onClose, onSave }) {
           </div>
           <div><span className="mb-1 block text-sm font-semibold text-slate-600">Lặp</span>
             <select value={f.repeat} onChange={(e) => set("repeat", e.target.value)} className={inputCls}>
-              <option value="year">Hằng năm</option><option value="month">Hằng tháng</option><option value="once">Một lần</option>
+              <option value="year">Hằng năm</option><option value="quarter">3 tháng / lần</option><option value="month">Hằng tháng</option><option value="once">Một lần</option>
             </select>
           </div>
         </div>
@@ -77,8 +77,8 @@ function EventModal({ initial, onClose, onSave }) {
         <div className="mb-3 grid grid-cols-3 gap-3">
           <label className="text-sm"><span className="mb-1 block font-semibold text-slate-600">Ngày</span>
             <input type="number" min="1" max="31" value={f.day} onChange={(e) => set("day", e.target.value)} className={inputCls} /></label>
-          <label className={`text-sm ${monthly ? "opacity-40" : ""}`}><span className="mb-1 block font-semibold text-slate-600">Tháng</span>
-            <input type="number" min="1" max="12" value={f.month} onChange={(e) => set("month", e.target.value)} disabled={monthly} className={inputCls} placeholder={monthly ? "mọi tháng" : ""} /></label>
+          <label className={`text-sm ${monthly ? "opacity-40" : ""}`}><span className="mb-1 block font-semibold text-slate-600">{f.repeat === "quarter" ? "Tháng đầu" : "Tháng"}</span>
+            <input type="number" min="1" max="12" value={f.month} onChange={(e) => set("month", e.target.value)} disabled={monthly} className={inputCls} placeholder={monthly ? "mọi tháng" : f.repeat === "quarter" ? "tháng đầu" : ""} /></label>
           <label className="text-sm"><span className="mb-1 block font-semibold text-slate-600">Năm gốc</span>
             <input type="number" value={f.baseYear} onChange={(e) => set("baseYear", e.target.value)} className={inputCls} placeholder="vd 1992" /></label>
         </div>

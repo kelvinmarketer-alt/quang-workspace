@@ -96,10 +96,14 @@ function occurrencesInRange(ev, from, to) {
     const y = ev.baseYear || from.getFullYear();
     const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : solarDate(y, ev.month - 1, ev.day);
     if (ok(dt)) out.push(dt);
-  } else { // year
+  } else { // year | quarter
+    // Hằng quý: lặp mỗi 3 tháng, tính từ tháng đã chọn (tháng 2 → 2, 5, 8, 11). Tháng hợp lệ 1–12 → luôn có đúng 4 mốc/năm.
+    const months = ev.repeat === "quarter" ? [0, 3, 6, 9].map((k) => ((ev.month - 1) % 3) + 1 + k) : [ev.month];
     for (let y = from.getFullYear() - 1; y <= to.getFullYear() + 1; y++) {
-      const dt = ev.calendar === "am" ? lunarToSolar(ev.day, ev.month, y) : solarDate(y, ev.month - 1, ev.day);
-      if (ok(dt)) out.push(dt);
+      for (const m of months) {
+        const dt = ev.calendar === "am" ? lunarToSolar(ev.day, m, y) : solarDate(y, m - 1, ev.day);
+        if (ok(dt)) out.push(dt);
+      }
     }
   }
   return out;
@@ -177,7 +181,7 @@ export function upcomingEvents(familyEvents = [], fromDate = new Date(), days = 
       daysUntil,
       done,
       manualDone: ev.done === true,
-      years: ev.baseYear && ev.repeat !== "once" ? occ.getFullYear() - ev.baseYear : null,
+      years: ev.baseYear && ev.repeat !== "once" && ev.repeat !== "quarter" ? occ.getFullYear() - ev.baseYear : null,
       note: ev.note || "",
       remindBefore: remind,
       willRemind: !done && remind.includes(daysUntil),
@@ -213,7 +217,7 @@ export function validateEvent(ev) {
   const maxDay = ev.calendar === "am" ? 30 : 31;
   if (!Number.isInteger(day) || day < 1 || day > maxDay) return `Ngày phải từ 1 đến ${maxDay}`;
   if ((ev.repeat || "year") !== "month" && !(Number.isInteger(month) && month >= 1 && month <= 12))
-    return ev.repeat === "once" ? "Sự kiện một lần cần có tháng (1–12)" : "Sự kiện hằng năm cần có tháng (1–12)";
+    return ev.repeat === "once" ? "Sự kiện một lần cần có tháng (1–12)" : ev.repeat === "quarter" ? "Sự kiện 3 tháng/lần cần có tháng bắt đầu (1–12)" : "Sự kiện hằng năm cần có tháng (1–12)";
   return null;
 }
 
@@ -231,7 +235,7 @@ export function parseEventsCSVDetailed(text) {
   // bỏ dòng tiêu đề nếu có
   if (rows[0] && /tên/i.test(rows[0][1] || "") && /bật/i.test(rows[0][0] || "")) rows.shift();
   const catMap = { "lễ": "lễ", "le": "lễ", "giỗ": "giỗ", "gio": "giỗ", "sinh nhật": "sinh nhật", "sinh nhat": "sinh nhật", "kỷ niệm": "kỷ niệm", "ky niem": "kỷ niệm", "khác": "khác", "khac": "khác" };
-  const repMap = { "hằng năm": "year", "hang nam": "year", "hằng tháng": "month", "hang thang": "month", "một lần": "once", "mot lan": "once" };
+  const repMap = { "hằng năm": "year", "hang nam": "year", "hằng tháng": "month", "hang thang": "month", "hằng quý": "quarter", "hang quy": "quarter", "3 tháng": "quarter", "3 thang": "quarter", "một lần": "once", "mot lan": "once" };
   const out = [];
   for (const r of rows) {
     const on = (r[0] || "").trim().toUpperCase();
