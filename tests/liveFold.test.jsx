@@ -32,12 +32,12 @@ describe("Bot thật · mục gập/mở", () => {
     await mount();
     expect(screen.getByText("Lãi/lỗ hôm nay")).toBeTruthy();
     expect(screen.getByText(/Lệnh chờ & vị thế/)).toBeTruthy();
-    for (const n of ["Kết quả lệnh thật", "Lịch lãi/lỗ", "Lịch sử lệnh", "Nhật ký bot", "Demo và Thật", "Cài đặt bot"]) expect(head(n).getAttribute("aria-expanded")).toBe("false");
+    for (const n of ["Kết quả lệnh thật", "Lịch lãi/lỗ", "Lịch sử lệnh", "Nhật ký bot", "Cài đặt bot"]) expect(head(n).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Xuất CSV")).toBeNull();
     // tóm tắt trên dòng tiêu đề
     expect(head("Lịch sử lệnh").textContent).toMatch(/1 lệnh/);
     expect(head("Nhật ký bot").textContent).toMatch(/1 mục/);
-    expect(head("Demo và Thật")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Demo và Thật/ })).toBeNull(); // 09/12: bỏ hẳn Demo
   });
 
   it("bấm mở → hiện nội dung và nhớ cho lần sau; bấm lại → gập", async () => {

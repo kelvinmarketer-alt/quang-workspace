@@ -60,7 +60,8 @@ export async function readRulesLog() {
   if (!URL_ || !KEY) return [];
   const r = await fetch(`${URL_}/rest/v1/qws_workspaces?select=pb:data->settings->paperBot,log:data->settings->paperBotLog`, { headers: H(), signal: AbortSignal.timeout(30000) });
   if (!r.ok) return [];
-  const rows = (await r.json()).filter((x) => x.pb && x.pb.cfg).sort((a, b) => (b.pb.createdAt || 0) - (a.pb.createdAt || 0)); // cùng workspace với phiên Demo đang dùng
+  // cùng workspace với phiên Demo; 09/12: phiên Demo đã cất (bỏ tab Demo) → lấy workspace có nhật ký
+  const rows = (await r.json()).filter((x) => (x.pb && x.pb.cfg) || Array.isArray(x.log)).sort((a, b) => (b.pb?.createdAt || 0) - (a.pb?.createdAt || 0) || (Array.isArray(b.log) ? b.log.length : 0) - (Array.isArray(a.log) ? a.log.length : 0));
   return Array.isArray(rows[0]?.log) ? rows[0].log : [];
 }
 export async function readDemoSession() {

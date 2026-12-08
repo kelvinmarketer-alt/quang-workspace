@@ -7,7 +7,7 @@ const NOW = Date.now();
 const status = (maxOpen) => ({ at: NOW, mode: "testnet", risk: 1, maxOpen, dailyStop: 6, active: {}, events: [] });
 // Mỗi lượt đọc bảng = 1 phần tử trong hàng đợi: { st } trả ngay, { err } lỗi, { wait: true } treo tới khi gọi release()
 let Q = [], pending = [];
-const rows = (st) => ({ data: [{ id: "status", data: st }, { id: "command", data: {} }, { id: "history", data: { trades: [] } }], error: null });
+const rows = (st) => ({ data: [{ id: "status", data: st }, { id: "command", data: { config: { rules: { startAt: NOW - 86400000, cfg: { coins: ["BTC"] } } } } }, { id: "history", data: { trades: [] } }], error: null });
 vi.mock("../src/lib/supabase.js", () => ({
   WORKSPACE_TABLE: "qws_workspaces",
   supabase: {

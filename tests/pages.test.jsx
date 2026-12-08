@@ -147,13 +147,13 @@ describe("Coin · Bot Coin / Bot Forex (09/11 → 01/12)", () => {
     expect(tabs.some((t) => /^EA MT5$/.test(t))).toBe(false);
     vi.unstubAllGlobals();
   });
-  it("link cũ ?tab=live mở Bot Coin + công tắc Bot thật; ?tab=mt5 mở Bot Forex", async () => {
+  it("link cũ ?tab=live mở Bot Coin (chỉ còn Bot thật); ?tab=mt5 mở Bot Forex", async () => {
     stubNet(); localStorage.removeItem("qws_coin_tab"); localStorage.removeItem("qws_trade_sub");
     const C = (await import("../src/pages/Coin.jsx")).default;
     const { errors, unmount } = await mount(<C />, "/coin?tab=live");
     expect(localStorage.getItem("qws_coin_tab")).toBe("trade");
     expect(localStorage.getItem("qws_trade_sub")).toBe("live");
-    expect(screen.getAllByRole("button", { name: /Demo tự động/ }).length).toBeGreaterThan(0); // công tắc Demo | Bot thật
+    expect(screen.queryByRole("button", { name: /Demo tự động/ })).toBeNull(); // 09/12: bỏ hẳn tab Demo — chỉ còn Bot thật
     unmount();
     await mount(<C />, "/coin?tab=mt5");
     expect(localStorage.getItem("qws_coin_tab")).toBe("forex");

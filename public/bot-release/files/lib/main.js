@@ -138,7 +138,7 @@ const HIST_MAX = 1000;
 let HIST = [], histDirty = true, histTry = 0;
 const vnMs = (s) => { const t = Date.parse(`${String(s).replace(" ", "T")}Z`); return isFinite(t) ? t - VN : null; }; // "2026-10-20 23:58:01" (giờ VN) → ms
 const r4 = (v, d = 4) => (v == null || !isFinite(Number(v)) ? null : Number(Number(v).toFixed(d)));
-const histRow = (e, exitAt) => ({ id: e.id, coin: e.coin, tf: e.tf, setup: e.setup, side: e.side, lim: e.lim, exit: e.exit ?? null, sl: e.sl, tp: e.tp, qty: e.filledQty || e.qty, riskUsd: r4(e.riskUsd), openedAt: e.openedAt || null, exitAt, pnl: r4(e.pnl), R: r4(e.R, 3), reason: e.reason || null, mode: e.mode || null });
+const histRow = (e, exitAt) => ({ id: e.id, coin: e.coin, tf: e.tf, setup: e.setup, side: e.side, lim: e.lim, exit: e.exit ?? null, sl: e.sl, tp: e.tp, qty: e.filledQty || e.qty, riskUsd: r4(e.riskUsd), openedAt: e.openedAt || null, exitAt, pnl: r4(e.pnl), R: r4(e.R, 3), reason: e.reason || null, mode: e.mode || null, why3: e.why3 || null, sl0: e.dist > 0 && e.lim > 0 ? r4(e.lim - e.side * e.dist, 8) : null }); // 09/12: lý do vào + SL gốc → popup "vì sao vào" không cần Demo
 function loadHistory() {
   let txt = ""; try { txt = fs.readFileSync(LOG_F, "utf8"); } catch { return; }
   const out = [];
@@ -158,10 +158,10 @@ async function syncHistory() { // chỉ ghi khi có thay đổi; lỗi → thử
 // Luật = cấu hình phiên Demo trong app (đọc lại mỗi lần quét ≈5 phút); vốn/rủi ro/giới hạn lấy từ .env (an toàn tiền thật)
 let cfg = { ...cfgOf({ cfg: {} }), riskPct: RISK, maxOpen: MAX_OPEN, dailyStopPct: DAILY_STOP, maxLev: MAX_LEV }, cfgAt = 0, cfgSrc = "mặc định";
 // ĐỒNG BỘ VỚI DEMO: luật (bộ lọc, cặp, setup, khung) + mốc dữ liệu học (startAt phiên Demo) + rủi ro & giới hạn (khi app bật "theo Demo" — mặc định bật)
-let demoCfg = null, demoStart = null, rulesLog = [];
+let demoCfg = null, demoStart = null, rulesLog = [], rulesAt = 0;
 const clamp = (v, lo, hi, d) => (isFinite(Number(v)) && v !== null && v !== "" ? Math.min(hi, Math.max(lo, Number(v))) : d); // chặn giá trị lạ (an toàn tiền thật)
 function riskFrom(c) {
-  const f = c.followDemo !== false && demoCfg;
+  const f = demoCfg && (c.rules?.cfg || c.followDemo !== false); // có cấu hình riêng → rủi ro/giới hạn luôn lấy từ đó
   RISK = clamp(f ? demoCfg.riskPct : num(c.riskPct, ENV("RISK_PCT", 2)), 0.1, 5, 2);
   MAX_OPEN = Math.round(clamp(f ? demoCfg.maxOpen : num(c.maxOpen, ENV("MAX_OPEN", 3)), 1, 20, 3)); // 25/11 phương án B+: tối đa 15 lệnh (trần an toàn 20; D cũ 10)
   DAILY_STOP = clamp(f ? demoCfg.dailyStopPct : num(c.dailyStopPct, ENV("DAILY_STOP_PCT", 6)), 0, 20, 6); // 0 = không dừng ngày (SW3)
@@ -172,13 +172,17 @@ function riskFrom(c) {
 const safeLev = (dist, price) => { const d = Math.abs(dist) / price; return Math.max(1, Math.min(MAX_LEV, Math.floor(1 / (d * 1.3 + 0.01)) || 1)); };
 const setLev = async (symbol, dist, price) => { const lv = safeLev(dist, price); await ex.setLeverage(symbol, lv).catch(() => ex.setLeverage(symbol, Math.min(lv, 20)).catch(() => {})); return lv; };
 async function refreshCfg() {
-  if (Date.now() - cfgAt < 240000) return; cfgAt = Date.now(); // đọc cấu hình Demo mỗi lần quét (≈5 phút)
-  const demo = await readDemoSession().catch(() => null);
+  const rk = appCfg.rules?.at || 0; if (rk !== rulesAt) { rulesAt = rk; cfgAt = 0; } // app vừa sửa luật/mã → áp dụng ngay, không đợi 4 phút
+  if (Date.now() - cfgAt < 240000) return; cfgAt = Date.now(); // đọc cấu hình mỗi lần quét (≈5 phút)
+  // 09/12/2026 (sếp: "bỏ phần demo tự động hẳn đi, chỉ để nguyên phần tiền thật"): luật + danh sách mã + rủi ro lưu RIÊNG cho bot thật
+  // ở command.config.rules ({ startAt, cfg }) — app Bot thật → "Luật & danh sách mã". Chưa có (bản app cũ) → đọc phiên Demo như trước.
+  const own = appCfg.rules?.cfg ? appCfg.rules : null;
+  const demo = own || await readDemoSession().catch(() => null);
   rulesLog = await readRulesLog().catch(() => rulesLog);
   if (!demo) return;
   demoCfg = cfgOf(demo); demoStart = Number(demo.startAt) > 0 ? Number(demo.startAt) : null; riskFrom(appCfg);
   const next = { ...demoCfg, riskPct: RISK, maxOpen: MAX_OPEN, dailyStopPct: DAILY_STOP, maxLev: MAX_LEV };
-  cfgSrc = "phiên Demo trong app"; // đọc được phiên Demo (kể cả khi trùng mặc định)
+  cfgSrc = own ? "cấu hình bot thật" : "phiên Demo trong app"; // app so chữ này để biết bot đã chạy bằng cấu hình riêng chưa
   if (JSON.stringify(next) !== JSON.stringify(cfg)) { cfg = next; if (cfg.strategy === "sw3") { console.log(`[cấu hình] Dùng luật ${cfg.sw?.entry === "lim" ? "phương án D (SW3 + lệnh chờ M15)" : "SW3"} theo phiên Demo: ${cfg.coins.join("/")} H4 · rủi ro ${RISK}%${Object.keys(cfg.riskByCoin || {}).length ? ` (${Object.keys(cfg.riskByCoin).length} mã ${Object.values(cfg.riskByCoin)[0]}%)` : ""} · tối đa ${MAX_OPEN} lệnh`); return; } console.log(`[cấu hình] Dùng luật theo phiên Demo trong app: ${cfg.coins.join("/")} ${cfg.tfs.map((t) => TFS[t].label).join(" ")} · Key Volume ${cfg.keyVolume} · thuận D1 ${cfg.d1Bias ? "bật" : "tắt"} · tối ưu ${cfg.adaptive ? "bật" : "tắt"}${cfg.offStreams?.length ? ` · tắt riêng ${cfg.offStreams.join(", ")}` : ""}`); }
 }
 const symCoin = (s) => Object.entries(SYMBOLS).find(([, v]) => v === s)?.[0] || String(s).replace(/USDT$/, "");

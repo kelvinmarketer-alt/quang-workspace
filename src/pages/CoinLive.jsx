@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sw3Targets, SW3_TP } from "../lib/sw3Targets.js";
 import { Term } from "../components/Term.jsx";
 import { viReason } from "../lib/glossary.js";
-import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, GitCompare, BellRing, History, ScrollText, CalendarDays, Activity, Table2 } from "lucide-react";
+import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, BellRing, X, Plus, History, ScrollText, CalendarDays, Activity, Table2 } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from "recharts";
 import { Card, Badge } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
@@ -14,9 +14,8 @@ import { useData } from "../lib/store.jsx";
 import { useAuth } from "../lib/auth.jsx";
 import { fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtNum, fmtPct, downloadCSV, timeLeft } from "../lib/format.js";
 import { pushSupported, permission, isSubscribed, enablePush } from "../lib/push.js";
-import { runSessionAsync } from "../lib/botRunner.js";
-import { finalize, cfgOf } from "../lib/paperBot.js";
-import { normLive, liveSummary, outcomeOf, compareDemoLive, cfgDiff, rulesText, setupName } from "../lib/liveStats.js";
+import { cfgOf, symOf, MAX_COINS } from "../lib/paperBot.js";
+import { normLive, liveSummary, outcomeOf, cfgDiff, rulesText, setupName } from "../lib/liveStats.js";
 import { monthOf, monthLabel, MONTH_TARGET, mergeCmd, useUsdVnd, demoFromCache } from "../lib/coinShared.js";
 import TradeWhyModal from "../components/coinbot/TradeWhyModal.jsx";
 import { usePoll } from "../lib/usePoll.js";
@@ -68,9 +67,9 @@ function useBotLog() {
 }
 
 export default function CoinLive({ active }) {
-  const { settings = {}, isOwner } = useData(); // thành viên có quyền "Bot thật": CHỈ XEM — mọi nút điều khiển chỉ chủ
+  const { settings = {}, isOwner, setSettings } = useData(); // thành viên có quyền "Bot thật": CHỈ XEM — mọi nút điều khiển chỉ chủ
   const logBot = useBotLog();
-  const session = settings.paperBot || null;
+  const demoSess = settings.paperBot || null; // phiên Demo cũ (09/12 đã bỏ tab Demo — chỉ còn để chép luật 1 lần rồi cất)
   const [st, setSt] = useState(null), [cmd, setCmd] = useState(null), [hist, setHist] = useState(null), [err, setErr] = useState(""), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false);
   // 05/12: 1 luồng giá chung (nến realtime mọi cặp của bot, như tab Demo) — dùng cho bảng giá, bảng tín hiệu, biểu đồ và thẻ lệnh
   const liveC = useMemo(() => liveCfg(st), [st]);
@@ -100,6 +99,22 @@ export default function CoinLive({ active }) {
   const fast = fastUntil > Date.now();
   useEffect(() => { if (!fast) return undefined; const t = setTimeout(() => setFastUntil(0), fastUntil - Date.now()); return () => clearTimeout(t); }, [fastUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   const reload = usePoll(load, fast ? 3000 : 20000, !!active);
+  // 09/12/2026 (sếp: "bỏ phần demo tự động hẳn đi, chỉ để nguyên phần tiền thật"): luật + danh sách mã + rủi ro của bot lưu RIÊNG
+  // ở command.config.rules = { startAt, cfg } (bot qws-live-bot ≥ 7a87f6d đọc ở đây, chưa có thì đọc phiên Demo).
+  const own = cmd?.config?.rules?.cfg ? cmd.config.rules : null;
+  const session = own || demoSess;
+  const migRef = useRef(false);
+  useEffect(() => { // chép luật đang chạy từ phiên Demo sang cấu hình riêng của bot — 1 lần, giữ nguyên mốc bắt đầu (bot chạy y hệt)
+    if (!isOwner || !st || !cmd || own || !demoSess?.cfg || migRef.current) return;
+    migRef.current = true;
+    Promise.resolve().then(() => mergeCmd((cur) => (cur?.config?.rules?.cfg ? {} : { config: { ...(cur.config || {}), rules: { startAt: demoSess.startAt, cfg: demoSess.cfg, at: Date.now(), from: "demo" } } }), cmd))
+      .then(({ error }) => { if (error) { migRef.current = false; setErr(error.message); } else { logBot("chép luật + danh sách mã từ phiên Demo sang cấu hình riêng của bot"); reload(); } })
+      .catch((e) => { migRef.current = false; setErr(e?.message || String(e)); });
+  }, [isOwner, st, cmd, own, demoSess]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // bot đã báo chạy bằng cấu hình riêng → cất phiên Demo vào bản dự phòng (paperBotArchive), các trang khác hết hiện phần Demo
+    if (!isOwner || !own || !demoSess || st?.rules !== "cấu hình bot thật") return;
+    setSettings({ paperBotArchive: { session: demoSess, removedAt: Date.now(), why: "tách bot thật khỏi Demo (09/12)" }, paperBot: null });
+  }, [isOwner, own, demoSess, st?.rules]); // eslint-disable-line react-hooks/exhaustive-deps
   // Bảng có rồi mà ~20 giây chưa thấy bot báo trạng thái → hiện hướng dẫn kiểm tra (không quay vòng mãi)
   const hasSt = !!st;
   useEffect(() => { if (!active || hasSt) return undefined; const t = setTimeout(() => setSlow(true), 20000); return () => clearTimeout(t); }, [active, hasSt]);
@@ -200,7 +215,7 @@ export default function CoinLive({ active }) {
             : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Mất liên lạc · báo lần cuối {ago(st.at)}</span>}
           {stopped && <Badge tone="rose">ĐANG DỪNG</Badge>}
           <VerBadge st={st} />
-          {syncOk != null && <a href="#bot-rules" className={`inline-flex min-h-6 items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${syncOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{syncOk ? "✓ Đồng bộ Demo" : "⚠ Khác Demo — xem"}</a>}
+          {syncOk != null && <a href="#bot-rules" className={`inline-flex min-h-6 items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${syncOk ? "bg-emerald-50 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{syncOk ? (own ? "✓ Bot đúng luật" : "✓ Đồng bộ Demo") : own ? "⚠ Bot chưa nhận luật — xem" : "⚠ Khác Demo — xem"}</a>}
           <div className="ml-auto flex flex-wrap justify-end gap-1.5">
             <button onClick={reload} aria-label="Làm mới trạng thái bot" title={loadedAt ? `Đọc trạng thái lúc ${hms(loadedAt)}` : "Làm mới"} className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-500"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
             {!isOwner ? <span className="rounded-lg bg-sky-50 px-2.5 py-2 text-[12px] font-bold text-sky-700">Chỉ xem</span> : stopped ? <button disabled={busy} onClick={() => setStop(false)} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"><Play size={13} /> Chạy lại</button>
@@ -257,11 +272,12 @@ export default function CoinLive({ active }) {
         );
       })()}
 
-      <RulesCard st={st} session={session} cmd={cmd} />
+      <RulesCard st={st} session={session} cmd={cmd} own={!!own} />
+      {own && <RulesCoins own={own} cmd={cmd} st={st} canEdit={isOwner} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} />}
 
       {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={reload} />}
 
-      {isOwner && <BotSettings st={st} cmd={cmd} session={session} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
+      {isOwner && <BotSettings st={st} cmd={cmd} session={session} own={own} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
         {/* 22/11 sếp: thêm "Số dư ký quỹ" = ví + lãi đang chạy, khớp số to trên Binance. Bot gửi wallet.uPnl = 0 → cộng lãi từng vị thế (posPnl) */}
@@ -273,7 +289,7 @@ export default function CoinLive({ active }) {
         <Num label={`Lệnh ${monthLabel(monthOf(Date.now())).toLowerCase()}`} v={<span className={monthN >= MONTH_TARGET ? "text-emerald-600" : undefined}>{monthN}/{MONTH_TARGET}</span>} sub={closes.length ? `gần đây thắng ${fmtPct((wins / closes.length) * 100, 0)}` : "mục tiêu ≥ 10 lệnh/tháng"} />
       </div>
 
-      <LiveBoard st={st} hist={hist} session={session} live={live} shown={shown} ver={ver} active={!!active} stopped={stopped} />
+      <LiveBoard st={st} hist={hist} session={demoSess} live={live} shown={shown} ver={ver} active={!!active} stopped={stopped} />
 
       <Card className="!p-3">
         <Title right={pxOn && act.length ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh chờ & vị thế ({act.length})</Title>
@@ -340,7 +356,7 @@ export default function CoinLive({ active }) {
         );
       })()}
 
-      <LiveResults hist={hist} st={st} session={session} />
+      <LiveResults hist={hist} st={st} session={session} demoSess={demoSess} />
 
       <Fold ns={NS} id="log" icon={ScrollText} title="Nhật ký bot" summary={(st.events || []).length ? `${st.events.length} mục · mới nhất ${evAt(st.events[0])} ${EV[st.events[0].ev] || st.events[0].ev || ""}` : "chưa có hoạt động"}>
         {(st.events || []).length ? <div className="divide-y divide-slate-100">{st.events.map((e, i) => (
@@ -367,7 +383,8 @@ export default function CoinLive({ active }) {
 // ---------- Luật bot đang chạy + phiên bản, so với phiên Demo ----------
 const APP_RULES_HASH = typeof __RULES_HASH__ !== "undefined" ? __RULES_HASH__ : null;  
 const RISK_KEYS = [["riskPct", "Rủi ro / lệnh", (v) => `${fmtNum(v, 2, 0)}%`], ["maxOpen", "Tối đa lệnh mở", (v) => `${v}`], ["dailyStopPct", "Dừng ngày", (v) => `-${fmtNum(v, 2, 0)}%`], ["maxLev", "Đòn bẩy tối đa", (v) => `${v}x`]];
-function RulesCard({ st, session, cmd }) {
+function RulesCard({ st, session, cmd, own }) {
+  const SRC = own ? "cấu hình bot" : "phiên Demo";
   const [open, setOpen] = useFoldState(NS, "rules", false);
   const sum = st.cfgSummary, v = st.version || {};
   const demo = useMemo(() => (session ? cfgOf(session) : null), [session]);
@@ -381,28 +398,28 @@ function RulesCard({ st, session, cmd }) {
   const codeSame = !st.rulesHash || !APP_RULES_HASH ? null : st.rulesHash === APP_RULES_HASH;
   const learnSame = !session || !st.learnFrom ? null : Math.abs(st.learnFrom - session.startAt) < 60000;
   const following = cmd?.config?.followDemo !== false;
-  const allOk = !!sum && !!demo && !diffs.length && codeSame !== false && learnSame !== false && following && !session?.stoppedAt;
+  const allOk = !!sum && !!demo && !diffs.length && codeSame !== false && learnSame !== false && (own || (following && !session?.stoppedAt));
   const when = (t) => { if (!t) return null; const d = new Date(t); return isNaN(d) ? null : d.toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
   return (
     <Card className="!p-3" id="bot-rules">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open || !allOk} className="flex w-full items-center gap-1.5 text-left"><Title icon={ListChecks}>Luật & phiên bản bot</Title><span className={`ml-auto mb-1.5 shrink-0 text-[11.5px] font-bold ${allOk ? "text-emerald-700" : "text-amber-700"}`}>{allOk ? <>✓ Đồng bộ<span className="hidden sm:inline"> hoàn toàn với Demo</span></> : "⚠ Cần xem"}</span><ChevronDown size={15} className={`mb-1.5 shrink-0 text-slate-400 transition ${open || !allOk ? "rotate-180" : ""}`} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open || !allOk} className="flex w-full items-center gap-1.5 text-left"><Title icon={ListChecks}>Luật & phiên bản bot</Title><span className={`ml-auto mb-1.5 shrink-0 text-[11.5px] font-bold ${allOk ? "text-emerald-700" : "text-amber-700"}`}>{allOk ? <>✓ Đồng bộ<span className="hidden sm:inline"> hoàn toàn với {SRC}</span></> : "⚠ Cần xem"}</span><ChevronDown size={15} className={`mb-1.5 shrink-0 text-slate-400 transition ${open || !allOk ? "rotate-180" : ""}`} /></button>
       {(open || !allOk) && <>
       {sum ? <div className="text-[12.5px] leading-snug text-slate-700"><b>Bot đang chạy luật:</b> {rulesText(sum)}</div>
         : <div className="rounded-lg bg-amber-50 p-2 text-[12px] font-bold text-amber-800">Bot trên máy bàn là bản cũ, chưa báo bộ luật đang chạy. {st.version?.source === "site" ? "Bấm Cài đặt bot → Tự cập nhật → “Cập nhật ngay”." : "Bản này chưa biết tự cập nhật từ web: tải ZIP mới MỘT LẦN (repo qws-live-bot → Code → Download ZIP), bấm go-cai-dat.bat, giải nén chép đè (giữ .env và thư mục data), bấm cai-dat-windows.bat — từ đó bot tự cập nhật, không cần token."}</div>}
-      {sum && (!demo ? <div className="mt-1 text-[12px] text-slate-500">Chưa có phiên Demo (tab Demo tự động) để so sánh luật.</div>
+      {sum && (!demo ? <div className="mt-1 text-[12px] text-slate-500">Chưa có cấu hình luật để so sánh.</div>
         : diffs.length ? (
           <div className="mt-1.5 rounded-lg bg-amber-50 p-2 text-[12px] text-amber-900 [overflow-wrap:anywhere]">
-            <b>Khác phiên Demo ({diffs.length}):</b>
-            <ul className="mt-0.5 space-y-0.5">{diffs.map((d) => <li key={d.key}>• {d.label}: Demo <b>{d.demo}</b> · Bot <b>{d.bot}</b></li>)}</ul>
-            <div className="mt-1 text-[11px] text-amber-800/80">Bot đọc lại cấu hình phiên Demo mỗi ~5 phút — vừa sửa phiên Demo thì chờ vài phút; vẫn khác thì cập nhật bot.</div>
+            <b>Khác {SRC} ({diffs.length}):</b>
+            <ul className="mt-0.5 space-y-0.5">{diffs.map((d) => <li key={d.key}>• {d.label}: {own ? "Đã lưu" : "Demo"} <b>{d.demo}</b> · Bot đang chạy <b>{d.bot}</b></li>)}</ul>
+            <div className="mt-1 text-[11px] text-amber-800/80">{own ? "Bot nhận luật mới trong ~15 giây – 5 phút; lâu hơn thì kiểm tra bot đã cập nhật bản mới chưa." : "Bot đọc lại cấu hình phiên Demo mỗi ~5 phút — vừa sửa phiên Demo thì chờ vài phút; vẫn khác thì cập nhật bot."}</div>
           </div>
-        ) : <div className="mt-1 text-[12px] font-bold text-emerald-700">✓ Giống phiên Demo: bộ lọc, cặp, setup, khung{st.settings ? ", rủi ro & giới hạn" : ""}</div>)}
+        ) : <div className="mt-1 text-[12px] font-bold text-emerald-700">✓ Giống {SRC}: bộ lọc, cặp, setup, khung{st.settings ? ", rủi ro & giới hạn" : ""}</div>)}
       {sum && demo && (
         <div className="mt-1 space-y-0.5 text-[12px]">
           {codeSame === false ? <div className="font-bold text-amber-700">⏳ Code luật trên máy bot ({String(st.rulesHash).slice(0, 8)}) khác bản app ({APP_RULES_HASH.slice(0, 8)}) — bot tự cập nhật trong ≤5 phút (Cài đặt bot → Tự cập nhật → “Cập nhật ngay” để nhanh hơn).</div> : codeSame ? <div className="font-bold text-emerald-700">✓ Cùng code luật với app (mã {APP_RULES_HASH.slice(0, 8)})</div> : null}
-          {learnSame === false ? <div className="font-bold text-amber-700">⏳ Bot chưa học cùng mốc dữ liệu với Demo (Demo từ {when(session.startAt)}) — bot bản mới sẽ tự theo.</div> : learnSame ? <div className="font-bold text-emerald-700">✓ Cùng dữ liệu tự tối ưu & rút kinh nghiệm với Demo (từ {when(session.startAt)})</div> : null}
-          {!following && <div className="font-bold text-amber-700">⚠ Rủi ro & giới hạn của bot đang đặt RIÊNG (không theo Demo) — bật lại trong Cài đặt bot.</div>}
-          {session.stoppedAt && <div className="font-bold text-amber-700">⚠ Phiên Demo đã DỪNG nhưng bot vẫn chạy — bấm “Dừng bot” nếu muốn dừng cả hai.</div>}
+          {learnSame === false ? <div className="font-bold text-amber-700">⏳ Bot chưa dùng đúng mốc bắt đầu ({when(session.startAt)}) — bot bản mới sẽ tự theo.</div> : learnSame ? <div className="font-bold text-emerald-700">✓ Đúng mốc bắt đầu tính tín hiệu (từ {when(session.startAt)})</div> : null}
+          {!own && !following && <div className="font-bold text-amber-700">⚠ Rủi ro & giới hạn của bot đang đặt RIÊNG (không theo Demo) — bật lại trong Cài đặt bot.</div>}
+          {!own && session.stoppedAt && <div className="font-bold text-amber-700">⚠ Phiên Demo đã DỪNG nhưng bot vẫn chạy — bấm “Dừng bot” nếu muốn dừng cả hai.</div>}
         </div>
       )}
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-slate-500">
@@ -448,7 +465,7 @@ function TestTradeCard({ st, cmd, online, stopped, onSent }) {
   );
 }
 
-function LiveResults({ hist, st, session }) {
+function LiveResults({ hist, st, session, demoSess }) {
   const all = useMemo(() => (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.coin && t.setup !== "TEST").map((t) => normLive(t, st.mode)), [hist, st.mode]); // bỏ lệnh thử khỏi thống kê
   const modes = useMemo(() => [...new Set(["testnet", "live", ...all.map((t) => t.mode)])], [all]); // 14/11: luôn có 2 tab Testnet / Tiền thật, mỗi tab chỉ thống kê lệnh của chế độ đó
   const vnd = useUsdVnd();
@@ -457,11 +474,11 @@ function LiveResults({ hist, st, session }) {
   // 07/12 (sếp): bấm 1 lệnh thật → popup chi tiết như Demo. Lý do vào lệnh lấy từ lệnh Demo CÙNG id (bot thật = cùng tín hiệu) trong kết quả Demo đã lưu ở máy (không chạy lại phiên).
   const [pick, setPick] = useState(null), [demoT, setDemoT] = useState(null);
   useEffect(() => {
-    if (!pick || !session || demoT) return undefined;
+    if (!pick || !demoSess || demoT || pick.why3) return undefined; // 09/12: bot bản mới tự ghi lý do vào lệnh → không cần Demo
     let off = false;
-    demoFromCache(session).then((c) => { if (!off) setDemoT(new Map((c?.fin?.trades || []).map((x) => [x.id, x]))); });
+    demoFromCache(demoSess).then((c) => { if (!off) setDemoT(new Map((c?.fin?.trades || []).map((x) => [x.id, x]))); });
     return () => { off = true; };
-  }, [pick, session, demoT]);
+  }, [pick, demoSess, demoT]);
   const m = mode && modes.includes(mode) ? mode : st.mode || "testnet";
   const list = useMemo(() => all.filter((t) => t.mode === m), [all, m]);
   // 13/11: lịch lãi/lỗ theo ngày đóng lệnh — theo chế độ đang chọn (không cộng tiền Testnet với tiền thật), ô tách theo setup
@@ -608,92 +625,64 @@ function LiveResults({ hist, st, session }) {
           </div>
         </button>
       ))}</div>
-      {pick && (() => { const d = demoT?.get(pick.id) || null; const t = { ...pick, why3: d?.why3, fill: d?.fill, lesson: d?.lesson, curSl: pick.curSl ?? pick.sl }; return (
+      {pick && (() => { const d = demoT?.get(pick.id) || null; const t = { ...pick, why3: pick.why3 || d?.why3, fill: pick.fill || d?.fill, lesson: d?.lesson, sl: pick.sl0 ?? pick.sl, curSl: pick.curSl ?? pick.sl }; return (
         <TradeWhyModal t={t} live demo={d} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} onClose={() => setPick(null)} />
       ); })()}
       {!shown.length && <div className="py-6 text-center text-[12px] text-slate-400">Không có lệnh nào khớp bộ lọc.</div>}
       {shown.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-slate-50 py-2 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({shown.length - showN})</button>}
     </Fold>
 
-    <DemoVsLive session={session} list={list} others={all.filter((t) => t.mode !== m)} events={st.events} />
   </>);
 }
 
-// ---------- Demo và Thật: chạy lại phiên Demo (Web Worker) rồi khớp từng tín hiệu theo id — CHỈ tính khi mở ra ----------
-const KIND = { both: ["Khớp cả hai", "emerald"], demo: ["Demo có – bot không vào", "amber"], live: ["Bot có – demo không", "violet"] };
-function DemoVsLive({ session, list, others, events }) {
-  const [open, setOpen] = useFoldState(NS, "demo", false);
-  const [res, setRes] = useState(null), [busy, setBusy] = useState(""), [err, setErr] = useState(""), [kind, setKind] = useState("all"), [showN, setShowN] = useState(40);
-  const runId = useRef(0);
-  const sig = list.map((t) => `${t.id}:${t.exitAt || ""}`).join("|");
-  const run = async () => {
-    if (!session || !list.length) return;
-    const id = ++runId.current;
-    setBusy("Đang chạy lại phiên Demo…"); setErr("");
-    try {
-      const from = Math.min(...list.map((t) => t.signalAt ?? t.entryAt).filter(Number.isFinite));
-      // chạy tới hiện tại (kể cả phiên Demo đã dừng) và phủ được tín hiệu của lệnh thật đầu tiên
-      const s = { ...session, stoppedAt: null };
-      if (Number.isFinite(from) && !(s.startAt <= from - 3600000)) s.startAt = from - 86400000;
-      const raw = await runSessionAsync(s, (msg) => { if (runId.current === id) setBusy(msg); });
-      if (runId.current !== id) return;
-      const c = compareDemoLive(raw, finalize(raw, null), list, events, others);
-      if (!c) throw new Error("Lệnh thật thiếu mã lệnh (id) — chưa khớp được với Demo. Cập nhật bot lên bản mới.");
-      setRes({ ...c, at: Date.now(), sig });
-    } catch (e) { if (runId.current === id) setErr(e.message || String(e)); }
-    if (runId.current === id) setBusy("");
+// ---------- 09/12/2026: danh sách mã bot quét (trước sửa ở tab Demo) — thêm / bỏ mã, lưu ở command.config.rules.cfg.coins ----------
+function RulesCoins({ own, cmd, st, canEdit, onSaved }) {
+  const logBot = useBotLog();
+  const [open, setOpen] = useFoldState(NS, "coins", false);
+  const coins = useMemo(() => cfgOf(own).coins, [own]);
+  const [add, setAdd] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  const held = new Set(Object.values(st.active || {}).map((a) => a.coin));
+  const run = st.cfgSummary?.coins, pend = Array.isArray(run) && (run.length !== coins.length || coins.some((c) => !run.includes(c)));
+  const save = async (next, what) => {
+    setBusy(true); setMsg(null);
+    const { error } = await mergeCmd((cur) => { const r = cur?.config?.rules; return r?.cfg ? { config: { ...cur.config, rules: { ...r, cfg: { ...r.cfg, coins: next }, at: Date.now() } } } : {}; }, cmd);
+    setBusy(false);
+    if (error) return setMsg({ bad: true, t: error.message });
+    logBot(what); setMsg({ t: "Đã lưu — bot áp dụng trong ~15 giây." }); onSaved?.();
   };
-  useEffect(() => { if (open && !busy && (!res || res.sig !== sig) && !err) run(); }, [open, sig]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { runId.current++; }, []);
-  const rows = res?.rows || [];
-  const view = kind === "all" ? rows : rows.filter((r) => r.kind === kind);
-  const slipTxt = (v) => (v == null || !isFinite(v) ? "—" : `${v >= 0 ? "+" : ""}${fmtNum(v, 3)}%`);
+  const remove = async (c) => {
+    if (busy || coins.length <= 1) return;
+    if (!(await ask(`Bỏ ${c} khỏi danh sách bot quét?\nBot không mở lệnh mới ở ${c}.${held.has(c) ? `\nLệnh ${c} đang có vẫn được bot giữ và quản lý (cắt lỗ, dời SL) tới khi đóng.` : ""}`, { ok: "Bỏ mã", danger: true }))) return;
+    save(coins.filter((x) => x !== c), `bỏ mã ${c} khỏi danh sách quét`);
+  };
+  const addCoin = async () => {
+    const c = add.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!c || busy) return;
+    if (coins.includes(c)) return setMsg({ bad: true, t: `${c} đã có trong danh sách.` });
+    if (coins.length >= MAX_COINS) return setMsg({ bad: true, t: `Tối đa ${MAX_COINS} mã.` });
+    setBusy(true); setMsg(null);
+    const ok = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbol=${symOf(c)}`).then((r) => r.ok).catch(() => null);
+    setBusy(false);
+    if (ok === false) return setMsg({ bad: true, t: `Không thấy cặp ${symOf(c)} trên Binance Futures.` });
+    if (!(await ask(`Thêm ${c} vào danh sách bot quét?\nBot vào lệnh ${c} khi có tín hiệu đủ luật, rủi ro như các mã khác.`, { ok: "Thêm mã" }))) return;
+    setAdd(""); save([...coins, c], `thêm mã ${c} vào danh sách quét`);
+  };
   return (
     <Card className="!p-3">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 text-left text-[13.5px] font-extrabold text-slate-800">
-        <GitCompare size={16} className="shrink-0 text-indigo-500" /> <span className="shrink-0 whitespace-nowrap">Demo và Thật</span>
-        <span className="min-w-0 truncate text-[11.5px] font-semibold text-slate-400">{res ? `${res.nBoth} tín hiệu trùng · chênh ${fmtR(res.diffR)}` : "so từng tín hiệu: R, trượt giá, lệnh bỏ lỡ"}</span>
-        <ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <div className="mt-3 space-y-2">
-          {!session ? <div className="rounded-lg bg-slate-50 p-3 text-[12.5px] text-slate-500">Chưa có phiên Demo — tạo phiên ở tab <b>Demo tự động</b> (cùng cặp/khung/luật với bot) rồi quay lại để so sánh.</div>
-            : !list.length ? <div className="rounded-lg bg-slate-50 p-3 text-[12.5px] text-slate-500">Chưa có lệnh thật để so sánh.</div>
-            : busy ? <div className="flex items-center justify-center gap-2 py-8 text-[12.5px] text-slate-500"><Loader2 size={15} className="animate-spin" /> {busy}</div>
-            : err ? <div className="rounded-lg bg-rose-50 p-3 text-center text-[12.5px] text-rose-700"><div className="font-bold">Không chạy được Demo để so sánh</div><div className="mt-0.5">{err}</div><button onClick={() => { setErr(""); run(); }} className="mt-2 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white">Thử lại</button></div>
-            : res ? (<>
-              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-5">
-                <Num label="Tín hiệu trùng" v={res.nBoth} sub="khớp cả hai" t="text-emerald-700" />
-                <Num label="Chỉ Demo vào" v={res.nDemo} sub="bot không vào" t={res.nDemo ? "text-amber-700" : undefined} />
-                <Num label="Chỉ bot vào" v={res.nLive} sub="demo không vào" t={res.nLive ? "text-violet-700" : undefined} />
-                <Num label={<Term k="avgR">Chênh lời/lỗ TB (R)</Term>} v={fmtR(res.diffR)} sub={res.nPairs ? `thật ${fmtR(res.liveR)} − demo ${fmtR(res.demoR)}` : "chưa có cặp lệnh đã đóng"} t={tone(res.diffR)} />
-                <Num label="Trượt giá TB" v={slipTxt(res.slip)} sub="dương = vào giá xấu hơn" t={res.slip > 0.02 ? "text-rose-600" : undefined} />
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[["all", `Tất cả (${rows.length})`], ...Object.entries(KIND).map(([k, [l]]) => [k, `${l} (${rows.filter((r) => r.kind === k).length})`])].map(([k, l]) => <button key={k} onClick={() => { setKind(k); setShowN(40); }} className={`rounded-md px-2.5 py-1.5 text-[11.5px] font-bold ${kind === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
-                <button onClick={run} className="ml-auto flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] font-bold text-slate-600"><RefreshCw size={12} /> Tính lại</button>
-              </div>
-              <div className="divide-y divide-slate-100">{view.slice(0, showN).map((r) => (
-                <div key={r.id} className="py-2 text-[12px]">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <Badge tone={KIND[r.kind][1]}>{KIND[r.kind][0]}</Badge>{side(r.side)}<b>{r.coin} {TF[r.tf] || r.tf}</b><span className="min-w-0 truncate text-slate-500">{setupName(r.setup)}</span>
-                    <span className="ml-auto text-[11px] tabular-nums text-slate-400">{dt(r.signalAt)}</span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap gap-x-3 tabular-nums text-slate-600">
-                    {r.kind !== "live" && <span>Demo <b className={tone(r.demoR)}>{fmtR(r.demoR)}</b>{r.demoOpen ? " (đang mở)" : ""}</span>}
-                    {r.kind !== "demo" && <span>Thật <b className={tone(r.liveR)}>{r.liveOpen ? "đang mở" : fmtR(r.liveR)}</b></span>}
-                    {r.kind === "both" && r.liveR != null && r.demoR != null && !r.demoOpen && <span>chênh <b className={tone(r.liveR - r.demoR)}>{fmtR(r.liveR - r.demoR)}</b></span>}
-                    {r.slip != null && <span>vào {fmtPx(r.demoEntry)} → {fmtPx(r.liveEntry)} · trượt <b className={r.slip > 0.02 ? "text-rose-600" : "text-slate-700"}>{slipTxt(r.slip)}</b></span>}
-                    {r.kind !== "both" && <span className="text-slate-400">{r.why || (r.kind === "demo" ? "không thấy trong nhật ký bot (bot đang dừng / mất kết nối / nhật ký đã trôi)" : "")}</span>}
-                  </div>
-                </div>
-              ))}</div>
-              {!view.length && <div className="py-4 text-center text-[12px] text-slate-400">Không có tín hiệu nào trong nhóm này.</div>}
-              {view.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="flex w-full items-center justify-center gap-1 rounded-lg bg-slate-50 py-2 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({view.length - showN})</button>}
-              <div className="text-[11px] leading-snug text-slate-400">So từ tín hiệu của lệnh thật đầu tiên ({dt(res.from)}) tới nay, Demo chạy lại theo cấu hình phiên Demo hiện tại (lệnh danh mục bỏ vì đủ lệnh mở / dừng ngày tính là demo không vào). Trượt giá = (giá vào thật − giá vào demo) ÷ giá demo × hướng lệnh; Testnet giá lệch nhẹ với sàn thật nên chỉ mang tính tham khảo.</div>
-            </>) : null}
-        </div>
-      )}
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left"><Title icon={Table2}>Danh sách mã bot quét ({coins.length})</Title>{pend && <span className="mb-1.5 ml-auto shrink-0 text-[11.5px] font-bold text-amber-700">⏳ bot chưa nhận</span>}<ChevronDown size={15} className={`mb-1.5 shrink-0 text-slate-400 transition ${pend ? "" : "ml-auto"} ${open ? "rotate-180" : ""}`} /></button>
+      {open && <>
+        <div className="flex flex-wrap gap-1.5">{coins.map((c) => (
+          <span key={c} className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold tabular-nums ${held.has(c) ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200" : "bg-slate-100 text-slate-700"}`}>
+            {c}{canEdit && coins.length > 1 && <button onClick={() => remove(c)} disabled={busy} aria-label={`Bỏ ${c}`} className="-mr-0.5 grid h-5 w-5 place-items-center rounded text-slate-400 hover:bg-rose-100 hover:text-rose-600 disabled:opacity-40"><X size={12} /></button>}
+          </span>
+        ))}</div>
+        {canEdit && <div className="mt-2 flex gap-2">
+          <input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addCoin(); }} placeholder="Thêm mã, vd SUI" maxLength={16} className="w-full min-w-0 rounded-lg border border-slate-200 px-2.5 py-2 text-sm uppercase" />
+          <button onClick={addCoin} disabled={busy || !add.trim()} className="flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-[12.5px] font-bold text-white disabled:opacity-40">{busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Thêm</button>
+        </div>}
+        {msg && <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${msg.bad ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{msg.t}</div>}
+        <div className="mt-1.5 text-[11px] leading-snug text-slate-400">Luật vào/ra lệnh giữ nguyên (B+). Mã viền vàng = bot đang có lệnh. Bỏ mã không đóng lệnh đang có. Rủi ro & giới hạn sửa ở “Cài đặt bot”.</div>
+      </>}
     </Card>
   );
 }
@@ -705,10 +694,14 @@ async function encryptFor(pubB64, text) {
   const pk = await crypto.subtle.importKey("spki", b64ToBytes(pubB64), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
   return bytesToB64(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pk, new TextEncoder().encode(text)));
 }
-function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
+const LOCK = ["riskPct", "maxOpen", "dailyStopPct", "maxLev"];
+function BotSettings({ st, cmd, session, own, onSaved, defaultOpen }) {
   const logBot = useBotLog();
   const demo = useMemo(() => (session ? cfgOf(session) : null), [session]);
-  const c0 = { mode: st.mode || "testnet", riskPct: 2, capitalCap: 0, maxOpen: 3, dailyStopPct: 6, maxLev: 20, notify: true, followDemo: true, ...(st.settings || {}), ...(cmd?.config || {}) };
+  const ownC = useMemo(() => (own ? cfgOf(own) : null), [own]);
+  // 09/12: có cấu hình riêng (command.config.rules) → rủi ro & giới hạn sửa thẳng ở đây, lưu vào rules.cfg (bot đọc từ đó)
+  const c0 = { mode: st.mode || "testnet", riskPct: 2, capitalCap: 0, maxOpen: 3, dailyStopPct: 6, maxLev: 20, notify: true, followDemo: true, ...(st.settings || {}), ...(cmd?.config || {}), ...(ownC ? Object.fromEntries(LOCK.map((key) => [key, ownC[key]])) : {}) };
+  delete c0.rules;
   const [saved0, setSaved0] = useFoldState(NS, "settings", false), [force, setForce] = useState(!!defaultOpen);
   const open = saved0 || force, setOpen = (fn) => { const n = fn(open); if (!n) setForce(false); setSaved0(n); };
   const [f, setF] = useState(c0), [k, setK] = useState({ key: "", secret: "" }), [confirm, setConfirm] = useState(""), [msg, setMsg] = useState(null), [saving, setSaving] = useState(false);
@@ -720,8 +713,7 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
   useEffect(() => { if (defaultOpen) setForce(true); }, [defaultOpen]);
   const live = f.mode === "live", saved = cmd?.keys?.[f.mode], stale = saved && saved.pubFp && st.pubFp && saved.pubFp !== st.pubFp;
   const inp = "w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm";
-  const follow = f.followDemo !== false && !!demo; // rủi ro & giới hạn lấy theo phiên Demo → 2 bên luôn đồng bộ
-  const LOCK = ["riskPct", "maxOpen", "dailyStopPct", "maxLev"];
+  const follow = !own && f.followDemo !== false && !!demo; // (bản cũ) rủi ro & giới hạn lấy theo phiên Demo
   const num = (key, label, step, suffix, hint) => (
     <label className="block text-[12px]"><span className="mb-1 block font-semibold text-slate-500">{label}</span>
       <div className="flex items-center gap-1"><input type="number" inputMode="decimal" step={step} disabled={follow && LOCK.includes(key)} value={follow && LOCK.includes(key) ? demo[key] : f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} className={`${inp} disabled:bg-slate-50 disabled:text-slate-500`} />{suffix && <span className="text-slate-400">{suffix}</span>}</div>
@@ -742,13 +734,14 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
     if (!hasNewKey && (!saved || stale) && !envKey) return setMsg({ bad: true, t: `Chưa có khoá API ${live ? "THẬT" : "Testnet"} — dán API Key + Secret Key rồi lưu` });
     if (!st.pubKey) return setMsg({ bad: true, t: st.at ? "Bot trên máy bàn là bản cũ — tải bản mới (Download ZIP, chép đè) rồi thử lại" : "Chưa nhận được tín hiệu từ máy chạy bot — bật bot trên máy bàn trước (khoá được mã hoá bằng khoá công khai của máy bot)" });
     // Chỉ gửi trường đổi so với lúc mở form (không đè cấu hình mới hơn do nơi khác ghi)
-    const b = base.current, bsrc = b.followDemo !== false && demo ? demo : b;
+    const b = base.current, bsrc = !own && b.followDemo !== false && demo ? demo : b;
     const vb = { mode: b.mode, followDemo: b.followDemo !== false, riskPct: Number(bsrc.riskPct), capitalCap: Number(b.capitalCap) || 0, maxOpen: Math.round(Number(bsrc.maxOpen)), dailyStopPct: Number(bsrc.dailyStopPct), maxLev: Math.round(Number(bsrc.maxLev)), followOpen: b.followOpen === true, notify: b.notify !== false, notifyPending: b.notifyPending !== false, notifyWeak: b.notifyWeak !== false };
     const patch = Object.fromEntries(Object.entries(v).filter(([key, x]) => x !== vb[key] || cmd?.config?.[key] === undefined));
     if (!Object.keys(patch).length && !hasNewKey) return setMsg({ t: "Không có gì thay đổi." });
     if (live && cmd?.config?.mode === "live") {
       const LBL = { riskPct: ["Rủi ro/lệnh", "%"], maxOpen: ["Tối đa lệnh mở", ""], dailyStopPct: ["Dừng ngày", "%"], maxLev: ["Đòn bẩy tối đa", "x"], capitalCap: ["Vốn tính lệnh", "$"] };
-      const L = Object.keys(LBL).filter((key) => key in patch && Number(cmd.config[key]) !== Number(v[key])).map((key) => `• ${LBL[key][0]}: ${cmd.config[key] ?? "—"}${LBL[key][1]} → ${v[key]}${LBL[key][1]}`);
+      const ov = (key) => (ownC && LOCK.includes(key) ? ownC[key] : cmd.config[key]);
+      const L = Object.keys(LBL).filter((key) => key in patch && Number(ov(key)) !== Number(v[key])).map((key) => `• ${LBL[key][0]}: ${ov(key) ?? "—"}${LBL[key][1]} → ${v[key]}${LBL[key][1]}`);
       if ("followDemo" in patch && (cmd.config.followDemo !== false) !== v.followDemo) L.push(`• ${v.followDemo ? "Bật" : "Tắt"} theo phiên Demo`);
       if (L.length && !(await ask(`Đổi cài đặt bot TIỀN THẬT?\n${L.join("\n")}\nÁp dụng cho lệnh mới trong ~15 giây.`, { ok: "Đổi cài đặt", danger: true }))) return;
     }
@@ -759,14 +752,16 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
     setSaving(true);
     try {
       const newKey = hasNewKey ? { key: await encryptFor(st.pubKey, k.key.trim()), secret: await encryptFor(st.pubKey, k.secret.trim()), last4: k.key.trim().slice(-4), pubFp: st.pubFp, savedAt: Date.now() } : null;
+      const ruleChg = ownC && LOCK.some((key) => Number(v[key]) !== Number(ownC[key]));
       const { error } = await mergeCmd((cur) => ({
-        config: { ...(cur.config || {}), ...patch, liveConfirmedAt: live ? cur.config?.liveConfirmedAt || Date.now() : null },
+        config: { ...(cur.config || {}), ...patch, liveConfirmedAt: live ? cur.config?.liveConfirmedAt || Date.now() : null,
+          ...(ruleChg && cur.config?.rules?.cfg ? { rules: { ...cur.config.rules, cfg: { ...cur.config.rules.cfg, ...Object.fromEntries(LOCK.map((key) => [key, v[key]])) }, at: Date.now() } } : {}) },
         keys: newKey ? { ...(cur.keys || {}), [f.mode]: newKey } : { ...(cur.keys || {}) },
       }), cmd);
       if (error) throw error;
       // Nhật ký: chỉ ghi phần THẬT SỰ đổi so với cài đặt cũ
-      const old = cmd?.config || {}, L = [];
-      if ((old.followOpen !== false) !== v.followOpen) L.push(`vào theo lệnh Demo đang mở: ${v.followOpen ? "bật" : "tắt (chỉ vào điểm đẹp)"}`);
+      const old = { ...(cmd?.config || {}), ...(ownC ? Object.fromEntries(LOCK.map((key) => [key, ownC[key]])) : {}) }, L = [];
+      if ((old.followOpen !== false) !== v.followOpen) L.push(`vào giữa chừng tín hiệu đang chạy: ${v.followOpen ? "bật" : "tắt (chỉ vào điểm đẹp)"}`);
       if (old.mode !== v.mode) L.push(`chế độ ${old.mode === "live" ? "TIỀN THẬT" : old.mode ? "Testnet" : "—"} → ${v.mode === "live" ? "TIỀN THẬT" : "Testnet"}`);
       for (const [key, lbl, suf] of [["riskPct", "rủi ro", "%"], ["maxOpen", "tối đa lệnh", ""], ["dailyStopPct", "dừng ngày", "%"], ["maxLev", "đòn bẩy", "x"], ["capitalCap", "vốn tính lệnh", "$"]]) if (old[key] != null && Number(old[key]) !== Number(v[key])) L.push(`${lbl} ${old[key]}${suf} → ${v[key]}${suf}`);
       if (old.followDemo !== undefined && old.followDemo !== v.followDemo) L.push(v.followDemo ? "bật theo Demo" : "tắt theo Demo");
@@ -804,17 +799,17 @@ function BotSettings({ st, cmd, session, onSaved, defaultOpen }) {
             </div>
           </div>
           <UpdateBox st={st} cmd={cmd} onSaved={onSaved} />
-          <label className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-[12px] text-emerald-900"><input type="checkbox" className="mt-0.5" checked={f.followDemo !== false} onChange={(e) => setF({ ...f, followDemo: e.target.checked })} /><span><b>Rủi ro & giới hạn theo phiên{"\u00a0"}Demo{"\u00a0"}(đồng{"\u00a0"}bộ)</b> — rủi ro/lệnh, số lệnh mở, dừng ngày, đòn bẩy lấy đúng như Demo{demo ? ` (${fmtNum(demo.riskPct, 2, 0)}% · ${demo.maxOpen} lệnh · dừng ngày ${fmtNum(demo.dailyStopPct, 2, 0)}% · ${demo.maxLev}x)` : ""}; sửa ở Demo là bot theo. Bỏ chọn để đặt riêng cho bot (khi đó Demo và bot sẽ KHÁC nhau).</span></label>
+          {!own && <label className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-[12px] text-emerald-900"><input type="checkbox" className="mt-0.5" checked={f.followDemo !== false} onChange={(e) => setF({ ...f, followDemo: e.target.checked })} /><span><b>Rủi ro & giới hạn theo phiên{"\u00a0"}Demo{"\u00a0"}(đồng{"\u00a0"}bộ)</b> — rủi ro/lệnh, số lệnh mở, dừng ngày, đòn bẩy lấy đúng như Demo{demo ? ` (${fmtNum(demo.riskPct, 2, 0)}% · ${demo.maxOpen} lệnh · dừng ngày ${fmtNum(demo.dailyStopPct, 2, 0)}% · ${demo.maxLev}x)` : ""}; sửa ở Demo là bot theo. Bỏ chọn để đặt riêng cho bot (khi đó Demo và bot sẽ KHÁC nhau).</span></label>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {num("riskPct", "Rủi ro / lệnh", 0.25, "%", live ? "tháng đầu nên 1%" : null)}
-            {num("capitalCap", "Vốn tính lệnh", 50, "$", f.capitalCap > 0 ? `mỗi lệnh thua ≈ ${fmtUsd((Number(f.capitalCap) * Number((f.followDemo !== false && session ? cfgOf(session).riskPct : f.riskPct) || 0)) / 100)}` : "0 = theo tiền trong ví Futures")}
+            {num("capitalCap", "Vốn tính lệnh", 50, "$", f.capitalCap > 0 ? `mỗi lệnh thua ≈ ${fmtUsd((Number(f.capitalCap) * Number((follow ? demo.riskPct : f.riskPct) || 0)) / 100)}` : "0 = theo tiền trong ví Futures")}
             {num("maxOpen", "Tối đa lệnh mở", 1)}
             {num("dailyStopPct", "Dừng ngày khi lỗ", 0.5, "%")}
             {num("maxLev", "Đòn bẩy tối đa", 1, "x", "trần khối lượng; sàn tự hạ để thanh lý xa hơn SL")}
           </div>
           <div className="rounded-xl border border-slate-200 p-3">
-            <label className="flex items-center gap-2 text-[12.5px] font-extrabold text-slate-700"><input id="bot-follow-open" type="checkbox" checked={f.followOpen === true} onChange={(e) => setF({ ...f, followOpen: e.target.checked })} /> Vào theo lệnh Demo đang mở</label>
-            <div className="mt-0.5 text-[11.5px] text-slate-500">Bỏ tick (khuyên dùng): bot chỉ vào khi có tín hiệu MỚI ở điểm vào đẹp như Demo. Tick: lúc bật bot / bot vừa chạy lại, lệnh Demo nào đang mở mà bot chưa có sẽ được vào theo bằng giá thị trường — rủi ro $ vẫn đúng mức nhưng vào giữa chừng nên tỉ lệ lời/lỗ kém hơn Demo.</div>
+            <label className="flex items-center gap-2 text-[12.5px] font-extrabold text-slate-700"><input id="bot-follow-open" type="checkbox" checked={f.followOpen === true} onChange={(e) => setF({ ...f, followOpen: e.target.checked })} /> Vào giữa chừng tín hiệu đang chạy</label>
+            <div className="mt-0.5 text-[11.5px] text-slate-500">Bỏ tick (khuyên dùng): bot chỉ vào khi có tín hiệu MỚI ở điểm vào đẹp. Tick: lúc bật bot / bot vừa chạy lại, tín hiệu nào theo luật đang "giữ lệnh" mà bot chưa có sẽ được vào theo bằng giá thị trường — rủi ro $ vẫn đúng mức nhưng vào giữa chừng nên tỉ lệ lời/lỗ kém hơn.</div>
           </div>
           <div className="rounded-xl border border-slate-200 p-3">
             <label className="flex items-center gap-2 text-[12.5px] font-extrabold text-slate-700"><input type="checkbox" checked={f.notify !== false} onChange={(e) => setF({ ...f, notify: e.target.checked })} /><BellRing size={14} className="text-indigo-500" /> Gửi thông báo về điện thoại</label>

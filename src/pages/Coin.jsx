@@ -1,39 +1,25 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Wallet, Loader2, Bot, Radio, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
+import { Wallet, Loader2, Bot, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { fmtNum } from "../lib/format.js";
 import { cfgOf } from "../lib/paperBot.js";
 import { supabase } from "../lib/supabase.js";
-import TradeCompare from "../components/TradeCompare.jsx";
 const CoinInvest = lazy(() => import("./CoinInvest.jsx"));
 // Tab "Thị trường" (biểu đồ + AI) tải lười — không làm nặng tab Đầu tư
-// Tab "Demo tự động" (bot giao dịch giả lập theo phương pháp) — tải lười
-const CoinBot = lazy(() => import("./CoinBot.jsx"));
+// 09/12/2026 (sếp): bỏ hẳn tab "Demo tự động" — chỉ còn Bot thật (luật + danh sách mã lưu riêng cho bot, xem CoinLive)
 // Tab "Bot thật": theo dõi bot giao dịch chạy trên VPS (chỉ chủ)
 const CoinLive = lazy(() => import("./CoinLive.jsx"));
 // Tab "EA MT5" (07/11, chỉ chủ): EA QWS_Gop chạy trong MT5 trên máy bàn — bảng Supabase qws_mt5_bot
 const CoinMT5 = lazy(() => import("./CoinMT5.jsx"));
-// Thanh công tắc nhỏ dùng chung (Demo | Bot thật, Coin | Forex)
-function SubSwitch({ value, onChange, items }) {
-  return (
-    <div className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-white/70 p-1 shadow-sm [scrollbar-width:none]">
-      {items.map(([k, label, Icon]) => (
-        <button key={k} onClick={() => onChange(k)} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-extrabold transition ${value === k ? "bg-slate-800 text-white shadow" : "text-slate-500 hover:text-slate-800"}`}>
-          {Icon && <Icon size={14} />}{label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // 09/11: gộp "Demo tự động" + "Bot thật" → tab "Trade COIN" (công tắc Demo | Bot thật bên trong); "EA MT5" → "Trade Forex".
 // Khoá cũ (bot / live / mt5) vẫn dùng được trong link thông báo + nhớ tab → tự đổi sang tab mới.
 // 01/12/2026 sếp chốt: "Thị trường" tách thành mục menu riêng /thi-truong (kiểu TradingView) → Coin còn 3 tab:
 // Tổng quan · Bot Coin (Demo | Thật) · Bot Forex. Link cũ ?tab=market|fxmarket (thông báo cảnh báo giá) → chuyển sang /thi-truong.
 const COIN_TABS = ["overview", "invest", "trade", "forex"];
-const LEGACY = { bot: { tab: "trade", sub: "bot" }, live: { tab: "trade", sub: "live" }, mt5: { tab: "forex" }, market: { go: "/thi-truong" }, fxmarket: { go: "/thi-truong?v=forex" } };
+const LEGACY = { bot: { tab: "trade", sub: "live" }, live: { tab: "trade", sub: "live" }, mt5: { tab: "forex" }, market: { go: "/thi-truong" }, fxmarket: { go: "/thi-truong?v=forex" } };
 const route = (t) => (COIN_TABS.includes(t) ? { tab: t } : LEGACY[t] || null);
 // Tab "Tổng quan" (chỉ chủ): tài sản + bot thật + demo + cảnh báo giá trong 1 màn hình
 const CoinOverview = lazy(() => import("./CoinOverview.jsx"));
@@ -42,14 +28,14 @@ const CoinOverview = lazy(() => import("./CoinOverview.jsx"));
 // 01/11: tab Bot thật đọc rủi ro / lệnh mở / dừng ngày / đòn bẩy BOT ĐANG DÙNG (dòng status) — bot đặt riêng thì khác Demo
 function RiskRules({ live = false }) {
   const { settings = {} } = useData();
-  const [bot, setBot] = useState(null);
+  const [bot, setBot] = useState(null), [lrules, setRules] = useState(null);
   useEffect(() => {
     if (!live) return undefined;
     let off = false;
-    supabase.from("qws_live_bot").select("data").eq("id", "status").maybeSingle().then(({ data }) => { if (!off) setBot(data?.data?.settings || null); });
+    supabase.from("qws_live_bot").select("id,data").in("id", ["status", "command"]).then(({ data }) => { if (off) return; const row = (id) => (data || []).find((r) => r.id === id)?.data; setBot(row("status")?.settings || null); setRules(row("command")?.config?.rules?.cfg ? row("command").config.rules : null); });
     return () => { off = true; };
   }, [live]);
-  const base = cfgOf(settings.paperBot || null);
+  const base = cfgOf(lrules || settings.paperBot || null); // 09/12: luật bot thật lưu riêng (command.config.rules)
   const own = live && bot ? Object.fromEntries(["riskPct", "maxOpen", "dailyStopPct", "maxLev"].filter((k) => bot[k] != null).map((k) => [k, Number(bot[k])])) : {};
   const c = { ...base, ...own, ...(live && bot && own.riskPct != null && own.riskPct !== base.riskPct ? { riskBySetup: {} } : {}) };
   const diff = live && bot && ["riskPct", "maxOpen", "dailyStopPct", "maxLev"].some((k) => own[k] != null && own[k] !== Number(base[k]));
@@ -81,8 +67,8 @@ export default function Coin() {
   const { ownerUi, pending } = useOwnerUi();
   const isOwner = pending ? ownerUi : ownerReal;
   // Tab theo quyền (21/10): chủ thấy hết; thành viên thấy tab được cấp (Tổng quan Coin luôn chỉ chủ)
-  const allowTab = { overview: isOwner, invest: !isOwner && perms.includes("coinInvest"), /* 10/11: chủ — Đầu tư gộp vào Tổng quan; tài khoản phụ có quyền Đầu tư vẫn thấy tab riêng */ trade: isOwner || perms.includes("coinDemo") || perms.includes("coinLive"), forex: isOwner };
-  const allowSub = { bot: isOwner || perms.includes("coinDemo"), live: isOwner || perms.includes("coinLive") };
+  const allowTab = { overview: isOwner, invest: !isOwner && perms.includes("coinInvest"), /* 10/11: chủ — Đầu tư gộp vào Tổng quan; tài khoản phụ có quyền Đầu tư vẫn thấy tab riêng */ trade: isOwner || perms.includes("coinLive"), forex: isOwner };
+  const allowSub = { live: isOwner || perms.includes("coinLive") };
   // ?tab=live|bot|mt5|trade|forex|market|invest (vd link từ thông báo đẩy) → mở đúng tab; không có thì nhớ tab lần trước
   const [sp, setSp] = useSearchParams();
   const qTab = sp.get("tab");
@@ -92,9 +78,9 @@ export default function Coin() {
     return r?.go ? { tab: "overview", go: r.go } : r || { tab: "overview" };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState(first.tab);
-  const [sub, setSub] = useState(() => { if (first.sub) return first.sub; try { return localStorage.getItem("qws_trade_sub") === "live" ? "live" : "bot"; } catch { return "bot"; } });
+  const [, setSub] = useState("live"); // 09/12: chỉ còn Bot thật (link cũ ?tab=bot cũng mở Bot thật)
   // Tab đã mở thì GIỮ mounted (ẩn bằng class hidden) → Demo tự động/Thị trường không phải tính lại khi quay lại
-  const [seen, setSeen] = useState(() => ({ [first.tab]: true, ...(first.tab === "trade" ? { [first.sub || "bot"]: true } : {}) }));
+  const [seen, setSeen] = useState(() => ({ [first.tab]: true, ...(first.tab === "trade" ? { live: true } : {}) }));
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* bỏ qua */ } };
   const pickSub = (v) => { setSub(v); setSeen((x) => (x[v] ? x : { ...x, [v]: true })); lsSet("qws_trade_sub", v); };
   const nav = useNavigate();
@@ -114,7 +100,7 @@ export default function Coin() {
   }, [qTab]);
   // Tab không được phép (người khác / lúc chưa xác định chủ) → rơi về tab đầu tiên được xem
   const cur = allowTab[tab] ? tab : tab === "invest" && isOwner ? "overview" : COIN_TABS.find((k) => allowTab[k]) || null;
-  const subCur = allowSub[sub] ? sub : allowSub.bot ? "bot" : "live"; // công tắc Demo | Bot thật theo quyền
+  const subCur = "live";
   // 10/11: cầu nối MT5 chưa chạy (không có dữ liệu trong 3 ngày) → ẩn tab Trade Forex + Thị trường Forex khỏi thanh tab.
   // Vẫn mở được bằng link ?tab=forex (vd để xem hướng dẫn cài); cầu nối chạy lại thì tab tự hiện.
   const [fxLive, setFxLive] = useState(null);
@@ -149,16 +135,13 @@ export default function Coin() {
       {allowTab.invest && (seen.invest || cur === "invest") && <div className={cur === "invest" ? "" : "hidden"}><Suspense fallback={fb}><CoinInvest active={cur === "invest"} /></Suspense></div>}
       {allowTab.trade && (seen.trade || cur === "trade") && (
         <div className={cur === "trade" ? "space-y-3" : "hidden"}>
-          <TradeCompare active={cur === "trade"} go={pick} canDemo={allowSub.bot} canLive={allowSub.live} />
-          <SubSwitch value={subCur} onChange={pickSub} items={[...(allowSub.bot ? [["bot", "Demo tự động", Bot]] : []), ...(allowSub.live ? [["live", "Bot thật", Radio]] : [])]} />
-          {allowSub.bot && (seen.bot || subCur === "bot") && <div className={subCur === "bot" ? "" : "hidden"}><Suspense fallback={fb}><CoinBot active={cur === "trade" && subCur === "bot"} /></Suspense></div>}
           {allowSub.live && (seen.live || subCur === "live") && <div className={subCur === "live" ? "" : "hidden"}><Suspense fallback={fb}><CoinLive active={cur === "trade" && subCur === "live"} /></Suspense></div>}
         </div>
       )}
       {isOwner && (seen.forex || cur === "forex") && <div className={cur === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMT5 active={cur === "forex"} /></Suspense></div>}
       </>)}
       </div>
-      {!pending && cur && cur !== "invest" && cur !== "forex" && <RiskRules live={cur === "trade" && subCur === "live"} />}
+      {!pending && cur && cur !== "invest" && cur !== "forex" && <RiskRules live={cur === "trade"} />}
     </div>
   );
 }

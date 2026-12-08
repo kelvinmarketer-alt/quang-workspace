@@ -1,7 +1,7 @@
 {
-  "sha": "278cbf30eb914608290ae404b9d6f57a257fadfc",
-  "date": "2026-12-06T20:38:53+07:00",
-  "msg": "Đóng tay / đóng tất cả / chạm SL-TP rồi thì KHÔNG 'theo lệnh Demo đang mở' lại chính lệnh đó (noFollow → S.traded): trước, nếu bật followOpen, đóng tay xong ~5 phút sau bot có thể mở lại vì Demo vẫn giữ lệnh; lệnh chờ huỷ tay cũng đánh dấu; dọn S.traded > 60 ngày",
+  "sha": "483374ce88b3823bb90c9a32483ffa9605ab0d13",
+  "date": "2026-12-09T01:35:32+07:00",
+  "msg": "Nhật ký luật cho báo cáo tuần: phiên Demo đã cất (bỏ tab Demo) vẫn đọc được settings.paperBotLog",
   "files": [
     {
       "path": "README.md",
@@ -29,7 +29,7 @@
     },
     {
       "path": "lib/main.js",
-      "sha": "e00f9735c59032ee22d91907ae82c178580908b6"
+      "sha": "92d959ffb0a4d50c8c2207289b6f9f3a05c43c30"
     },
     {
       "path": "lib/manual.js",
@@ -45,7 +45,7 @@
     },
     {
       "path": "lib/report.js",
-      "sha": "92536b75b3f69be348e2ff8f2ffbc4bf095316b8"
+      "sha": "7e0c4ddd54fe70b7644255f0b889c56482e32e3f"
     },
     {
       "path": "lib/updater.js",
