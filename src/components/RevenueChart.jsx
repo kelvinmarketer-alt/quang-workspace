@@ -13,9 +13,11 @@ export default function RevenueChart({ data }) {
         <CartesianGrid strokeDasharray="3 3" stroke="#eef0f6" vertical={false} />
         <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
         <YAxis tickFormatter={formatShort} tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} width={54} />
-        <Tooltip formatter={(v, n) => [formatVND(v), n === "thu" ? "Doanh thu" : "Thu nhập"]} contentStyle={{ borderRadius: 12, border: "1px solid #eef0f6", fontSize: 12 }} />
+        <Tooltip content={({ active, payload, label }) => { if (!active || !payload?.length) return null; const it = payload.find((p) => p.dataKey === "ln" && p.value != null) || payload.find((p) => p.value != null); if (!it) return null; // 09/12: tháng giáp tháng đang chạy có cả ln lẫn dang → chỉ hiện 1 dòng
+          return <div className="rounded-xl border border-slate-100 bg-white px-3 py-2 text-[12px] shadow-sm"><div className="font-bold text-slate-700">{label}</div><div className="text-slate-500">{it.dataKey === "thu" ? "Doanh thu" : it.dataKey === "dang" ? "Thu nhập (đang chạy)" : "Thu nhập"}: <b className="text-slate-800">{formatVND(it.value)}</b></div></div>; }} />
         {data?.some((d) => d.thu != null) && <Area type="monotone" dataKey="thu" stroke="#6366f1" strokeWidth={2.5} fill="url(#gThu)" isAnimationActive={false} />}
         <Area type="monotone" dataKey="ln" stroke="#10b981" strokeWidth={2.5} fill="url(#gLn)" isAnimationActive={false} />
+        {data?.some((d) => d.dang != null) && <Area type="monotone" dataKey="dang" stroke="#10b981" strokeWidth={2} strokeDasharray="5 4" fill="none" isAnimationActive={false} />}
       </AreaChart>
     </ResponsiveContainer>
   );

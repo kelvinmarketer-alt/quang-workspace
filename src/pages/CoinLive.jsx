@@ -244,11 +244,13 @@ export default function CoinLive({ active }) {
         {note && <div className={`mt-2 rounded-lg p-2 text-[12px] font-bold ${note.bad ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{note.t}</div>}
         {st.waiting && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[12.5px] font-bold text-amber-800">⏸ {st.waiting}</div>}
         {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện trạng thái đọc lúc {hms(loadedAt)}</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
-        {/* 05/12: bảng giá realtime mọi cặp của bot — như tab Demo */}
+        {/* 05/12: bảng giá realtime mọi cặp của bot. 09/12: 38 mã chen 1 dòng bị cắt "BTC …" và trùng "Danh sách mã bot quét"
+            → chỉ hiện giá các mã ĐANG CÓ LỆNH + đèn trạng thái + số mã đang quét */}
         {liveC.coins.length > 0 && (
           <div className="mt-2 grid grid-cols-3 items-center gap-x-2 gap-y-1 border-t border-slate-100 pt-2 sm:flex sm:flex-wrap sm:gap-x-4">
             {(() => { const w = ({ live: ["bg-emerald-500", "Realtime"], connecting: ["bg-amber-400", "Đang nối giá…"], reconnect: ["bg-amber-400", "Nối lại giá…"], off: ["bg-slate-300", "Giá tạm dừng"] })[wsStatus] || ["bg-slate-300", "Giá tạm dừng"]; return <span className="col-span-3 flex items-center gap-1.5 text-[11px] font-bold text-slate-500"><span className={`h-2 w-2 rounded-full ${w[0]}`} /><Radio size={12} /> {w[1]}</span>; })()}
-            {liveC.coins.map((c) => { const s = shown.current[c], fresh = s && Date.now() - s.at < 1500, has = act.some((a) => a.coin === c); return (
+            {(() => { const nAct = liveC.coins.filter((c) => act.some((a) => a.coin === c)).length; return <span className="col-span-3 text-[11px] text-slate-400 sm:order-last">{nAct ? `giá ${nAct} mã đang có lệnh` : "chưa mã nào có lệnh"} · bot quét {liveC.coins.length} mã</span>; })()}
+            {liveC.coins.filter((c) => act.some((a) => a.coin === c)).map((c) => { const s = shown.current[c], fresh = s && Date.now() - s.at < 1500, has = act.some((a) => a.coin === c); return (
               <span key={c} title={s ? `${c} ${fmtPx(s.c)}${has ? " · bot đang có lệnh" : ""}` : c} className={`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap rounded-md px-1 py-0.5 text-[11.5px] font-extrabold tabular-nums sm:px-1.5 sm:text-[12.5px] ${fresh ? (s.dir > 0 ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700") : "text-slate-800"} ${has ? "ring-1 ring-amber-300" : ""}`}>
                 <span className="mr-1 text-[10px] font-bold text-slate-400 sm:text-[10.5px]">{c}</span>{s ? fmtPx(s.c) : "…"}{s?.dir ? <span className={`hidden sm:inline ${s.dir > 0 ? "text-emerald-500" : "text-rose-500"}`}>{s.dir > 0 ? " ▲" : " ▼"}</span> : null}
               </span>

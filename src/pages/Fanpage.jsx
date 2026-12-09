@@ -476,11 +476,11 @@ export default function Fanpage() {
                 <span className="text-[11px] font-bold text-slate-400">Xếp theo:</span>
                 {RANK_BY.map(([kk, l]) => <button key={kk} type="button" onClick={() => setRankBy(kk)} aria-pressed={rankBy === kk} className={`min-h-7 rounded-lg px-2.5 py-1 text-[11.5px] font-bold ${rankBy === kk ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`}>{l}</button>)}
               </div>
-              <Leaderboard title={`Xếp hạng theo ${lbl.toLowerCase()}`} hint={waiting.length ? `đang cộng click từ bài đăng · còn ${waiting.length} page` : "bấm 1 page để xem chi tiết · màu = xu hướng tiếp cận"} loading={shown.some((p) => !sums[p.page_id]) || waiting.length > 0}
-                rows={rows.map(({ p, x, value, unknown, delta }) => { const c = x.cur, vk = pageVerdict(x).key, clk = clicks[p.page_id];
+              <Leaderboard title={`Xếp hạng theo ${lbl.toLowerCase()}`} hint={waiting.length ? `đang cộng click từ bài đăng · còn ${waiting.length} page` : "bấm 1 page để xem chi tiết · % = so kỳ trước của chính chỉ số đang xếp"} loading={shown.some((p) => !sums[p.page_id]) || waiting.length > 0}
+                rows={rows.map(({ p, x, value, unknown, delta }) => { const c = x.cur, clk = clicks[p.page_id];
                   return { key: p.page_id, name: p.name,
                     sub: [rankBy !== "messages" && `${int(c.messages)} tin nhắn`, rankBy !== "reach" && `${k(c.reach)} tiếp cận`, rankBy !== "engagement" && `${k(c.engagement)} tương tác`, rankBy !== "clicks" && (clk === undefined ? "click …" : clk === null ? "click —" : `${k(clk)} click`)].filter(Boolean).join(" · "),
-                    value, text: unknown ? "—" : rankBy === "messages" ? int(value) : k(value), tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a",
+                    value, text: unknown ? "—" : rankBy === "messages" ? int(value) : k(value), tone: "a", // 09/12: thanh 1 màu — trước tô theo xu hướng TIẾP CẬN nên xếp theo tin nhắn +139% vẫn hiện thanh đỏ
                     delta, icon: <img src={avatar(p.page_id)} alt="" className="h-7 w-7 shrink-0 rounded-full bg-slate-100" /> }; })}
                 onPick={(r) => openPage(r.key)} />
               {noSum > 0 && <div className="px-1 text-[11px] text-amber-600">{noSum} page lỗi số liệu nên không xếp hạng — mở dạng Thẻ để xem lỗi.</div>}

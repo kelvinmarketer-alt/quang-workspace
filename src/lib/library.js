@@ -80,6 +80,8 @@ export function toPlain(kind, text) {
     try {
       const doc = new DOMParser().parseFromString(out, "text/html");
       doc.querySelectorAll("script,style,noscript,svg,template,head").forEach((n) => n.remove());
+      // 09/12: textContent dính chữ giữa 2 khối ("Câu trả lờiTổng quan") → chèn xuống dòng sau mỗi khối trước khi lấy chữ
+      doc.querySelectorAll("p,div,li,h1,h2,h3,h4,h5,h6,tr,td,th,br,section,article,header,footer,blockquote,dt,dd,figcaption,pre").forEach((n) => n.after(doc.createTextNode("\n")));
       out = doc.body ? doc.body.textContent || "" : "";
     } catch {
       out = out.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
@@ -262,7 +264,8 @@ export function frameDoc(kind, content) {
 
 // Cắt đoạn trích cho gọn: bỏ chữ dở ở 2 đầu, thêm "…"
 export function tidySnippet(s) {
-  let t = String(s || "").replace(/\s+/g, " ").trim();
+  // 09/12: tài liệu cũ lưu chữ thuần đã dính khối → tách chỗ chữ thường liền chữ HOA ("lờiTổng" → "lời Tổng")
+  let t = String(s || "").replace(/(^|[^\p{L}])(\p{Ll}{2,})(?=\p{Lu}\p{Ll})/gu, "$1$2 ").replace(/\s+/g, " ").trim();
   if (!t) return "";
   const cutHead = /^[^\s]/.test(t) && t.length >= 190; // đoạn trích bắt đầu giữa chừng
   if (cutHead) t = t.replace(/^\S*\s/, "…");

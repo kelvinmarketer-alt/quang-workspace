@@ -58,7 +58,7 @@ function firstAllowed(perms) {
 }
 
 export default function App() {
-  const { perms = [], isOwner } = useData();
+  const { perms = [], isOwner, ownerId } = useData();
   const { pathname } = useLocation();
   // Chặn theo quyền: trang có feature mà mình không được cấp → chuyển về trang đầu tiên được phép.
   const g = (path, el) => {
@@ -94,7 +94,8 @@ export default function App() {
         {/* 09/11: Kho tài liệu — chủ toàn quyền; thành viên cấp ở Cài đặt → phân quyền (CHỈ XEM; RLS: supabase/SETUP-LIBRARY-MEMBERS.sql) */}
         <Route path="/kho-tai-lieu" element={g("/kho-tai-lieu", <Library />)} />
         {/* 20/11: Sức khoẻ — chỉ chủ (dữ liệu cá nhân, bảng qws_health) */}
-        <Route path="/suc-khoe" element={isOwner ? <Health /> : <Navigate to={firstAllowed(perms)} replace />} />
+        {/* 09/12: chưa biết chủ là ai (đang tải ownerId) thì CHỜ, đừng đá về "/" — trước mở thẳng /suc-khoe luôn bị chuyển về Tổng quan */}
+        <Route path="/suc-khoe" element={isOwner ? <Health /> : !ownerId ? <PageLoading /> : <Navigate to={firstAllowed(perms)} replace />} />
         <Route path="/cai-dat" element={<Settings />} />
       </Routes>
       </Suspense>

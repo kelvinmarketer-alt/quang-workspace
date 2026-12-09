@@ -138,6 +138,10 @@ function useBankAccounts(enabled) {
   return { ...st, accounts, reload: () => load(true) };
 }
 
+// 09/12: ngày ĐỔI CÁCH TÍNH tách riêng 1 dòng "Đổi cách tính" — 07/12 bỏ khoản ngân hàng nhập tay (~331,4tr) thay bằng số dư quỹ (~314,3tr)
+// nên lịch hiện −19,97tr, trong đó ~−17,1tr KHÔNG phải mất tiền.
+const CALC_CHANGES = { "2026-12-07": { v: -17_120_000, label: "Đổi cách tính (ước tính): khoản ngân hàng nhập tay → số dư quỹ — không phải mất tiền" } };
+
 export default function Assets() {
   const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay, setToast } = useData();
   const inv = useInvestTotal(!!isOwner, coins);
@@ -185,7 +189,10 @@ export default function Assets() {
     for (let i = 1; i < h.length; i++) {
       const di = (h[i].invest || 0) - (h[i - 1].invest || 0), dm = (h[i].total - (h[i].invest || 0)) - (h[i - 1].total - (h[i - 1].invest || 0));
       if (Math.abs(di) >= 1000) out.push({ d: h[i].d, v: di, src: "coin", label: "Đầu tư Coin (giá + lãi/lỗ)" });
-      if (Math.abs(dm) >= 1000) out.push({ d: h[i].d, v: dm, src: "manual", label: "Quỹ cá nhân & khoản nhập tay" });
+      const cc = CALC_CHANGES[h[i].d];
+      if (cc) out.push({ d: h[i].d, v: cc.v, src: "calc", label: cc.label });
+      const dm2 = cc ? dm - cc.v : dm;
+      if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", label: "Quỹ cá nhân & khoản nhập tay" });
     }
     return out;
   }, [assetDaily]);
@@ -333,9 +340,9 @@ export default function Assets() {
         )}
       </Card>
 
-      <PnlCalendar title="Lịch biến động tài sản" items={calItems} base="VND" rate={vnd} unit="lần đổi" word="Biến động" sources={[{ k: "coin", l: "Đầu tư Coin" }, { k: "manual", l: "Quỹ & khoản nhập tay" }]}
+      <PnlCalendar title="Lịch biến động tài sản" items={calItems} base="VND" rate={vnd} unit="lần đổi" word="Biến động" sources={[{ k: "coin", l: "Đầu tư Coin" }, { k: "manual", l: "Quỹ & khoản nhập tay" }, { k: "calc", l: "Đổi cách tính" }]}
         empty="Bắt đầu ghi từ hôm nay — mỗi ngày anh mở trang Tài sản app ghi 1 mốc, lịch hiện chênh lệch so với mốc trước."
-        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp." />
+        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp. 07/12: ~−17,1tr là do đổi cách tính (ngân hàng nhập tay → số dư quỹ), không phải mất tiền." />
 
       {/* Theo tháng */}
       {hist.length > 0 && (

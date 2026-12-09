@@ -18,7 +18,7 @@ export function formatShort(n) {
   if (Math.abs(v) >= 1_000_000_000) return (v / 1_000_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",") + " tỷ";
   if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",") + " tr";
   if (Math.abs(v) >= 1_000) return (v / 1_000).toFixed(0) + "k";
-  return String(v);
+  return String(Math.round(v)); // 09/12: số dưới 1.000 phải làm tròn (trước hiện "899.2979838522339/KQ")
 }
 
 // Số thập phân kiểu Việt (dấu phẩy): fmtNum(2.5, 2) → "2,50" · fmtNum(2.5, 2, 0) → "2,5"
@@ -58,6 +58,15 @@ export function todayISO() {
 export function fmtDateVI(d) {
   const dt = typeof d === "string" ? new Date(d) : d;
   return `${dt.getDate()}/${dt.getMonth() + 1}/${dt.getFullYear()}`;
+}
+
+// 09/12: hạn đã qua → "quá hạn 138 ngày (24/7/2026)" thay cho chỉ "hạn 24/7/2026" (sếp phải tự trừ ngày)
+export function dueText(date, today) {
+  if (!date) return "";
+  const n = Math.round((Date.parse(today + "T00:00:00") - Date.parse(date + "T00:00:00")) / 86400000);
+  if (n > 0) return `quá hạn ${n} ngày (${fmtDateVI(date)})`;
+  if (n === 0) return "hạn hôm nay";
+  return `hạn ${fmtDateVI(date)}`;
 }
 
 // Parse "9/1", "15/04", "13/1" -> Date trong năm cho trước

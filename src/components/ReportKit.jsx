@@ -4,7 +4,7 @@
 import { useEffect } from "react";
 import { X, TrendingUp, TrendingDown, LayoutList, LayoutGrid } from "lucide-react";
 
-const FILL = { g: "bg-gradient-to-r from-emerald-400/70 to-emerald-500", w: "bg-gradient-to-r from-amber-300/70 to-amber-400", b: "bg-gradient-to-r from-rose-400/70 to-rose-500", a: "bg-gradient-to-r from-sky-400 to-indigo-500", n: "bg-slate-300" };
+const FILL = { g: "bg-gradient-to-r from-emerald-400/70 to-emerald-500", w: "bg-gradient-to-r from-amber-300/70 to-amber-400", b: "bg-gradient-to-r from-rose-400/70 to-rose-500", a: "bg-indigo-500", n: "bg-slate-300" };
 
 export function AnswerCard({ eyebrow, title, desc, live, right }) {
   return (

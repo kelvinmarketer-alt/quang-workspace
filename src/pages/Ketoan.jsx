@@ -109,7 +109,7 @@ function KetoanReport() {
   const byMonth = useMemo(() => {
     const map = new Map();
     for (const x of list) { const m = (x.date || "").slice(0, 7) || "—"; if (!map.has(m)) map.set(m, []); map.get(m).push(x); }
-    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, items]) => ({ month, items, count: items.length, revenue: items.reduce((a, x) => a + x.revenue, 0), grossProfit: items.reduce((a, x) => a + x.grossProfit, 0), debt: items.reduce((a, x) => a + x.debt, 0) }));
+    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([month, items]) => ({ month, items, count: items.length, revenue: items.reduce((a, x) => a + x.revenue, 0), grossProfit: items.reduce((a, x) => a + x.grossProfit, 0), collected: items.reduce((a, x) => a + (Number(x.collected) || 0), 0), debt: items.reduce((a, x) => a + x.debt, 0) }));
   }, [list]);
   const [openMonths, setOpenMonths] = useState(() => new Set()); // mặc định ĐÓNG hết, bấm tháng để xổ
   const toggleMonth = (m) => setOpenMonths((prev) => { const n = new Set(prev); n.has(m) ? n.delete(m) : n.add(m); return n; });
@@ -275,14 +275,17 @@ function KetoanReport() {
                 return (
                   <Fragment key={g.month}>
                     <tr className="cursor-pointer border-b border-slate-100 bg-slate-50/50 hover:bg-slate-50" onClick={() => toggleMonth(g.month)}>
-                      <td colSpan={5} className="px-5 py-2">
+                      {/* 09/12: số tổng tháng nằm ĐÚNG cột (trước dồn hết sang cột Còn nợ) */}
+                      <td colSpan={2} className="px-5 py-2">
                         <div className="flex items-center gap-2.5">
                           <ChevronDown size={15} className={`shrink-0 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
                           <span className="text-sm font-extrabold text-slate-700">{monthLbl(g.month)}</span>
                           <Badge tone="slate">{g.count} đợt</Badge>
-                          <span className="ml-auto flex gap-4 text-xs font-bold"><span className="text-emerald-600">{formatShort(g.grossProfit)}</span>{g.debt > 0 && <span className="text-rose-600">nợ {formatShort(g.debt)}</span>}</span>
                         </div>
                       </td>
+                      <td className="px-3 py-2 text-right text-xs font-bold text-emerald-600">{formatShort(g.grossProfit)}</td>
+                      <td className="px-3 py-2 text-right text-xs font-bold text-slate-500">{formatShort(g.collected)}</td>
+                      <td className={`px-3 py-2 text-right text-xs font-bold ${g.debt > 0 ? "text-rose-600" : "text-slate-300"}`}>{g.debt > 0 ? formatShort(g.debt) : "0"}</td>
                     </tr>
                     {open && g.items.map((x) => (
                       <tr key={x.key} className="hover:bg-slate-50/70">

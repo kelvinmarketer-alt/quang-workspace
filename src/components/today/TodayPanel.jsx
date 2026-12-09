@@ -5,7 +5,7 @@ import { Card, Badge, formatVND, formatShort } from "../ui.jsx";
 import { useData } from "../../lib/store.jsx";
 import { allInstallments } from "../../lib/selectors.js";
 import { upcomingEvents } from "../../lib/events.js";
-import { todayISO, fmtDateVI } from "../../lib/format.js";
+import { todayISO, fmtDateVI, dueText } from "../../lib/format.js";
 
 const DAY = 86400000;
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -175,7 +175,7 @@ export default function TodayPanel() {
                       ? <button onClick={() => toggleTask(t.id)} aria-label="Đánh dấu xong" className="shrink-0 text-slate-300 hover:text-emerald-500"><Circle size={18} /></button>
                       : <Link to="/cong-viec" className="shrink-0 text-slate-300"><Circle size={18} /></Link>}
                     title={t.title}
-                    sub={late ? `Quá hạn · ${fmtDateVI(t.date)}` : `Hôm nay${t.time ? " · " + t.time : ""}`}
+                    sub={late ? `Việc ${dueText(t.date, today)}` : `Hôm nay${t.time ? " · " + t.time : ""}`}
                     subTone={late ? "font-bold text-rose-500" : "text-slate-400"}
                   />
                 );
@@ -201,7 +201,7 @@ export default function TodayPanel() {
               {receivables.slice(0, MAX).map((x) => (
                 <Row key={x.projectId + x.id}
                   title={x.customerName || "Khách lẻ"}
-                  sub={`${x.projectName}${x.label ? " · " + x.label : ""} · ${x.date < today ? "hạn " : ""}${fmtDateVI(x.date)}`}
+                  sub={`${x.projectName}${x.label ? " · " + x.label : ""} · ${dueText(x.date, today)}`}
                   subTone={x.date < today ? "text-rose-400" : "text-slate-400"}
                   right={<div className="shrink-0 text-right text-[13px] font-extrabold text-rose-600">{formatVND(x.debt)}</div>}
                 />

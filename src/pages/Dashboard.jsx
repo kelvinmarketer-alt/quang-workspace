@@ -13,7 +13,7 @@ import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { tasksOn } from "../lib/features.js";
 import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtToDate, allInstallments, recentReceipts } from "../lib/selectors.js";
-import { MONTHS_VI, fmtDateVI, todayISO } from "../lib/format.js";
+import { MONTHS_VI, fmtDateVI, todayISO, dueText } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
 import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus, peekAlerts, rememberAlerts } from "../lib/reports.js";
@@ -83,7 +83,9 @@ export default function Dashboard() {
   const shown = monthly.filter((m) => m.month <= upto);
   const tot = shown.reduce((a, m) => ({ rev: a.rev + m.revenue, gp: a.gp + m.grossProfit }), { rev: 0, gp: 0 });
   const prevTot = lastYear.filter((m) => m.month <= upto).reduce((a, m) => ({ rev: a.rev + m.revenue, gp: a.gp + m.grossProfit }), { rev: 0, gp: 0 });
-  const chartData = shown.map((m) => ({ name: MONTHS_VI[m.month - 1], ln: m.grossProfit })); // 13/11: 1 đường Thu nhập
+  // 13/11: 1 đường Thu nhập. 09/12: tháng đang chạy vẽ nét đứt riêng (key "dang") — trước tụt về 0 trông như sập thu nhập
+  const chartData = shown.map((m, i) => { const run = year === curY && m.month === curM, nextRun = year === curY && shown[i + 1]?.month === curM;
+    return { name: MONTHS_VI[m.month - 1], ln: run ? null : m.grossProfit, dang: run || nextRun ? m.grossProfit : null }; });
   // Công nợ = đợt tới hạn (khớp ô "Cần thu" + Kế toán); đợt ghi ngày tương lai hiện riêng
   const debt = debtToDate(projects, today), notDue = totalDebt(projects) - debt;
 
@@ -119,8 +121,8 @@ export default function Dashboard() {
   const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0, renewN = T.has("ketoan") ? T.renewals.length : 0;
   const headline = [isOwner && attention.length ? `${attention.length} thương hiệu cần chú ý` : null, recvN ? `${recvN} khoản cần thu` : null, taskN ? `${taskN} việc ${T.overdueCount ? `(${T.overdueCount} quá hạn)` : "hôm nay"}` : null].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(", ") || "Hôm nay không có gì gấp";
   const urgent = [
-    ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Quá hạn · ${fmtDateVI(t.date)}` : "Việc hôm nay" })) : []),
-    ...(T.has("customers") ? T.receivables.slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · hạn ${fmtDateVI(x.date)}` })) : []),
+    ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Việc ${dueText(t.date, today)}` : "Việc hôm nay" })) : []),
+    ...(T.has("customers") ? T.receivables.slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${dueText(x.date, today)}` })) : []),
     // 11/11: việc theo chiến dịch quảng cáo — lấy từ lần mở trang Quảng cáo gần nhất (trong 24 giờ), không tải Meta ở đây
     ...(isOwner ? adsTodo.slice(0, 2).map((x, i) => ({ k: "a" + i, to: "/quang-cao", tone: "bg-sky-500", title: x.t, sub: `${x.s} · số lúc ${adsTodoAt}` })) : []),
     // 10/11: từ ngày 25, còn thương hiệu chưa gửi báo cáo tháng → nhắc 1 dòng
@@ -260,7 +262,7 @@ export default function Dashboard() {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Thu nhập theo tháng {year}</h3>
           <div className="flex gap-1">{years.slice(0, 3).map((y) => <button key={y} onClick={() => setYear(y)} className={`rounded-full px-2.5 py-1 text-[12px] font-bold ${y === year ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100"}`}>{y}</button>)}</div></div>
         <div className="h-56"><Suspense fallback={<div className="h-full animate-pulse rounded-xl bg-slate-50" />}><RevenueChart data={chartData} /></Suspense></div>
-        {year === curY && curM < 12 && <div className="text-[11px] text-slate-400">Chỉ vẽ tới tháng {curM} (tháng chưa tới không tính là 0).</div>}
+        {year === curY && <div className="text-[11px] text-slate-400">Nét đứt = tháng {curM} đang chạy, chưa chốt{curM < 12 ? " · tháng chưa tới không vẽ" : ""}.</div>}
       </div>
     ),
     coin: (c) => <CoinTile key="coin" session={settings.paperBot} className={c} />,
@@ -270,7 +272,7 @@ export default function Dashboard() {
         <div className="space-y-1.5">{recent.map((x) => (
           <div key={x.key} className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2">
             <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-600">{(x.customerName || "?").slice(0, 2).toUpperCase()}</div>
-            <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{x.projectName}{x.label ? ` · ${x.label}` : ""}</div><div className="truncate text-[11px] text-slate-400">{x.customerName} · {x.date ? fmtDateVI(x.date) : ""}</div></div>
+            <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{x.projectName}{x.label ? ` · ${x.label}` : ""}</div><div className="truncate text-[11px] text-slate-400">{x.customerName} · {dueText(x.date, today)}</div></div>
             <b className="shrink-0 text-[13px] tabular-nums text-slate-800">{formatShort(x.amount)}</b>
           </div>))}
           {!recent.length && <div className="text-[13px] text-slate-400">Chưa có phiếu thu.</div>}</div>

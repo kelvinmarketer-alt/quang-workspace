@@ -173,7 +173,7 @@ function useNavPins() {
 // Tiêu đề cho các route phụ (tab con) không nằm trong NAV
 // Tên ngắn trên điện thoại (thanh trên chật: 4 nút bên phải) — 01/11
 const SHORT_TITLE = { "Kế toán & Chi phí": "Kế toán", "Công việc & Lịch": "Công việc", "Tài khoản & Thẻ": "Tài khoản", "Tài sản": "Tài sản", "Trung tâm báo cáo": "Báo cáo", "Khách & Dự án": "Khách & Dự án" };
-const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế toán & Chi phí", "/lich": "Công việc & Lịch", "/du-an": "Khách & Dự án", "/don-hang": "Khách & Dự án", "/quy": "Kế toán & Chi phí", "/quy-thong-ke": "Kế toán & Chi phí" };
+const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế toán & Chi phí", "/lich": "Công việc & Lịch", "/du-an": "Khách & Dự án", "/don-hang": "Khách & Dự án", "/quy": "Kế toán & Chi phí", "/quy-thong-ke": "Kế toán & Chi phí", "/tai-san": "Tài sản" }; // 09/12: /tai-san không có trong NAV → thanh trên trống tiêu đề
 
 function Brand({ mini }) {
   return (

@@ -142,7 +142,7 @@ export function SourceBar({ groups, max = 5, big }) {
         {groups.slice(0, max).map((g) => btn(g, <><span className="h-2 w-2 rounded-full" style={{ background: g.color }} />{g.label.replace(/ \(.*\)/, "")} <b className="text-slate-700">{pct1(g.share)}</b></>, pick === g.key ? "font-bold text-slate-800" : ""))}
         {ai && groups.indexOf(ai) >= max && btn(ai, <><Bot size={11} aria-hidden="true" />AI {pct1(ai.share)}</>, "font-bold text-violet-600")}
       </div>
-      {sel && <div className="mt-0.5 text-[10.5px] font-semibold text-slate-600" aria-live="polite">{sel.label}: {int(sel.cur.sessions)} phiên ({pct1(sel.share)}){sel.cur.keyEvents ? ` · ${int(sel.cur.keyEvents)} chuyển đổi` : ""}</div>}
+      {sel && <div className="mt-0.5 text-[10.5px] font-semibold text-slate-600" aria-live="polite">{sel.label}: {int(sel.cur.sessions)} phiên ({pct1(sel.share)}){sel.cur.keyEvents ? ` · ${int(sel.cur.keyEvents)} sự kiện chính` : ""}</div>}
     </div>
   );
 }
@@ -188,7 +188,7 @@ export const SiteCard = memo(function SiteCard({ site, sum, onOpen, onRetry, bus
             <CardMetric label="Vị trí TB" v={pos1(g?.cur.position)} d={g && <Delta cur={g.cur.position} prev={g.prev.position} lowerBetter abs />} />
             <CardMetric label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
             <CardMetric label="Tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
-            <CardMetric label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
+            <CardMetric label="Sự kiện chính" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
           </div>
           {g?.daily && <div className="mt-2"><Spark data={g.daily} /></div>}
           {R && <FreshTag compact className="mt-1" items={freshItems(site, sum, R)} />}
@@ -355,7 +355,7 @@ function aiPayload(site, sum, det, R) {
 }
 
 // Bảng nguồn truy cập: [tiêu đề, giá trị xếp, cột số, ẩn trên điện thoại]
-const SRC_COLS = [["Nguồn", (g) => g.label], ["Phiên", (g) => g.cur.sessions, 1], ["Tỉ trọng", (g) => g.share, 1, 1], ["Người dùng", (g) => g.cur.activeUsers, 1, 1], ["Tương tác", (g) => g.cur.engagementRate, 1], ["Chuyển đổi", (g) => g.cur.keyEvents, 1]];
+const SRC_COLS = [["Nguồn", (g) => g.label], ["Phiên", (g) => g.cur.sessions, 1], ["Tỉ trọng", (g) => g.share, 1, 1], ["Người dùng", (g) => g.cur.activeUsers, 1, 1], ["Tương tác", (g) => g.cur.engagementRate, 1], ["Sự kiện chính", (g) => g.cur.keyEvents, 1]];
 const DetailKpi = ({ label, v, d, icon: I }) => (
   <div className="bg-white px-3 py-2"><div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">{I && <I size={11} aria-hidden="true" />}{label}</div><div className="flex items-baseline gap-1.5"><span className="text-lg font-extrabold tabular-nums text-slate-900">{v}</span>{d}</div></div>
 );
@@ -418,7 +418,7 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
   const er100 = (c) => (c?.engagementRate != null && c.engagementRate !== "" ? c.engagementRate * 100 : "");
   // Bảng nguồn truy cập (có dòng con) — xếp theo cột + xuất CSV cả nhóm lẫn nguồn chi tiết
   const srcRows = useMemo(() => (srcSort ? sortRows(det?.sources, SRC_COLS[srcSort.i][1], srcSort.dir) : det?.sources || []), [det, srcSort]);
-  const srcCsv = () => downloadCSV(csvOf("nguon-truy-cap"), [["Nhóm nguồn", "Nguồn / phương tiện", "Phiên", "Tỉ trọng %", "Người dùng", "Tương tác %", "Chuyển đổi", "Phiên kỳ trước"],
+  const srcCsv = () => downloadCSV(csvOf("nguon-truy-cap"), [["Nhóm nguồn", "Nguồn / phương tiện", "Phiên", "Tỉ trọng %", "Người dùng", "Tương tác %", "Sự kiện chính", "Phiên kỳ trước"],
     ...srcRows.flatMap((g) => [[g.label, "(cả nhóm)", g.cur.sessions || 0, g.share, g.cur.activeUsers || 0, er100(g.cur), g.cur.keyEvents || 0, g.prev?.sessions || 0],
       ...g.items.map((it) => [g.label, `${it.src} / ${it.med}`, it.cur.sessions || 0, "", it.cur.activeUsers || 0, er100(it.cur), it.cur.keyEvents || 0, it.prev?.sessions || 0])])]);
 
@@ -451,7 +451,7 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
         <DetailKpi icon={Users} label="Người dùng" v={k(a?.cur.activeUsers)} d={a && <Delta cur={a.cur.activeUsers} prev={a.prev.activeUsers} />} />
         <DetailKpi label="Phiên" v={k(a?.cur.sessions)} d={a && <Delta cur={a.cur.sessions} prev={a.prev.sessions} />} />
         <DetailKpi label="Tỉ lệ tương tác" v={a?.cur.engagementRate != null ? pct1(a.cur.engagementRate * 100) : "—"} d={a && <Delta cur={a.cur.engagementRate} prev={a.prev.engagementRate} />} />
-        <DetailKpi icon={Target} label="Chuyển đổi" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
+        <DetailKpi icon={Target} label="Sự kiện chính" v={k(a?.cur.keyEvents)} d={a && <Delta cur={a.cur.keyEvents} prev={a.prev.keyEvents} />} />
       </div>
       <div className="mt-1 px-1"><FreshTag items={fr} /></div>
       </div>
@@ -471,7 +471,7 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5"><span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Theo ngày</span><FreshTag items={fr} /></div>
           {/* 03/12: chưa có ngày nào có số → nói rõ thay vì khung trục trống */}
           {!chart.length ? <div className="grid h-56 place-items-center text-center text-[12px] text-slate-400">{det || !site.ga ? "Chưa có số theo ngày trong kỳ này" : "Đang tải số theo ngày…"}</div> : (
-          <div className="h-56" role="img" aria-label={`Biểu đồ theo ngày của ${site.domain}: click Google, người dùng và chuyển đổi`}>
+          <div className="h-56" role="img" aria-label={`Biểu đồ theo ngày của ${site.domain}: click Google, người dùng và sự kiện chính`}>
             <ResponsiveContainer>
               <ComposedChart data={chart}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#eef2f7" />
@@ -481,7 +481,7 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
                 <Tooltip formatter={chartTip} />
                 {site.gsc && <Bar isAnimationActive={false} yAxisId="l" dataKey="clicks" name="Click Google" fill="#818cf8" radius={[3, 3, 0, 0]} />}
                 {site.ga && <Line isAnimationActive={false} yAxisId="r" dataKey="users" name="Người dùng (GA4)" stroke="#10b981" strokeWidth={2} dot={false} />}
-                {site.ga && <Line isAnimationActive={false} yAxisId="l" dataKey="keyEvents" name="Chuyển đổi" stroke="#f59e0b" strokeWidth={2} dot={false} />}
+                {site.ga && <Line isAnimationActive={false} yAxisId="l" dataKey="keyEvents" name="Sự kiện chính" stroke="#f59e0b" strokeWidth={2} dot={false} />}
               </ComposedChart>
             </ResponsiveContainer>
           </div>)}
@@ -553,8 +553,8 @@ function Detail({ owner, site, sum, R, gen, gaProps, gaOverride, onGa, onHide, o
           )}
           {tab === "queries" && <Table rows={det.queries?.slice(0, 100)} csvName={csvOf("tu-khoa")} cols={[...qCols, { h: "Click kỳ trước", csvOnly: true, csv: (q) => q.prev?.clicks ?? "" }]} />}
           {tab === "pages" && <Table rows={det.pages?.slice(0, 100)} csvName={csvOf("trang-google")} cols={[{ h: "Trang", wide: true, v: (p) => <Name t={short(p.name)} href={p.name} />, s: (p) => p.name }, ...qCols.slice(1)]} />}
-          {tab === "channels" && <Table rows={det.channels} csvName={csvOf("nhom-kenh")} cols={[{ h: "Kênh", v: (c) => <b className="text-slate-700">{c.name}</b>, s: (c) => c.name }, { h: "Phiên", right: true, v: (c) => <span>{int(c.cur.sessions)} <Delta cur={c.cur.sessions} prev={c.prev.sessions} /></span>, s: (c) => c.cur.sessions }, { h: "Người dùng", right: true, sm: true, v: (c) => int(c.cur.activeUsers), s: (c) => c.cur.activeUsers }, { h: "Tương tác", right: true, v: (c) => (c.cur.engagementRate != null ? pct1(c.cur.engagementRate * 100) : "—"), s: (c) => c.cur.engagementRate, csv: (c) => er100(c.cur), csvH: "Tương tác %" }, { h: "Chuyển đổi", right: true, v: (c) => <span>{int(c.cur.keyEvents)} <Delta cur={c.cur.keyEvents} prev={c.prev.keyEvents} /></span>, s: (c) => c.cur.keyEvents }]} />}
-          {tab === "landing" && <Table rows={det.landing} csvName={csvOf("trang-dich")} cols={[{ h: "Trang đích", wide: true, v: (l) => <Name t={l.landingPagePlusQueryString} href={`https://${site.domain}${l.landingPagePlusQueryString}`} />, s: (l) => l.landingPagePlusQueryString }, { h: "Phiên", right: true, v: (l) => int(l.sessions), s: (l) => l.sessions }, { h: "Tương tác", right: true, v: (l) => <span className={l.engagementRate < 0.4 ? "font-bold text-rose-600" : ""}>{pct1(l.engagementRate * 100)}</span>, s: (l) => l.engagementRate, csv: (l) => er100(l), csvH: "Tương tác %" }, { h: "TG TB", right: true, sm: true, v: (l) => dur(l.averageSessionDuration), s: (l) => l.averageSessionDuration, csvH: "TG TB (giây)" }, { h: "Chuyển đổi", right: true, v: (l) => int(l.keyEvents), s: (l) => l.keyEvents }]} />}
+          {tab === "channels" && <Table rows={det.channels} csvName={csvOf("nhom-kenh")} cols={[{ h: "Kênh", v: (c) => <b className="text-slate-700">{c.name}</b>, s: (c) => c.name }, { h: "Phiên", right: true, v: (c) => <span>{int(c.cur.sessions)} <Delta cur={c.cur.sessions} prev={c.prev.sessions} /></span>, s: (c) => c.cur.sessions }, { h: "Người dùng", right: true, sm: true, v: (c) => int(c.cur.activeUsers), s: (c) => c.cur.activeUsers }, { h: "Tương tác", right: true, v: (c) => (c.cur.engagementRate != null ? pct1(c.cur.engagementRate * 100) : "—"), s: (c) => c.cur.engagementRate, csv: (c) => er100(c.cur), csvH: "Tương tác %" }, { h: "Sự kiện chính", right: true, v: (c) => <span>{int(c.cur.keyEvents)} <Delta cur={c.cur.keyEvents} prev={c.prev.keyEvents} /></span>, s: (c) => c.cur.keyEvents }]} />}
+          {tab === "landing" && <Table rows={det.landing} csvName={csvOf("trang-dich")} cols={[{ h: "Trang đích", wide: true, v: (l) => <Name t={l.landingPagePlusQueryString} href={`https://${site.domain}${l.landingPagePlusQueryString}`} />, s: (l) => l.landingPagePlusQueryString }, { h: "Phiên", right: true, v: (l) => int(l.sessions), s: (l) => l.sessions }, { h: "Tương tác", right: true, v: (l) => <span className={l.engagementRate < 0.4 ? "font-bold text-rose-600" : ""}>{pct1(l.engagementRate * 100)}</span>, s: (l) => l.engagementRate, csv: (l) => er100(l), csvH: "Tương tác %" }, { h: "TG TB", right: true, sm: true, v: (l) => dur(l.averageSessionDuration), s: (l) => l.averageSessionDuration, csvH: "TG TB (giây)" }, { h: "Sự kiện chính", right: true, v: (l) => int(l.keyEvents), s: (l) => l.keyEvents }]} />}
           {tab === "sources" && (
             <div>
               <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-400"><span className="min-w-0 flex-1">Bấm 1 dòng để xem nguồn gốc chi tiết (nguồn / phương tiện GA4). Tương tác thấp (&lt;40%) = khách vào rồi thoát nhanh.</span>{srcRows.length > 0 && <CsvButton onClick={srcCsv} />}</div>
@@ -633,7 +633,7 @@ export function WebAnswer({ sites, get, tot, gscLast, R }) {
   if (!L.length) {
     if (prog) return <AnswerCard eyebrow={`Website · Search Console + GA4${prog}`} title="Đang lấy số các web…" />;
     const failed = loaded.filter((s) => hasErrors(get(s))).length;
-    const ga = tot.users || tot.conv ? `GA4: ${int(tot.users)} người dùng · ${int(tot.conv)} chuyển đổi` : "";
+    const ga = tot.users || tot.conv ? `GA4: ${int(tot.users)} người dùng · ${int(tot.conv)} lượt sự kiện chính` : "";
     const title = !R?.gsc ? "Google chưa có số cho kỳ này (Search Console trễ ~2 ngày)" : failed ? `Không lấy được số Google của ${failed} web` : "Chưa web nào có số Google trong kỳ này";
     return <AnswerCard eyebrow="Website · Search Console + GA4" title={title} desc={[ga, failed ? "Bấm Thử lại ở thẻ web bị lỗi." : ""].filter(Boolean).join(" — ") || undefined} />;
   }
@@ -715,9 +715,9 @@ export default function Web() {
     const shown = [], empty = [], failed = [];
     for (const s of sites) { (isEmpty(s) ? empty : shown).push(s); if (hasErrors(get(s))) failed.push(s); }
     shown.sort((a, b) => (get(b)?.gsc?.cur.clicks ?? -1) - (get(a)?.gsc?.cur.clicks ?? -1));
-    const rank = shown.filter((s) => get(s)).map((s) => { const x = get(s), g = x.gsc, a = x.ga, vk = x.verdict?.key;
-      return { key: s.domain, name: s.domain, sub: [hasErrors(x) && "⚠ lỗi tải số", g && `${k(g.cur.impressions)} hiển thị`, a && `${k(a.cur.activeUsers)} người dùng`, a?.cur.keyEvents ? `${k(a.cur.keyEvents)} chuyển đổi` : null].filter(Boolean).join(" · "),
-        value: g?.cur.clicks || 0, text: g ? int(g.cur.clicks) : "—", tone: vk === "down" ? "b" : vk === "warn" ? "w" : vk === "up" ? "g" : "a", delta: g ? pctChange(g.cur.clicks, g.prev.clicks) : null,
+    const rank = shown.filter((s) => get(s)).map((s) => { const x = get(s), g = x.gsc, a = x.ga;
+      return { key: s.domain, name: s.domain, sub: [hasErrors(x) && "⚠ lỗi tải số", g && `${k(g.cur.impressions)} hiển thị`, a && `${k(a.cur.activeUsers)} người dùng`, a?.cur.keyEvents ? `${k(a.cur.keyEvents)} lượt sự kiện chính` : null].filter(Boolean).join(" · "),
+        value: g?.cur.clicks || 0, text: g ? int(g.cur.clicks) : "—", tone: "a", delta: g ? pctChange(g.cur.clicks, g.prev.clicks) : null,
         icon: <Globe size={15} className="shrink-0 text-indigo-500" aria-hidden="true" /> }; });
     return { shown, empty, failed, rank, loading: sites.filter((s) => !get(s)).length };
   }, [sites, get]);
@@ -765,8 +765,8 @@ export default function Web() {
       {(<>
         {sites?.length > 0 && <WebAnswer sites={sites} get={get} tot={tot} gscLast={fresh.gsc} R={R} />}
         <div className="grid grid-cols-3 gap-2 sm:gap-3" aria-busy={lists?.loading ? true : undefined}>
-          {[["Click Google", tot.clicks, tot.pClicks, MousePointerClick, fresh.gsc], ["Người dùng", tot.users, tot.pUsers, Users, fresh.ga], ["Chuyển đổi", tot.conv, tot.pConv, Target, fresh.ga]].map(([l, c, p, I, fd]) => (
-            <div key={l} className="card min-w-0 px-2.5 py-2.5 sm:px-4 sm:py-3"><div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400 sm:tracking-wide"><I size={11} className="hidden shrink-0 sm:block" aria-hidden="true" /> <span className="truncate leading-tight">{l}<span className="hidden sm:inline"> · tất cả web</span></span></div><div className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-lg font-extrabold sm:text-xl tabular-nums text-slate-900">{k(c)}</span><Delta cur={c} prev={p} /></div>
+          {[["Click Google", tot.clicks, tot.pClicks, MousePointerClick, fresh.gsc], ["Người dùng", tot.users, tot.pUsers, Users, fresh.ga], ["Sự kiện chính", tot.conv, tot.pConv, Target, fresh.ga]].map(([l, c, p, I, fd]) => (
+            <div key={l} className="card min-w-0 px-2.5 py-2.5 sm:px-4 sm:py-3"><div className="flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400 sm:tracking-wide"><I size={11} className="hidden shrink-0 sm:block" aria-hidden="true" /> <span className="truncate leading-tight">{l}<span className="hidden sm:inline"> · tất cả web</span></span></div>{/* 09/12: chưa web nào tải xong → khung chờ, trước hiện "0" như thể không có click */}{!sites || sites.every((s) => !get(s)) ? <div className="mt-1 h-6 w-16 animate-pulse rounded bg-slate-100" role="status" aria-label="Đang tải" /> : <div className="flex flex-wrap items-baseline gap-x-1.5"><span className="text-lg font-extrabold sm:text-xl tabular-nums text-slate-900">{k(c)}</span><Delta cur={c} prev={p} /></div>}
               {fd && <FreshTag compact items={[{ date: fd, until: R.until }]} />}</div>
           ))}
         </div>
@@ -784,7 +784,7 @@ export default function Web() {
           )}
           <div className="flex justify-end"><ViewToggle value={view} onChange={(v) => { setView(v); saveView("qws_web_view", v); }} /></div>
           {view === "rank" ? (
-            <Leaderboard title="Xếp hạng theo click Google" hint={`bấm 1 web để xem chi tiết · màu = xu hướng${fresh.gsc ? ` · số Google tới ${dm(fresh.gsc)}` : ""}`} loading={lists.loading > 0}
+            <Leaderboard title="Xếp hạng theo click Google" hint={`bấm 1 web để xem chi tiết · % = so kỳ trước${fresh.gsc ? ` · số Google tới ${dm(fresh.gsc)}` : ""}`} loading={lists.loading > 0}
               rows={lists.rank} onPick={(r) => openSite(r.key)} />
           ) : (
           // 03/12: grid-cols-1 (= minmax(0,1fr)) — cột mặc định co theo chữ dài nhất nên tên miền dài đẩy thẻ tràn ngang ở khổ 390px
