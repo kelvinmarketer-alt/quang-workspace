@@ -165,6 +165,7 @@ export default function FundStats() {
 
   const catColor = (name) => (spendCats || []).find((c) => c.name === name)?.color || "slate";
   const bankLabel = settings?.bankSpendTail ? "TK chi tiêu" : "Ngân hàng";
+  const bankLow = settings?.bankSpendTail ? "TK chi tiêu" : "ngân hàng"; // giữa câu: "TK" không viết thường
   const fundName = (id) => (id === BANK ? bankLabel : (funds || []).find((f) => f.id === id)?.name || "Quỹ");
   const fundColor = (id) => (id === BANK ? "rose" : (funds || []).find((f) => f.id === id)?.color || "slate");
 
@@ -274,7 +275,7 @@ export default function FundStats() {
             <input type="date" value={ct} onChange={(e) => setCt(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2" />
           </div>
         )}
-        <div className="mt-2 text-xs text-slate-400">Kỳ: <b className="text-slate-600">{periodLabel(preset, from, to)}</b> · số liệu gồm phiếu chi quỹ{isOwner ? ` + tiền ra ${bankLabel.toLowerCase()} (bỏ chuyển nội bộ giữa TK của sếp)` : ""}</div>
+        <div className="mt-2 text-xs text-slate-400">Kỳ: <b className="text-slate-600">{periodLabel(preset, from, to)}</b> · số liệu gồm phiếu chi quỹ{isOwner ? ` + tiền ra ${bankLow} (bỏ chuyển nội bộ giữa TK của sếp)` : ""}</div>
         {spendFundIds.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
             <button onClick={() => setFundId("all")} className={`rounded-lg px-2.5 py-1 text-xs font-bold ${fundId === "all" ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>Tất cả nguồn</button>
@@ -311,7 +312,7 @@ export default function FundStats() {
           {/* KPI */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Kpi icon={Receipt} label="Tổng chi kỳ này" value={total} prev={prevTotal} compare={compare} tone="rose" />
-            <Kpi icon={Layers} label="Số giao dịch" value={inPeriod.length} money={false} sub={bankTotal ? `quỹ ${formatShort(total - bankTotal)} · ${bankLabel.toLowerCase()} ${formatShort(bankTotal)}` : `${byCat.length} danh mục · ${byFund.length} nguồn`} tone="indigo" />
+            <Kpi icon={Layers} label="Số giao dịch" value={inPeriod.length} money={false} sub={bankTotal ? `quỹ ${formatShort(total - bankTotal)} · ${bankLow} ${formatShort(bankTotal)}` : `${byCat.length} danh mục · ${byFund.length} nguồn`} tone="indigo" />
             <Kpi icon={Tag} label="Chi nhiều nhất" value={byCat[0]?.amount || 0} sub={byCat[0]?.cat || "—"} tone="amber" />
           </div>
 

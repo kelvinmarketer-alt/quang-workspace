@@ -32,10 +32,12 @@ describe("Bot thật · mục gập/mở", () => {
     await mount();
     expect(screen.getByText("Lãi/lỗ hôm nay")).toBeTruthy();
     expect(screen.getByText(/Lệnh chờ & vị thế/)).toBeTruthy();
-    for (const n of ["Kết quả lệnh thật", "Lịch lãi/lỗ", "Lịch sử lệnh", "Nhật ký bot", "Cài đặt bot"]) expect(head(n).getAttribute("aria-expanded")).toBe("false");
+    // 09/12: Kết quả / Theo cặp / Lịch lãi/lỗ / Lịch sử gộp thành 1 mục gập có tab
+    for (const n of ["Kết quả lệnh thật", "Nhật ký bot", "Cài đặt bot"]) expect(head(n).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("tab", { name: /Lịch sử lệnh/ })).toBeNull();
     expect(screen.queryByText("Xuất CSV")).toBeNull();
     // tóm tắt trên dòng tiêu đề
-    expect(head("Lịch sử lệnh").textContent).toMatch(/1 lệnh/);
+    expect(head("Kết quả lệnh thật").textContent).toMatch(/1 lệnh/);
     expect(head("Nhật ký bot").textContent).toMatch(/1 mục/);
     expect(screen.queryByRole("button", { name: /Demo và Thật/ })).toBeNull(); // 09/12: bỏ hẳn Demo
   });
@@ -43,15 +45,17 @@ describe("Bot thật · mục gập/mở", () => {
   it("bấm mở → hiện nội dung và nhớ cho lần sau; bấm lại → gập", async () => {
     STATUS = baseStatus();
     await mount();
-    await act(async () => { fireEvent.click(head("Lịch sử lệnh")); });
+    await act(async () => { fireEvent.click(head("Kết quả lệnh thật")); });
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Lịch sử lệnh \(1\)/ })); });
     expect(screen.getByText("Xuất CSV")).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem("qws_live_open"))).toMatchObject({ history: true });
+    expect(JSON.parse(localStorage.getItem("qws_live_open"))).toMatchObject({ results: true });
     cleanup();
     await mount();
-    expect(head("Lịch sử lệnh").getAttribute("aria-expanded")).toBe("true");
-    await act(async () => { fireEvent.click(head("Lịch sử lệnh")); });
+    expect(head("Kết quả lệnh thật").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Xuất CSV")).toBeTruthy(); // nhớ cả tab đang xem
+    await act(async () => { fireEvent.click(head("Kết quả lệnh thật")); });
     expect(screen.queryByText("Xuất CSV")).toBeNull();
-    expect(JSON.parse(localStorage.getItem("qws_live_open")).history).toBe(false);
+    expect(JSON.parse(localStorage.getItem("qws_live_open")).results).toBe(false);
   });
 
   it("bot đang chờ (lỗi khoá API) → Cài đặt bot tự mở; bấm vẫn gập được", async () => {

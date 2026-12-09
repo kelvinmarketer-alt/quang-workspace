@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { sw3Targets, SW3_TP } from "../lib/sw3Targets.js";
 import { Term } from "../components/Term.jsx";
 import { viReason } from "../lib/glossary.js";
-import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, BellRing, X, Plus, History, ScrollText, CalendarDays, Activity, Table2 } from "lucide-react";
+import { Radio, Square, Play, Loader2, RefreshCw, ShieldAlert, Server, Settings2, KeyRound, ChevronDown, XOctagon, ListChecks, BarChart3, BellRing, X, Plus, ScrollText, Activity, Table2 } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, Cell, XAxis, YAxis, Tooltip, CartesianGrid, ReferenceLine } from "recharts";
 import { Card, Badge } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
@@ -336,6 +336,7 @@ export default function CoinLive({ active }) {
 
       {(() => { // Hoạt động gần đây (như tab Demo): vào lệnh / chốt / dời cắt lỗ / đóng — đầy đủ ở "Nhật ký bot"
         const feed = (st.events || []).filter((e) => ["placed", "open", "close", "partial", "moveSl", "be", "expired", "cancel"].includes(e.ev) && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")).slice(0, 8);
+        if (!feed.length) return null; // 09/12: chưa có hoạt động → khỏi chiếm 1 thẻ trống (thẻ Lệnh chờ ở trên đã báo "chưa có lệnh")
         return (
           <Card className="!p-3">
             <Title icon={Activity}>Hoạt động gần đây</Title>
@@ -353,7 +354,9 @@ export default function CoinLive({ active }) {
 
       <LiveResults hist={hist} st={st} session={session} demoSess={demoSess} />
 
-      {/* 09/12 (sếp: "nâng lên 10/10"): luật, danh sách mã, cài đặt bot là phần ÍT xem → xuống dưới, số tiền + lệnh lên đầu */}
+      {/* 09/12 (sếp: "nâng lên 10/10"): luật, danh sách mã, cài đặt bot là phần ÍT xem → xuống dưới, số tiền + lệnh lên đầu.
+          Màn rộng: các mục đang gập xếp 2 cột (đỡ 4 hàng chồng); mục nào mở thì giãn đủ 2 cột cho dễ đọc/sửa. */}
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:[&>*:has(>button[aria-expanded=true])]:col-span-2">
       <RulesCard st={st} session={session} cmd={cmd} own={!!own} />
       {own && <RulesCoins own={own} cmd={cmd} st={st} canEdit={isOwner} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} />}
 
@@ -374,6 +377,7 @@ export default function CoinLive({ active }) {
           </div>
         ))}</div> : <div className="py-4 text-center text-[12px] text-slate-400">Chưa có hoạt động.</div>}
       </Fold>
+      </div>
 
       <div className="flex items-start gap-2 px-3 text-[11px] leading-snug text-slate-400 sm:px-0">
         <ShieldAlert size={13} className="mt-0.5 shrink-0" />
@@ -469,6 +473,8 @@ function TestTradeCard({ st, cmd, online, stopped, onSent }) {
 }
 
 function LiveResults({ hist, st, session, demoSess }) {
+  const [rtab, setRtab0] = useState(() => { try { return JSON.parse(localStorage.getItem("qws_live_rtab")) || "sum"; } catch { return "sum"; } });
+  const setRtab = (k) => { setRtab0(k); try { localStorage.setItem("qws_live_rtab", JSON.stringify(k)); } catch { /* bỏ qua */ } };
   const all = useMemo(() => (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.coin && t.setup !== "TEST").map((t) => normLive(t, st.mode)), [hist, st.mode]); // bỏ lệnh thử khỏi thống kê
   const modes = useMemo(() => [...new Set(["testnet", "live", ...all.map((t) => t.mode)])], [all]); // 14/11: luôn có 2 tab Testnet / Tiền thật, mỗi tab chỉ thống kê lệnh của chế độ đó
   const vnd = useUsdVnd();
@@ -524,7 +530,14 @@ function LiveResults({ hist, st, session, demoSess }) {
   const days = (() => { const m = new Map(); for (const t of list) { if (t.exitAt == null || t.pnl == null) continue; const d = new Date(t.exitAt + 7 * 3600000).toISOString().slice(0, 10); m.set(d, (m.get(d) || 0) + t.pnl); } return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, v]) => ({ d, v: Math.round(v * 100) / 100 })); })();
   const byPair = (() => { const m = new Map(); for (const t of list) { if (t.exitAt == null) continue; const k = `${t.coin}|${t.tf}`, x = m.get(k) || { k, coin: t.coin, tf: t.tf, n: 0, win: 0, loss: 0, R: 0, nR: 0, pnl: 0 }; x.n++; const o = outcomeOf(t); if (o === 1) x.win++; else if (o === -1) x.loss++; if (t.r != null) { x.R += t.r; x.nR++; } x.pnl += t.pnl || 0; m.set(k, x); } return [...m.values()].sort((a, b) => b.pnl - a.pnl); })();
   return (<>
-    <Fold ns={NS} id="results" icon={BarChart3} title="Kết quả lệnh thật" summary={`${MODE_L[m] || m} · ${S.n} lệnh · ${fmtUsdSigned(S.total)} · thắng ${fmtPct(S.winRate, 0)}`}>
+    <Fold ns={NS} id="results" icon={BarChart3} title="Kết quả lệnh thật" summary={`${MODE_L[m] || m} · ${S.n} lệnh · ${fmtUsdSigned(S.total)} · thắng ${fmtPct(S.winRate, 0)}${lastExit ? ` · gần nhất ${dt(lastExit.exitAt)}` : ""}`}>
+      {/* 09/12 (sếp: "làm cho thang điểm 10 hết"): 4 mục gập Kết quả / Theo cặp / Lịch / Lịch sử → 1 mục, chia tab */}
+      <div role="tablist" aria-label="Kết quả lệnh thật" className="no-scrollbar mb-3 flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
+        {[["sum", "Tổng quan"], ["pairs", `Theo cặp (${byPair.length})`], ["cal", "Lịch lãi/lỗ"], ["history", `Lịch sử lệnh (${list.length})`]].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={rtab === k} onClick={() => setRtab(k)} className={`min-h-[32px] shrink-0 rounded-lg px-3 text-[12.5px] font-bold ${rtab === k ? "bg-white text-indigo-600 shadow" : "text-slate-500 hover:text-slate-800"}`}>{l}</button>
+        ))}
+      </div>
+      {rtab === "sum" && (<>
       {modeRow}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
         <Num label="Lãi / lỗ tổng" v={fmtUsdSigned(S.total)} sub={`TB ${fmtUsdSigned(S.expUsd)}/lệnh`} t={tone(S.total)} />
@@ -564,9 +577,8 @@ function LiveResults({ hist, st, session, demoSess }) {
           </ResponsiveContainer>
         </div>
       </>)}
-    </Fold>
-
-    <Fold ns={NS} id="pairs" icon={Table2} title="Thống kê theo cặp" summary={`${MODE_L[m] || m} · ${byPair.length} cặp có lệnh đã đóng${byPair[0] ? ` · tốt nhất ${byPair[0].coin} ${fmtUsdSigned(byPair[0].pnl)}` : ""}`}>
+          </>)}
+      {rtab === "pairs" && (<>
       {byPair.length ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[420px] text-[12px] tabular-nums">
@@ -578,13 +590,11 @@ function LiveResults({ hist, st, session, demoSess }) {
           <div className="mt-1.5 text-[11px] text-slate-400">Chỉ tính lệnh đã đóng, đã trừ phí. Thắng/thua chấm theo tiền sau phí (giống Kết quả lệnh thật).</div>
         </div>
       ) : <div className="py-4 text-center text-[12px] text-slate-400">Chưa có lệnh đã đóng.</div>}
-    </Fold>
-
-    <Fold ns={NS} id="cal" icon={CalendarDays} title="Lịch lãi/lỗ" summary={`${MODE_L[m] || m} · theo ngày đóng lệnh`}>
+          </>)}
+      {rtab === "cal" && (<>
     <PnlCalendar bare key={m} title={`Lịch lãi/lỗ · ${MODE_L[m] || m}`} items={calItems} sources={calSources} rate={vnd} note={`Tính theo ngày ĐÓNG lệnh (giờ VN), đã trừ phí.${modes.length > 1 ? " Đổi Tiền thật / Testnet ở nút phía trên." : ""} Bấm 1 ngày để xem từng lệnh.`} />
-    </Fold>
-
-    <Fold ns={NS} id="history" icon={History} title="Lịch sử lệnh" summary={`${MODE_L[m] || m} · ${list.length} lệnh${lastExit ? ` · gần nhất ${dt(lastExit.exitAt)}` : ""}`}>
+          </>)}
+      {rtab === "history" && (<>
       {modeRow}
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         {[["all", "Tất cả"], ["win", "Thắng"], ["loss", "Thua"]].map(([k, l]) => <button key={k} onClick={() => { setFilter(k); setShowN(30); }} className={chip(filter === k)}>{l}</button>)}
@@ -633,6 +643,7 @@ function LiveResults({ hist, st, session, demoSess }) {
       ); })()}
       {!shown.length && <div className="py-6 text-center text-[12px] text-slate-400">Không có lệnh nào khớp bộ lọc.</div>}
       {shown.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg bg-slate-50 py-2 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({shown.length - showN})</button>}
+          </>)}
     </Fold>
 
   </>);
