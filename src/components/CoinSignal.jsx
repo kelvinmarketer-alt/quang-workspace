@@ -51,10 +51,10 @@ function partsOf(s, d) {
   const align = (x) => clamp(d === 1 ? (x - 0.45) / 0.15 : (0.55 - x) / 0.15);
   const volume = Math.round(8 * align(br) + 4 * align(up)) + ((v.relVolLastClosed ?? 0) >= 1 ? 3 : 0);
   return [
-    { k: "Cấu trúc", v: structure, max: 25, color: "#22d3ee", hint: "Xu hướng swing · EMA20/50/200 · giá so EMA200 · BOS/CHoCH gần nhất" },
-    { k: "Động lượng", v: momentum, max: 20, color: "#a78bfa", hint: "ADX · MACD cùng hướng & đang mở rộng · RSI chưa quá mua/bán" },
-    { k: "Điểm vào", v: entry, max: 15, color: "#fbbf24", hint: "Không đuổi giá (≤1,5 ATR từ EMA50 như bot) · gần vùng Key Volume · vùng rẻ/đắt 100 nến" },
-    { k: "Khối lượng", v: volume, max: 15, color: "#34d399", hint: "Tỉ lệ mua chủ động 20 nến · volume nến tăng/giảm · volume nến vừa đóng ≥ TB20" },
+    { k: "Cấu trúc", v: structure, max: 25, color: "var(--color-indigo-500)", hint: "Xu hướng swing · EMA20/50/200 · giá so EMA200 · BOS/CHoCH gần nhất" },
+    { k: "Động lượng", v: momentum, max: 20, color: "var(--color-indigo-500)", hint: "ADX · MACD cùng hướng & đang mở rộng · RSI chưa quá mua/bán" },
+    { k: "Điểm vào", v: entry, max: 15, color: "var(--color-indigo-500)", hint: "Không đuổi giá (≤1,5 ATR từ EMA50 như bot) · gần vùng Key Volume · vùng rẻ/đắt 100 nến" },
+    { k: "Khối lượng", v: volume, max: 15, color: "var(--color-indigo-500)", hint: "Tỉ lệ mua chủ động 20 nến · volume nến tăng/giảm · volume nến vừa đóng ≥ TB20" },
   ];
 }
 
