@@ -80,6 +80,10 @@ pre, code, textarea { text-wrap-style: auto; }
 /* 10/11: thư viện biểu đồ (recharts) có 1 thẻ ẩn đo chữ nằm ở mép trái trang; chữ dài làm cả trang trượt ngang trên điện thoại → chặn trượt ngang cấp trang. */
 html { overflow-x: hidden; }
 @supports (overflow-x: clip) { html { overflow-x: clip; } }
+/* 09/12 (sếp gửi ảnh iPhone: hàng thẻ mã ở Thị trường "được quyền kéo lệch" → fix cứng): khung cuộn NGANG chỉ được cuộn ngang.
+   overflow-x:auto làm trục dọc cũng thành auto → trên điện thoại kéo dọc vào hàng thẻ/tab/bảng là nội dung trượt lệch, bị cắt trên dưới.
+   Khoá trục dọc cho MỌI khung .overflow-x-auto (hiện không chỗ nào cần cuộn dọc cùng lúc) + vuốt ngang tới mép không kéo theo trang. */
+.overflow-x-auto { overflow-y: hidden; overscroll-behavior-x: contain; }
 
 /* Chặn iOS tự phóng to khi focus ô nhập (font < 16px sẽ bị zoom). Ép ≥16px trên mobile. */
 @media (max-width: 640px) {

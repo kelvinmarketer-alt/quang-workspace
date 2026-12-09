@@ -151,7 +151,7 @@ export default function MarketWatch({ sel, onPick, coinWatch, fxWatch, coinExtra
     <div className="space-y-2">
       <SymSearch coins={universe} fxList={fxList} watched={watched} onChoose={onChoose} canFx={canFx} />
       <div className="sm:hidden">
-        <div className="no-scrollbar -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1" style={{ touchAction: "pan-x pan-y" }}>
+        <div className="no-scrollbar -mx-1 flex snap-x gap-1.5 overflow-x-auto px-1 py-1" style={{ touchAction: "pan-x pan-y" }}>{/* py-1: viền thẻ (ring) không bị khung cắt */}
           {canFx && fxWatch.map((s) => <Chip key={`f${s}`} v="forex" sym={s} q={fxQ[s]} on={sel.v === "forex" && sel.sym === s} onPick={onPick} />)}
           {coinWatch.map((s) => <Chip key={`c${s}`} v="coin" sym={s} q={coinQ[s]} on={sel.v === "coin" && sel.sym === s} onPick={onPick} />)}
         </div>
