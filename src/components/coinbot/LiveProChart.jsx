@@ -172,7 +172,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
             <span className="text-[12px] font-extrabold text-slate-400">{coin}/USDT{data.market === "spot" ? " · Spot" : ""}</span>
             <span className={`text-xl font-extrabold tabular-nums text-slate-900 ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
           </div>
-          <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:px-3 [&>*]:shrink-0">
+          <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:overscroll-x-contain max-sm:px-3 [&>*]:shrink-0">
             <TfPicker tf={tf} setTf={setTf} baseTf={baseTf} />
             <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại nến" title="Tải lại nến" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
             {isOwner && <button onClick={() => setDrawOpen(!drawOpen)} aria-pressed={drawOpen} title={drawOpen ? "Ẩn thanh công cụ vẽ" : "Hiện thanh công cụ vẽ"} className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${drawOpen ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}><Pencil size={14} /><span className="hidden sm:inline">Vẽ</span></button>}
