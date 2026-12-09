@@ -250,6 +250,7 @@ describe("Cảnh báo giá Forex (09/11)", () => {
     localStorage.removeItem("qws_tv_v"); localStorage.setItem("qws_fx_sym", JSON.stringify("XAUUSD"));
     localStorage.setItem("qws_mkt_tab", JSON.stringify("alert")); // 09/12: dưới biểu đồ chia tab — mở tab Cảnh báo giá
     localStorage.removeItem("qws_fx_grid"); // test trước để lại lưới 4 ô → trang nặng, máy chậm thì quá hạn chờ
+    await import("../src/components/market/PriceAlerts.jsx"); await import("../src/pages/CoinMarket.jsx"); // nạp trước phần tải lười — chạy cả bộ máy bận thì nạp lúc chờ quá hạn
     const M = (await import("../src/pages/Market.jsx")).default;
     const { errors } = await mount(<M />, "/thi-truong?v=forex");
     await act(async () => { await new Promise((ok) => setTimeout(ok, 120)); });
