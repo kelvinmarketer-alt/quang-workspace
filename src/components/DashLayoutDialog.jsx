@@ -1,7 +1,9 @@
 // Hộp "Tuỳ chỉnh Tổng quan": bật/tắt từng ô + mũi tên lên/xuống đổi thứ tự (11/11)
 import { useEffect, useState } from "react";
 import { ArrowUp, ArrowDown, X, Eye, EyeOff, RotateCcw } from "lucide-react";
-import { DASH_BLOCKS, normalizeLayout, moveBlock, toggleBlock, isDefaultLayout, PHONE_FIRST } from "../lib/dashLayout.js";
+import { DASH_BLOCKS, normalizeLayout, moveBlock, toggleBlock, PHONE_FIRST, withDefaults, DEFAULT_ORDER, DEFAULT_HIDDEN } from "../lib/dashLayout.js";
+// 09/12: "Mặc định" = bố cục gọn 5 khối (ẩn sẵn Tiến độ năm / Biểu đồ / Phiếu thu)
+const isDflt = (l) => { const n = normalizeLayout(l); return n.order.every((id, i) => id === DEFAULT_ORDER[i]) && n.hidden.length === DEFAULT_HIDDEN.length && DEFAULT_HIDDEN.every((h) => n.hidden.includes(h)); };
 
 export default function DashLayoutDialog({ layout, avail, labels = {}, onSave, onClose }) {
   const [l, setL] = useState(() => normalizeLayout(layout));
@@ -36,7 +38,7 @@ export default function DashLayoutDialog({ layout, avail, labels = {}, onSave, o
           })}
         </div>
         <div className="flex flex-wrap gap-2 border-t border-slate-100 p-3">
-          <button disabled={isDefaultLayout(l)} onClick={() => setL(normalizeLayout(null))} className="inline-flex items-center gap-1 rounded-xl px-3 py-2.5 text-[13px] font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-40"><RotateCcw size={14} /> Mặc định</button>
+          <button disabled={isDflt(l)} onClick={() => setL(withDefaults(normalizeLayout(null)))} className="inline-flex items-center gap-1 rounded-xl px-3 py-2.5 text-[13px] font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-40"><RotateCcw size={14} /> Mặc định</button>
           <div className="flex flex-1 gap-2">
             <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
             <button onClick={() => onSave(l)} className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white">Lưu</button>

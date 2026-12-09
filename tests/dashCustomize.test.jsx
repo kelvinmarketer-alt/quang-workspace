@@ -17,16 +17,18 @@ async function mount() {
 }
 
 describe("Tuỳ chỉnh Tổng quan", () => {
-  it("ẩn Phiếu thu rồi Lưu → ghi dashLayout của chủ", async () => {
+  it("09/12: mặc định ẩn Phiếu thu/Biểu đồ/Tiến độ năm — bật Phiếu thu rồi Lưu → ghi dashLayout v2 của chủ", async () => {
     const setSettings = vi.fn();
     DATA = makeData({ setSettings });
     await mount();
-    expect(screen.getByText("Phiếu thu gần đây")).toBeTruthy();
+    expect(screen.queryByText("Phiếu thu gần đây")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Tuỳ chỉnh/ }));
-    fireEvent.click(screen.getByRole("switch", { name: "Ẩn Phiếu thu gần đây" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Hiện Phiếu thu gần đây" }));
     fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
     expect(setSettings).toHaveBeenCalledTimes(1);
-    expect(setSettings.mock.calls[0][0].dashLayout["chu@example.com"].hidden).toEqual(["receipts"]);
+    const saved = setSettings.mock.calls[0][0].dashLayout["chu@example.com"];
+    expect(saved.v).toBe(2);
+    expect([...saved.hidden].sort()).toEqual(["chart", "year"]);
   });
   it("bố cục đã lưu: ô ẩn không hiện", async () => {
     DATA = makeData({ settings: { reportLinks: {}, measureSkip: {}, dashLayout: { "chu@example.com": { order: [], hidden: ["receipts", "health"] } } } });

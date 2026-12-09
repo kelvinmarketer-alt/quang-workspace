@@ -562,7 +562,7 @@ function ExpensesAll({ focus }) {
 }
 
 // 01/11: thêm "Dòng tiền" = trang Quỹ cũ (đã ẩn khỏi menu) — /quy, /quy-thong-ke mở thẳng tab này
-const TABS = [["report", "Thu nhập", BarChart3], ["debt", "Công nợ", HandCoins], ["expenses", "Chi phí", CreditCard], ["cash", "Dòng tiền", PiggyBank]];
+const TABS = [["report", "Thu nhập", BarChart3], ["debt", "Công nợ", HandCoins], ["expenses", "Chi phí", CreditCard], ["cash", "Quỹ", PiggyBank]];
 const Funds = lazy(() => import("./Funds.jsx"));
 const Assets = lazy(() => import("./Assets.jsx"));
 const FundStats = lazy(() => import("./FundStats.jsx")); // 17/11 sếp duyệt: "Chi tiêu" (chi từ quỹ) chuyển từ Dòng tiền sang tab Chi phí — xem tiền chi ra 1 chỗ // 17/11 sếp duyệt gộp: trang Tài sản → tab cuối Kế toán (chỉ chủ); /tai-san mở thẳng tab này

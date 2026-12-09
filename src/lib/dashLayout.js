@@ -26,8 +26,15 @@ export function normalizeLayout(raw) {
     order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, id);
   });
   const hidden = [...new Set((Array.isArray(raw?.hidden) ? raw.hidden : []).filter((id) => known.has(id)))];
-  return { order, hidden };
+  return raw?.v ? { order, hidden, v: raw.v } : { order, hidden };
 }
+
+// 09/12 (đợt 2 tối ưu): Tổng quan 9 khối → 5. Mặc định ẨN Tiến độ năm (đã gộp vào ô số chính), Biểu đồ thu nhập
+// và Phiếu thu gần đây (đã có ở Kế toán). Bố cục lưu trước 09/12 (chưa có v:2) cũng nhận mặc định mới 1 lần;
+// sếp muốn hiện lại → Tuỳ chỉnh Tổng quan bật lên, lưu xong có v:2 thì giữ đúng lựa chọn đó.
+export const LAYOUT_V = 2;
+export const DEFAULT_HIDDEN = ["year", "chart", "receipts"];
+export const withDefaults = (l) => (l?.v === LAYOUT_V ? l : { ...l, hidden: [...new Set([...(l?.hidden || []), ...DEFAULT_HIDDEN])], v: LAYOUT_V });
 
 export const isDefaultLayout = (l) => { const n = normalizeLayout(l); return !n.hidden.length && n.order.every((id, i) => id === DEFAULT_ORDER[i]); };
 export const isDefaultOrder = (l) => normalizeLayout(l).order.every((id, i) => id === DEFAULT_ORDER[i]);

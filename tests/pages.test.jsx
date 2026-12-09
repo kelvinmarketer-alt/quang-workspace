@@ -60,10 +60,10 @@ describe("mở từng trang không lỗi", () => {
 });
 
 describe("Kế toán: bấm qua 4 tab", () => {
-  it("Thu nhập → Công nợ → Chi phí → Dòng tiền", async () => {
+  it("Thu nhập → Công nợ → Chi phí → Quỹ (09/12: tab Dòng tiền đổi tên Quỹ)", async () => {
     const K = (await import("../src/pages/Ketoan.jsx")).default;
     const { errors } = await mount(<K />, "/ke-toan");
-    for (const t of ["Công nợ", "Chi phí", "Dòng tiền", "Thu nhập"]) {
+    for (const t of ["Công nợ", "Chi phí", "Quỹ", "Thu nhập"]) {
       await safely(() => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${t}$`) })[0]));
     }
     expect(errors).toEqual([]);

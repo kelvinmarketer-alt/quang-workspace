@@ -56,6 +56,8 @@ function FundsMain() {
 
   const personalFunds = useMemo(() => (funds || []).filter((f) => f.role !== "company"), [funds]);
   const personalWithBal = useMemo(() => personalFunds.map((f) => ({ ...f, balance: fundBalance(fundTx, f.id) })), [personalFunds, fundTx]);
+  const [coOpen, setCoOpen] = useState(false);
+  const coFold = isOwner && !coOpen && personalWithBal.length === 0; // 09/12: chủ chưa dùng quỹ phân bổ → gập Quỹ công ty + Quỹ phân bổ
   const totalPersonal = personalWithBal.reduce((a, f) => a + f.balance, 0);
   // Danh sách kèm số dư cho chuyển/lịch (gồm cả quỹ công ty với số dư đặc biệt)
   const allWithBal = useMemo(() => (funds || []).map((f) => ({ ...f, balance: f.role === "company" ? companyBalance : fundBalance(fundTx, f.id) })), [funds, fundTx, companyBalance]);
@@ -167,6 +169,9 @@ function FundsMain() {
       {/* 01/12: Quỹ ngân hàng — số dư thật từng tài khoản / quỹ nhóm Techcombank (chỉ chủ tài khoản) */}
       {isOwner && <BankAccounts cats={spendCats} setToast={setToast} settings={settings} onManageCats={() => setCatMgr(true)} />}
 
+      {/* 09/12 (đợt 2): Quỹ công ty + Quỹ phân bổ đều ~0 với chủ (dự án đã thành Lương) → gập thành 1 dòng, bấm mới mở */}
+      {coFold && <button type="button" onClick={() => setCoOpen(true)} className="mx-3 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left text-[12px] font-bold text-slate-500 hover:bg-slate-50 sm:mx-0 sm:w-full"><span>Quỹ công ty{companyFund ? ` · ${formatShort(companyBalance)}` : ""} · chưa có quỹ phân bổ lợi nhuận</span><span className="text-slate-400">Mở ▸</span></button>}
+      {!coFold && <>
       {/* 11/11: thanh năm chuyển xuống nhóm "Theo năm" bên dưới — đầu trang chỉ còn số chính (quỹ công ty + quỹ cá nhân) */}
       {/* QUỸ CÔNG TY — nguồn = Lợi nhuận gộp, người dùng điều phối ra các quỹ */}
       {companyFund && (
@@ -249,6 +254,7 @@ function FundsMain() {
           </div>
         )}
       </div>
+      </>}
 
       {/* Lịch chuyển định kỳ — 01/11: chưa có quỹ để chuyển (cần ≥ 2 quỹ) và chưa có lịch thì ẩn hẳn (trước là ô trống chiếm chỗ) */}
       {/* 11/11: công cụ phụ gom thành các mục xổ (mặc định đóng, nhớ trạng thái) */}

@@ -20,6 +20,8 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [month, setMonth] = useState(() => vnMonth(new Date().toISOString()));
+  const [txAll, setTxAll] = useState(false); // 09/12: lịch sử chỉ hiện 10 giao dịch đầu, bấm "Xem thêm" mới mở hết
+  const [showEmpty, setShowEmpty] = useState(false); // 09/12: tài khoản chưa có số dư gập lại
   const { setSettings } = useData();
   // 02/12: tài khoản sếp hay chi tiêu (lưu trong cài đặt, không ghi số vào code) → đứng đầu, mặc định khi thêm giao dịch + khi xem dòng tiền
   const spendTail = settings?.bankSpendTail || null;
@@ -116,6 +118,8 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
 
   if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ ngân hàng…</div></Card>;
 
+  // 09/12: TK chưa từng có số dư + không giao dịch tháng này (••3333, ••4011) chiếm 2 thẻ trống → gập vào 1 dòng
+  const isEmptyAcc = (a) => (a.balance == null || a.balance === 0) && !a.last && !(a.monthIn > 0 || a.monthOut > 0) && sel !== a.tail;
   const groups = ["main", "group", "momo", "member"].map((k) => [k, accounts.filter((a) => kindOf(a) === k)]).filter(([, a]) => a.length);
 
   // 02/12: lịch sử chi tiêu đặt NGAY DƯỚI các TK thanh toán (trước nằm cuối, sau 13 thẻ quỹ → sếp không thấy)
@@ -124,7 +128,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-sm font-extrabold text-slate-900">Lịch sử chi tiêu {sel ? `· ${nameOf[sel]}` : "· tất cả tài khoản"}</div>
-            <div className="text-[11px] text-slate-400">Giao dịch sếp thêm từ ảnh hiện ở đây · thêm nhầm bấm nút <b className="text-rose-500">Xoá</b> ở cuối dòng</div>
+            <div className="text-[11px] text-slate-400">Giao dịch sếp thêm từ ảnh hiện ở đây · thêm nhầm bấm thùng rác ở cuối dòng</div>
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setTxImg({ tail: sel && accounts.find((a) => a.tail === sel)?.kind !== "member" ? sel : spendTail })} className="mr-1 inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-100"><Camera size={12} /> Thêm giao dịch</button>
@@ -173,7 +177,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
         )}
         <div className="mt-4 divide-y divide-slate-50">
           {list.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}. Bấm <b>Thêm giao dịch</b> rồi tải ảnh biên lai, lưu xong sẽ hiện ở đây.</div>}
-          {list.map((t) => {
+          {(txAll ? list : list.slice(0, 10)).map((t) => {
             const isInt = internal.has(t.id);
             const sug = suggestCat(t, txs, cIdx);
             return (
@@ -184,7 +188,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                   <div className="text-[11px] text-slate-400">{timeVN(t.sent_at)} · {nameOf[t.account_tail] || `••${t.account_tail || "?"}`}{t.balance != null && ` · số dư ${formatShort(t.balance)}`}{isManualTx(t) && (t.msg_id.startsWith("img:") ? " · từ ảnh" : " · nhập tay")}{isInt && <> · <Badge tone="slate">Chuyển nội bộ</Badge></>}</div>
                 </div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${t.amount > 0 ? "text-emerald-600" : "text-rose-600"}`}>{t.amount != null ? signed(t.amount) : "?"}</span>
-                {isManualTx(t) && <button onClick={() => delTx(t)} aria-label="Xoá giao dịch sếp thêm" title="Xoá giao dịch này (thêm nhầm)" className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-100 px-1.5 py-1 text-[11px] font-bold text-rose-500 hover:bg-rose-50"><Trash2 size={12} /> Xoá</button>}
+                {isManualTx(t) && <button onClick={() => delTx(t)} aria-label="Xoá giao dịch sếp thêm" title="Xoá giao dịch này (thêm nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}
                 {t.amount < 0 && !isInt && (
                   <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
                     {sug && <button onClick={() => pickCat(t, sug)} className="rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán danh mục gợi ý">✓ {sug}</button>}
@@ -198,6 +202,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
               </div>
             );
           })}
+          {list.length > 10 && <button type="button" onClick={() => setTxAll((v) => !v)} aria-expanded={txAll} className="mt-1 w-full rounded-xl bg-slate-50 py-2 text-[12px] font-bold text-slate-600 hover:bg-slate-100">{txAll ? "Thu gọn" : `Xem thêm ${list.length - 10} giao dịch`}</button>}
         </div>
       </Card></div>
   );
@@ -215,9 +220,9 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
               {lsnOk ? <Wifi size={12} /> : <WifiOff size={12} />}{lsnOk ? "Đang tự cập nhật" : `Máy bàn mất tín hiệu từ ${timeVN(lsn?.updated_at)}`}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600" title="14 ngày qua chưa nhận tin biến động số dư nào từ Zalo — số dư theo ảnh / nhập tay của sếp"><Camera size={12} /> Cập nhật bằng ảnh / nhập tay</span>
+            <span className="text-[11px] text-slate-400" title="14 ngày qua chưa nhận tin biến động số dư nào từ Zalo — số dư theo ảnh / nhập tay của sếp">Số dư theo ảnh / nhập tay</span>
           )}
-          <button onClick={() => setMomoAdd(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-pink-50 px-2.5 py-1.5 text-[11px] font-bold text-pink-600 hover:bg-pink-100"><Plus size={13} /> Thêm quỹ MoMo</button>
+          <button onClick={() => setMomoAdd(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-200"><Plus size={13} /> Thêm quỹ MoMo</button>
           <button onClick={() => setBalImg(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Camera size={13} /> Cập nhật số dư từ ảnh</button>
           <button onClick={reload} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>
@@ -229,7 +234,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
         <div>
           <div className="mb-1.5 px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">{KIND_LABEL[kind]}</div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {arr.map((a) => {
+            {arr.filter((a) => showEmpty || !isEmptyAcc(a)).map((a) => {
               const on = sel === a.tail;
               return (
                 <div key={a.tail} className={`min-w-0 rounded-2xl border bg-white p-3.5 shadow-sm transition ${on ? "border-indigo-400 ring-2 ring-indigo-100" : "border-slate-100 hover:border-slate-200"}`}>
@@ -284,6 +289,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
             })}
           </div>
         </div>
+        {!showEmpty && arr.some(isEmptyAcc) && <button type="button" onClick={() => setShowEmpty(true)} className="mt-1.5 px-3 text-[11px] font-bold text-slate-400 hover:text-slate-600 sm:px-0">+ {arr.filter(isEmptyAcc).length} tài khoản chưa có số dư ({arr.filter(isEmptyAcc).map(tailLabel).join(", ")})</button>}
         {kind === "main" && historyCard}
         </Fragment>
       ))}
