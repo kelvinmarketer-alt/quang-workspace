@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BarChart3, MoreHorizontal, Users, CalendarDays, ListChecks,
-  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, FolderKanban, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, GraduationCap, HeartPulse, Dumbbell, CandlestickChart, Bot,
+  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, Dumbbell, CandlestickChart, Bot,
 } from "lucide-react";
 import { lazy, Suspense, useState, useMemo, useEffect, useRef, useCallback } from "react";
 // 01/11: ô tìm kiếm ⌘K + đồng hồ Pomodoro tải thành phần riêng, song song sau khi app hiện (gói code đầu nhẹ hơn)
@@ -60,14 +60,14 @@ function PushPrompt() {
 
 const AUTOMATION_ADMIN_URL = "https://2bkin-automation-web.pages.dev/quan-tri";
 const NAV = [
-  { to: "/", label: "Tổng quan", icon: LayoutDashboard, end: true, feat: "dashboard", group: "biz" },
+  { to: "/", label: "Tổng quan", icon: LayoutDashboard, end: true, feat: "dashboard", group: "today" },
   { to: "/bao-cao", label: "Trung tâm báo cáo", icon: BarChart3, ownerOnly: true, group: "biz" },
   { to: "/khach-hang", label: "Khách & Dự án", icon: Users, feat: "customers", group: "biz" },
   { to: "/ke-toan", label: "Kế toán & Chi phí", icon: Calculator, feat: "ketoan", group: "fin" },
   // Quỹ / Dòng tiền: ẩn khỏi menu theo yêu cầu (giữ route /quy + dữ liệu để bật lại khi cần)
-  { to: "/cong-viec", label: "Công việc & Lịch", icon: ListChecks, feat: "tasks", group: "biz" },
-  { to: "/coin", label: "Đầu tư Coin", icon: Coins, feat: "coin", group: "fin" },
-  { to: "/thi-truong", label: "Thị trường", icon: CandlestickChart, feat: "coinMarket", group: "fin" }, // 01/12: biểu đồ Coin + Forex kiểu TradingView, tách khỏi Coin
+  { to: "/cong-viec", label: "Công việc & Lịch", icon: ListChecks, feat: "tasks", group: "today" },
+  { to: "/coin", label: "Đầu tư Coin", icon: Coins, feat: "coin", group: "inv" },
+  { to: "/thi-truong", label: "Thị trường", icon: CandlestickChart, feat: "coinMarket", group: "inv" }, // 01/12: biểu đồ Coin + Forex kiểu TradingView, tách khỏi Coin
   { to: "/quang-cao", label: "Quảng cáo", icon: Megaphone, feat: "ads", group: "biz" },
   { to: "/tai-nguyen", label: "Tài nguyên", icon: FolderOpen, feat: "resources", group: "biz" },
   { to: "/website", label: "Hiệu quả Website", icon: Globe, feat: "web", group: "biz" },
@@ -77,20 +77,19 @@ const NAV = [
   { to: "/suc-khoe", label: "Sức khoẻ", icon: Dumbbell, ownerOnly: true, group: "me" }, // 20/11: uống nước, tập gym, ăn uống (dữ liệu riêng của chủ)
   // 16/11/2026 đợt 2 gộp: Văn phòng AI là 1 nhóm menu đủ trang (mở ngay trong app, /van-phong/…)
   // 17/11/2026 sếp duyệt gộp 7 → 4 (bên văn phòng: Bảng việc, Tiến độ & đội ngũ, Kết nối thành tab đầu trang của mục cùng loại)
-  { href: OFFICE_URL, label: "Văn phòng AI", icon: Building2, office: true, group: "ai" },
-  { href: `${OFFICE_URL}du-an`, label: "Thương hiệu", icon: FolderKanban, office: true, group: "ai" },
-  { href: `${OFFICE_URL}kien-thuc`, label: "Kiến thức AI", icon: GraduationCap, office: true, group: "ai" },
-  { href: `${OFFICE_URL}suc-khoe`, label: "Vận hành & Kết nối", icon: HeartPulse, office: true, group: "ai" },
+  { href: OFFICE_URL, label: "Văn phòng AI", icon: Building2, office: true, group: "biz" }, // 09/12 (đợt 3): 4 mục → 1; Thương hiệu / Kiến thức / Vận hành có sẵn trên thanh của văn phòng
   { to: "/cai-dat", label: "Cài đặt", icon: SettingsIcon, group: "sys" },
   // 04/12: trang quản trị extension "2bkin - Automation" (ví xu khách, duyệt nạp) — mở tab mới, chỉ chủ
   { href: AUTOMATION_ADMIN_URL, label: "2bkin Automation", icon: Bot, ownerOnly: true, group: "sys" },
 ];
 // Nhóm menu (thứ tự hiển thị). Thứ tự mục TRONG nhóm theo `order` (key = to|href); mục không có group → "Khác".
+// 09/12 (đợt 3): 5 nhóm theo việc sếp làm trong ngày — Hôm nay · Kinh doanh · Tiền · Đầu tư · Cá nhân (+ Hệ thống ở cuối)
 const NAV_GROUPS = [
-  { id: "biz", label: "Kinh doanh", order: ["/", "/cong-viec", "/bao-cao", "/khach-hang"] },
-  { id: "fin", label: "Tài chính", order: ["/ke-toan", "/coin", "/thi-truong"] },
-  { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] }, // 20/11: gộp nhóm Lưu trữ + Sức khoẻ thành một nhóm
-  { id: "ai", label: "Văn phòng AI", order: [OFFICE_URL, `${OFFICE_URL}du-an`, `${OFFICE_URL}kien-thuc`, `${OFFICE_URL}suc-khoe`] },
+  { id: "today", label: "Hôm nay", order: ["/", "/cong-viec"] },
+  { id: "biz", label: "Kinh doanh", order: ["/khach-hang", "/bao-cao", OFFICE_URL] },
+  { id: "fin", label: "Tiền", order: ["/ke-toan"] },
+  { id: "inv", label: "Đầu tư", order: ["/coin", "/thi-truong"] },
+  { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] },
   { id: "sys", label: "Hệ thống", order: ["/cai-dat", AUTOMATION_ADMIN_URL] },
 ];
 const navKey = (n) => n.key || n.to || n.href;
@@ -142,10 +141,11 @@ function useNavItems() {
   const { perms, isOwner, settings, tasks } = useData();
   const officeOk = useOfficeAccess(isOwner);
   const taskOn = tasksOn(settings, tasks);
+  const featOff = settings?.featOff || NONE;
   return useMemo(
-    () => NAV.filter((n) => (!n.feat || (perms || []).includes(n.feat)) && (!n.ownerOnly || isOwner) && (!n.office || officeOk))
+    () => NAV.filter((n) => (!n.feat || (perms || []).includes(n.feat)) && (!n.ownerOnly || isOwner) && (!n.office || officeOk) && !featOff.includes(n.to || n.href)) // 09/12: công tắc tính năng ở Cài đặt
       .map((n) => (n.to === "/cong-viec" && !taskOn ? { ...n, label: "Lịch", icon: CalendarDays } : n)), // 10/11: chưa dùng Công việc → mục menu chỉ còn "Lịch"
-    [perms, isOwner, officeOk, taskOn]
+    [perms, isOwner, officeOk, taskOn, featOff]
   );
 }
 

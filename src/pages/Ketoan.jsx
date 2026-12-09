@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useMemo, useState, useEffect } from "react";
+import { featOn } from "../lib/features.js";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Gem, Sprout, Wallet, TrendingUp, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
@@ -573,8 +574,8 @@ const OWNER_TABS = ["assets", "passive"];
 
 const ktTabLS = () => { try { const v = localStorage.getItem("qws_kt_tab"); return TABS.some(([k]) => k === v) || OWNER_TABS.includes(v) ? v : "report"; } catch { return "report"; } };
 export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
-  const { isOwner } = useData();
-  const tabs = isOwner ? [...TABS, ASSET_TAB, PASSIVE_TAB] : TABS;
+  const { isOwner, settings } = useData();
+  const tabs = isOwner ? [...TABS, ASSET_TAB, ...(featOn(settings, "passive") ? [PASSIVE_TAB] : [])] : TABS; // 09/12: tắt "Thu nhập thụ động" ở Cài đặt → ẩn tab
   // Route chỉ định tab (vd /chi-phi) → theo route; /ke-toan → mở lại tab đã xem lần trước (nhớ localStorage)
   const [tab, setTab0] = useState(() => initialTab || ktTabLS());
   const setTab = (v) => { setTab0(v); try { localStorage.setItem("qws_kt_tab", v); } catch {} };
@@ -582,7 +583,7 @@ export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
   useEffect(() => { setTab0(initialTab || ktTabLS()); }, [initialTab]);
   // 02/12: chuông bấm "thu nhập thụ động chưa về" khi đang ở Kế toán → chuyển tab ngay
   useEffect(() => { const h = (e) => setTab0(e.detail); window.addEventListener("qws-kt-tab", h); return () => window.removeEventListener("qws-kt-tab", h); }, []);
-  const cur = OWNER_TABS.includes(tab) && !isOwner ? "report" : tab;
+  const cur = (OWNER_TABS.includes(tab) && !isOwner) || (OWNER_TABS.includes(tab) && !tabs.some(([k]) => k === tab)) ? "report" : tab;
   return (
     <div className="bento space-y-4 p-3 sm:p-5">
       <div className="flex">

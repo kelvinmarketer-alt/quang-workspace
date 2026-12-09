@@ -44,11 +44,11 @@ describe("menu gộp Kho", () => {
 
 // 16/11/2026 gộp Văn phòng AI: menu có nhóm Văn phòng AI (mở ngay trong app) + chuông chung mở được từ văn phòng (?chuong=1)
 describe("gộp Văn phòng AI", () => {
-  it("chủ: menu có 4 mục văn phòng (gộp 17/11), không mở tab mới", async () => {
+  it("09/12 (đợt 3): chủ: menu chỉ còn 1 mục Văn phòng AI (Thương hiệu/Kiến thức/Vận hành nằm trên thanh văn phòng), không mở tab mới", async () => {
     await mountLayout("/");
-    const office = [...document.querySelectorAll('a[href^="/van-phong/"]')];
-    for (const h of ["/van-phong/", "/van-phong/du-an", "/van-phong/kien-thuc", "/van-phong/suc-khoe"])
-      expect(office.map((a) => a.getAttribute("href")), h).toContain(h);
+    const office = [...document.querySelectorAll('a[href^="/van-phong/"]')].map((a) => a);
+    expect(office.map((a) => a.getAttribute("href"))).toContain("/van-phong/");
+    for (const h of ["/van-phong/du-an", "/van-phong/kien-thuc", "/van-phong/suc-khoe"]) expect(office.map((a) => a.getAttribute("href"))).not.toContain(h);
     expect(office.every((a) => !a.target)).toBe(true);
   });
   it("?chuong=1 → chuông chung tự mở, xoá tham số khỏi địa chỉ", async () => {

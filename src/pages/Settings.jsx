@@ -1,7 +1,7 @@
 import AdsAccounts from "../components/AdsAccounts.jsx";
 import OfficeSettings from "../components/OfficeSettings.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Upload, RotateCcw, Database, ShieldCheck, AlertTriangle, Cloud, LogOut, UserCircle, Bell, BellRing, Send, Users2, Plug } from "lucide-react";
+import { Download, Upload, RotateCcw, Database, ShieldCheck, AlertTriangle, Cloud, LogOut, UserCircle, Bell, BellRing, Send, Users2, Plug, ToggleRight } from "lucide-react";
 import { Card, SectionTitle } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useSyncStatus } from "../lib/storeSignals.jsx";
@@ -14,6 +14,7 @@ import { ask } from "../components/ConfirmDialog.jsx";
 import PeoplePerms from "../components/PeoplePerms.jsx";
 import IcalSettings from "../components/IcalSettings.jsx";
 import ConnHint from "../components/ConnHint.jsx";
+import FeatureToggles from "../components/FeatureToggles.jsx";
 
 // Phân quyền người dùng: src/components/PeoplePerms.jsx (hồ sơ quyền tập trung — module · phạm vi dự án · vai trò Văn phòng AI)
 
@@ -136,7 +137,7 @@ export default function Settings() {
   };
 
   // Chia trang thành các mục (nhớ mục đang mở trên máy này) — trước đây 1 trang cuộn rất dài
-  const SECS = [["account", "Tài khoản", UserCircle], ["notify", "Thông báo", Bell], ...(isOwner ? [["members", "Phân quyền", Users2], ["connect", "Kết nối & AI", Plug], ["data", "Dữ liệu & sao lưu", ShieldCheck]] : [])];
+  const SECS = [["account", "Tài khoản", UserCircle], ["notify", "Thông báo", Bell], ...(isOwner ? [["features", "Tính năng", ToggleRight], ["members", "Phân quyền", Users2], ["connect", "Kết nối & AI", Plug], ["data", "Dữ liệu & sao lưu", ShieldCheck]] : [])];
   const [sec, setSec0] = useState(() => { const q = new URLSearchParams(location.search).get("muc"); if (q) return q; try { return localStorage.getItem("qws_settings_sec") || "account"; } catch { return "account"; } }); // 17/11: ?muc=connect mở thẳng mục (link từ Văn phòng AI)
   const sec1 = sec === "office" ? "notify" : sec; // 17/11 sếp duyệt: mục "Văn phòng AI" (thông báo văn phòng) gộp vào "Thông báo"
   const cur = SECS.some(([k]) => k === sec1) ? sec1 : "account";
@@ -192,6 +193,7 @@ export default function Settings() {
 
       {cur === "notify" && <><PushCard userId={user?.id} />{isOwner && <OfficeSettings />}</>}
 
+      {cur === "features" && isOwner && <FeatureToggles />}
       {cur === "members" && isOwner && <PeoplePerms />}
 
       {cur === "connect" && isOwner && <>
