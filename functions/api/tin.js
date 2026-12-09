@@ -16,6 +16,8 @@ const FEEDS = [
 ];
 const BINANCE = "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=1&pageSize=10";
 const FF = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
+// Forex Factory hay chặn IP Cloudflare (429) → bản GitHub Actions tải hộ 3 giờ/lần (.github/workflows/lich-kinh-te.yml, nhánh data)
+const FF_MIRROR = "https://raw.githubusercontent.com/kelvinmarketer-alt/quang-workspace/data/lich.json";
 
 // Gắn mã theo từ khoá trong tiêu đề — app lọc "tin của mã đang xem" bằng các nhãn này
 const TAGS = [
@@ -72,9 +74,18 @@ async function news() {
   return { items: all.slice(0, 120), sources: ok };
 }
 async function calendar() {
-  const txt = await getText(FF, 10000, 3600);
-  if (!txt.trim().startsWith("[")) throw new Error("Forex Factory tạm khoá (gọi quá nhiều)"); // khoá 5 phút → trả HTML
-  const list = JSON.parse(txt);
+  let list;
+  try {
+    const txt = await getText(FF, 10000, 3600);
+    if (!txt.trim().startsWith("[")) throw new Error("Forex Factory tạm khoá (gọi quá nhiều)"); // khoá → trả HTML
+    list = JSON.parse(txt);
+  } catch (e) {
+    const txt = await getText(FF_MIRROR, 8000, 600).catch(() => { throw e; });
+    list = JSON.parse(txt);
+    // bản sao cũ quá 8 ngày (Actions ngừng chạy) → coi như không có
+    const newest = Math.max(...list.map((x) => Date.parse(x.date) || 0));
+    if (!(newest > Date.now() - 8 * 864e5)) throw e;
+  }
   return { items: list.filter((e) => e.impact === "High" || e.impact === "Medium").map((e) => ({ t: e.title, cur: e.country, at: Date.parse(e.date) || null, impact: e.impact === "High" ? "cao" : "vừa", forecast: e.forecast || "", previous: e.previous || "" })).sort((a, b) => (a.at || 0) - (b.at || 0)) };
 }
 

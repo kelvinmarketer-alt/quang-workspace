@@ -1,0 +1,38 @@
+# 09/12/2026 — Lịch kinh tế cho trang Thị trường (sếp duyệt "làm cho thang điểm 10 hết đi").
+# Forex Factory chặn IP dùng chung của Cloudflare (429) nên GitHub Actions tải hộ 3 giờ/lần rồi lưu vào nhánh riêng `data`
+# (KHÔNG đụng main → không kích hoạt deploy). functions/api/tin.js đọc bản này khi gọi Forex Factory trực tiếp bị chặn.
+# Dữ liệu lịch công khai, không có khoá bí mật.
+name: Lich kinh te (Forex Factory)
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: lich-kinh-te
+  cancel-in-progress: false
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tải lịch tuần này
+        run: |
+          set -e
+          curl -fsS --retry 3 --retry-delay 20 -A "QWS-Calendar/1.0" https://nfs.faireconomy.media/ff_calendar_thisweek.json -o lich.json
+          python3 -c "import json; d=json.load(open('lich.json')); assert isinstance(d, list) and len(d) > 5, 'du lieu la'; print(len(d), 'su kien')"
+      - name: Lưu vào nhánh data (chỉ khi đổi)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          mkdir out && cd out && git init -q
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if git fetch -q --depth 1 origin data 2>/dev/null; then git checkout -q -b data FETCH_HEAD; else git checkout -q --orphan data; fi
+          cp ../lich.json lich.json
+          git add lich.json
+          if git diff --cached --quiet; then echo "Khong doi"; exit 0; fi
+          git -c user.name="qws-bot" -c user.email="actions@users.noreply.github.com" commit -q -m "lich: $(date -u +%FT%TZ)"
+          git push -q origin data

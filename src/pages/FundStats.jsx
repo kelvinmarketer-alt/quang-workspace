@@ -4,7 +4,7 @@ import { Receipt, Layers, Tag, Tags, ArrowUp, ArrowDown, Wallet, Sparkles, Plus,
 import { Card, SectionTitle, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { fundSpends } from "../lib/selectors.js";
-import { combinedSpend, daysToCover, internalIds, loadBankCached } from "../lib/bank.js";
+import { daysToCover, internalIds, loadBankCached, setTxCat, vnDay } from "../lib/bank.js";
 import { vnPeriod, vnPrevPeriod } from "../lib/ketoanMonthly.js";
 import { vnToday } from "../lib/vnTime.js";
 import { fmtDateVI } from "../lib/format.js";
@@ -12,6 +12,11 @@ import { FUND_COLORS } from "../data/seed.js";
 import { guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 
 const UNCAT = "Chưa phân loại";
+// 09/12 sếp: "các phần tiêu trong này đang k có dữ liệu biểu đồ thống kê các danh mục" — trước thống kê chỉ đếm phiếu chi QUỸ,
+// tiền chi từ TK ngân hàng (giao dịch Zalo/ảnh ở tab Quỹ) chỉ hiện ở 1 ô tổng riêng → biểu đồ danh mục trống.
+// Nay: mỗi giao dịch chi ngân hàng (bỏ chuyển nội bộ + giao dịch đã gắn phiếu chi quỹ, giống combinedSpend) = 1 dòng chi
+// nguồn BANK, cộng chung vào tổng, danh mục, theo nguồn, biểu đồ tháng. Danh mục ngân hàng sửa được ngay trong danh sách.
+const BANK = "__bank";
 
 const TONE_BG = { indigo: "bg-indigo-500", emerald: "bg-emerald-500", rose: "bg-rose-500", sky: "bg-sky-500", amber: "bg-amber-500", violet: "bg-violet-500", teal: "bg-teal-500", pink: "bg-pink-500", slate: "bg-slate-400" };
 const HEX = { indigo: "#6366f1", emerald: "#10b981", rose: "#f43f5e", sky: "#0ea5e9", amber: "#f59e0b", violet: "#8b5cf6", teal: "#14b8a6", pink: "#ec4899", slate: "#94a3b8" };
@@ -159,26 +164,24 @@ export default function FundStats() {
   const [fundId, setFundId] = useState("all");
 
   const catColor = (name) => (spendCats || []).find((c) => c.name === name)?.color || "slate";
-  const fundName = (id) => (funds || []).find((f) => f.id === id)?.name || "Quỹ";
-  const fundColor = (id) => (funds || []).find((f) => f.id === id)?.color || "slate";
+  const bankLabel = settings?.bankSpendTail ? "TK chi tiêu" : "Ngân hàng";
+  const fundName = (id) => (id === BANK ? bankLabel : (funds || []).find((f) => f.id === id)?.name || "Quỹ");
+  const fundColor = (id) => (id === BANK ? "rose" : (funds || []).find((f) => f.id === id)?.color || "slate");
 
   const spends = useMemo(() => fundSpends(fundTx), [fundTx]); // tự cập nhật theo mọi giao dịch chi
-  const spendFundIds = useMemo(() => [...new Set(spends.map((t) => t.fundId))], [spends]);
   const uncat = useMemo(() => spends.filter((t) => !t.cat).sort((a, b) => b.amount - a.amount), [spends]);
   const uncatTotal = uncat.reduce((a, t) => a + t.amount, 0);
   const [catOpen, setCatOpen] = useState(false);
   const { from, to } = vnPeriod(preset, cf, ct, today);
   const prev = vnPrevPeriod(preset, from, to);
-  const matchFund = (t) => fundId === "all" || t.fundId === fundId;
+  const year = Number(from.slice(0, 4));
 
-  const inPeriod = useMemo(() => spends.filter((t) => t.date >= from && t.date <= to && matchFund(t)), [spends, from, to, fundId]);
-  const prevTotal = useMemo(() => spends.filter((t) => t.date >= prev.from && t.date <= prev.to && matchFund(t)).reduce((a, t) => a + t.amount, 0), [spends, prev.from, prev.to, fundId]);
-  const total = inPeriod.reduce((a, t) => a + t.amount, 0);
-
-  // 02/12: Tổng chi tiêu = quỹ + ngân hàng (chỉ chủ; ngân hàng đọc khi mở trang, đủ tới đầu kỳ đang xem)
+  // 02/12 → 09/12: giao dịch ngân hàng (chỉ chủ). Đọc đủ tới đầu năm / đầu kỳ trước (biểu đồ tháng + so kỳ trước), dùng chung bộ nhớ đệm.
   const [bank, setBank] = useState(null);
   const [bankTry, setBankTry] = useState(0); // 03/12: bấm "Thử lại" khi đọc ngân hàng lỗi
-  const bankDays = daysToCover(from.slice(0, 7));
+  const [catFix, setCatFix] = useState({}); // danh mục vừa chọn cho giao dịch ngân hàng (hiện ngay, không chờ đọc lại)
+  const coverFrom = [prev.from, `${year}-01-01`].sort()[0];
+  const bankDays = daysToCover(coverFrom.slice(0, 7));
   useEffect(() => {
     if (!isOwner) return undefined;
     let off = false;
@@ -186,11 +189,27 @@ export default function FundStats() {
     loadBankCached(bankDays, { force: bankTry > 0 }).then((b) => { if (!off) setBank(b); }).catch((e) => { if (!off) setBank({ error: e?.message || "lỗi mạng" }); });
     return () => { off = true; };
   }, [isOwner, bankDays, bankTry]);
-  const allSpend = useMemo(() => {
-    if (!bank?.txs) return null;
-    const own = (bank.accounts || []).filter((a) => a.kind !== "member").map((a) => a.tail);
-    return combinedSpend(spends, bank.txs, { from, to, spendTail: settings?.bankSpendTail || null, internal: internalIds(bank.txs, (bank.accounts || []).map((a) => a.tail)), ownTails: new Set(own) });
-  }, [bank, spends, from, to, settings?.bankSpendTail]);
+  const bankName = useMemo(() => Object.fromEntries((bank?.accounts || []).map((a) => [a.tail, a.name || `••${a.tail}`])), [bank]);
+  const bankRows = useMemo(() => {
+    if (!bank?.txs) return [];
+    const own = new Set((bank.accounts || []).filter((a) => a.kind !== "member").map((a) => a.tail));
+    const internal = internalIds(bank.txs, (bank.accounts || []).map((a) => a.tail));
+    const spendTail = settings?.bankSpendTail || null;
+    return bank.txs.filter((t) => t.amount < 0 && !internal.has(t.id) && !t.fund_tx_id && (spendTail ? t.account_tail === spendTail : own.has(t.account_tail)))
+      .map((t) => ({ id: `bank:${t.id}`, txId: t.id, date: vnDay(t.sent_at), amount: -t.amount, cat: (t.id in catFix ? catFix[t.id] : t.cat) || "", note: t.content || "", fundId: BANK, tail: t.account_tail }));
+  }, [bank, settings?.bankSpendTail, catFix]);
+  const rows = useMemo(() => [...spends, ...bankRows], [spends, bankRows]);
+  const spendFundIds = useMemo(() => [...new Set(rows.map((t) => t.fundId))], [rows]);
+  const matchFund = (t) => fundId === "all" || t.fundId === fundId;
+
+  const inPeriod = useMemo(() => rows.filter((t) => t.date >= from && t.date <= to && matchFund(t)), [rows, from, to, fundId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prevTotal = useMemo(() => rows.filter((t) => t.date >= prev.from && t.date <= prev.to && matchFund(t)).reduce((a, t) => a + t.amount, 0), [rows, prev.from, prev.to, fundId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const total = inPeriod.reduce((a, t) => a + t.amount, 0);
+  const bankTotal = inPeriod.reduce((a, t) => a + (t.fundId === BANK ? t.amount : 0), 0);
+  const pickBankCat = async (t, cat) => {
+    setCatFix((m) => ({ ...m, [t.txId]: cat }));
+    try { await setTxCat(t.txId, cat); } catch { setCatFix((m) => { const n = { ...m }; delete n[t.txId]; return n; }); }
+  };
 
   const byCat = useMemo(() => {
     const m = new Map();
@@ -209,10 +228,9 @@ export default function FundStats() {
     return [...m.values()].map((o) => ({ ...o, cats: [...o.cats.entries()].map(([cat, amount]) => ({ cat, amount })).sort((a, b) => b.amount - a.amount) })).sort((a, b) => b.amount - a.amount);
   }, [inPeriod]);
 
-  // Biểu đồ theo tháng của năm đang xem (stacked theo 5 danh mục lớn + Khác)
-  const year = Number(from.slice(0, 4));
+  // Biểu đồ theo tháng của năm đang xem (stacked theo 5 danh mục lớn + Khác) — gồm cả chi ngân hàng (09/12)
   const trend = useMemo(() => {
-    const yl = spends.filter((t) => Number(t.date.slice(0, 4)) === year && matchFund(t));
+    const yl = rows.filter((t) => Number(t.date.slice(0, 4)) === year && matchFund(t));
     const catTot = new Map();
     for (const t of yl) { const k = t.cat || UNCAT; catTot.set(k, (catTot.get(k) || 0) + t.amount); }
     const top = [...catTot.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k);
@@ -225,7 +243,7 @@ export default function FundStats() {
     }
     const keys = [...new Set(overflow ? [...top, "Khác"] : top)];
     return { months, keys, has: yl.length > 0 };
-  }, [spends, year, fundId]);
+  }, [rows, year, fundId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const catChips = (cats) => (
     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -237,7 +255,7 @@ export default function FundStats() {
     </div>
   );
 
-  const noneEver = spends.length === 0;
+  const noneEver = rows.length === 0;
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -256,10 +274,15 @@ export default function FundStats() {
             <input type="date" value={ct} onChange={(e) => setCt(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2" />
           </div>
         )}
-        <div className="mt-2 text-xs text-slate-400">Kỳ: <b className="text-slate-600">{periodLabel(preset, from, to)}</b> · số liệu tự cập nhật theo mọi khoản chi từ quỹ</div>
+        <div className="mt-2 text-xs text-slate-400">Kỳ: <b className="text-slate-600">{periodLabel(preset, from, to)}</b> · số liệu gồm phiếu chi quỹ{isOwner ? ` + tiền ra ${bankLabel.toLowerCase()} (bỏ chuyển nội bộ giữa TK của sếp)` : ""}</div>
         {spendFundIds.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
-            <button onClick={() => setFundId("all")} className={`rounded-lg px-2.5 py-1 text-xs font-bold ${fundId === "all" ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>Tất cả quỹ</button>
+            <button onClick={() => setFundId("all")} className={`rounded-lg px-2.5 py-1 text-xs font-bold ${fundId === "all" ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>Tất cả nguồn</button>
+            {spendFundIds.includes(BANK) && (
+              <button onClick={() => setFundId(BANK)} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${fundId === BANK ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>
+                <span className="h-2 w-2 rounded-full bg-rose-500" /> {bankLabel}
+              </button>
+            )}
             {(funds || []).filter((f) => spendFundIds.includes(f.id)).map((f) => (
               <button key={f.id} onClick={() => setFundId(f.id)} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${fundId === f.id ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>
                 <span className={`h-2 w-2 rounded-full ${TONE_BG[f.color] || "bg-slate-400"}`} /> {f.name}
@@ -280,38 +303,15 @@ export default function FundStats() {
         </button>
       )}
 
-      {isOwner && bank?.error && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Chưa đọc được giao dịch ngân hàng ({bank.error}) — tổng chi quỹ + ngân hàng tạm ẩn. <button onClick={() => { setBank(null); setBankTry((x) => x + 1); }} className="rounded-lg bg-white px-2 py-1 font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Thử lại</button></div>}
-      {isOwner && allSpend && allSpend.total > 0 && (
-        <Card>
-          <SectionTitle action={<span className="text-xs font-bold text-slate-400">{periodLabel(preset, from, to)}</span>}>Tổng chi tiêu · quỹ + ngân hàng</SectionTitle>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Tổng chi</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(allSpend.total)}</div></div>
-            <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Từ quỹ</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-slate-800">{formatShort(allSpend.fund)}</div></div>
-            <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">{settings?.bankSpendTail ? "TK chi tiêu" : "Ngân hàng"}</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-slate-800">{formatShort(allSpend.bank)}</div></div>
-          </div>
-          <div className="mt-3 space-y-1.5">
-            {allSpend.byCat.slice(0, 8).map((c) => (
-              <div key={c.cat} className="flex items-center gap-2 text-xs">
-                <span className="w-28 shrink-0 truncate text-slate-600">{c.cat}</span>
-                <span className="flex h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100">
-                  <span className="block h-full bg-indigo-400" style={{ width: `${(c.fund / allSpend.total) * 100}%` }} />
-                  <span className="block h-full bg-rose-400" style={{ width: `${(c.bank / allSpend.total) * 100}%` }} />
-                </span>
-                <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(c.fund + c.bank)}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-400"><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-indigo-400" />chi từ quỹ</span><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-rose-400" />tiền ra ngân hàng</span><span>bỏ chuyển nội bộ giữa TK của sếp và giao dịch đã gắn phiếu chi quỹ</span></div>
-        </Card>
-      )}
+      {isOwner && bank?.error && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Chưa đọc được giao dịch ngân hàng ({bank.error}) — thống kê dưới đây tạm chỉ có chi từ quỹ. <button onClick={() => { setBank(null); setBankTry((x) => x + 1); }} className="rounded-lg bg-white px-2 py-1 font-bold text-amber-700 ring-1 ring-amber-200 hover:bg-amber-100">Thử lại</button></div>}
       {noneEver ? (
-        <Card><div className="py-12 text-center"><Wallet size={30} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có khoản chi nào từ quỹ</div><div className="mt-1 text-xs text-slate-400">Bấm "Chi" ở một quỹ (hoặc ghi chi từ ảnh) để bắt đầu thống kê.</div></div></Card>
+        <Card><div className="py-12 text-center"><Wallet size={30} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">{isOwner && !bank ? "Đang đọc giao dịch ngân hàng…" : "Chưa có khoản chi nào"}</div><div className="mt-1 text-xs text-slate-400">Bấm "Chi" ở một quỹ (hoặc ghi chi từ ảnh) để bắt đầu thống kê.</div></div></Card>
       ) : (
         <>
           {/* KPI */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <Kpi icon={Receipt} label="Tổng chi kỳ này" value={total} prev={prevTotal} compare={compare} tone="rose" />
-            <Kpi icon={Layers} label="Số giao dịch" value={inPeriod.length} money={false} sub={`${byCat.length} danh mục · ${byFund.length} quỹ`} tone="indigo" />
+            <Kpi icon={Layers} label="Số giao dịch" value={inPeriod.length} money={false} sub={bankTotal ? `quỹ ${formatShort(total - bankTotal)} · ${bankLabel.toLowerCase()} ${formatShort(bankTotal)}` : `${byCat.length} danh mục · ${byFund.length} nguồn`} tone="indigo" />
             <Kpi icon={Tag} label="Chi nhiều nhất" value={byCat[0]?.amount || 0} sub={byCat[0]?.cat || "—"} tone="amber" />
           </div>
 
@@ -343,8 +343,15 @@ export default function FundStats() {
                               <div key={t.id} className="flex items-center gap-2.5 px-3 py-2">
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate text-[13px] font-semibold text-slate-700">{t.note || "(không ghi chú)"}</div>
-                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400"><span>{fmtDateVI(t.date)}</span><span className={`h-1.5 w-1.5 rounded-full ${TONE_BG[fundColor(t.fundId)] || "bg-slate-400"}`} /><span className="truncate">{fundName(t.fundId)}</span></div>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400"><span>{fmtDateVI(t.date)}</span><span className={`h-1.5 w-1.5 rounded-full ${TONE_BG[fundColor(t.fundId)] || "bg-slate-400"}`} /><span className="truncate">{t.fundId === BANK ? bankName[t.tail] || `••${t.tail}` : fundName(t.fundId)}</span></div>
                                 </div>
+                                {t.fundId === BANK && isOwner && (
+                                  <select aria-label="Danh mục chi" value={t.cat || ""} onChange={(e) => pickBankCat(t, e.target.value)} className="max-w-32 shrink-0 rounded-lg border border-slate-200 px-1.5 py-1 text-[11px]">
+                                    <option value="">— Danh mục —</option>
+                                    {(spendCats || []).map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
+                                    {t.cat && !(spendCats || []).some((c) => c.name === t.cat) && <option value={t.cat}>{t.cat}</option>}
+                                  </select>
+                                )}
                                 <span className="shrink-0 text-[13px] font-extrabold tabular-nums text-rose-600">−{formatVND(t.amount)}</span>
                               </div>
                             ))}
@@ -359,7 +366,7 @@ export default function FundStats() {
               {/* Chi theo quỹ (+ danh mục từng quỹ) */}
               {fundId === "all" && byFund.length > 0 && (
                 <Card>
-                  <SectionTitle action={<span className="text-xs font-bold text-slate-400">{byFund.length} quỹ</span>}>Chi theo quỹ</SectionTitle>
+                  <SectionTitle action={<span className="text-xs font-bold text-slate-400">{byFund.length} nguồn</span>}>Chi theo nguồn tiền</SectionTitle>
                   <div className="space-y-2.5">
                     {byFund.map((f) => {
                       const pct = total ? Math.round((f.amount / total) * 100) : 0;
