@@ -2,7 +2,7 @@
 //   /api/tin?loai=tin   → tiêu đề tin mới từ RSS công khai + thông báo chính chủ Binance (gom, bỏ trùng, gắn mã BTC/ETH/XAU/USD…)
 //   /api/tin?loai=lich  → lịch kinh tế tuần này (Forex Factory), chỉ sự kiện ảnh hưởng Cao/Trung bình
 // Chỉ lấy tiêu đề + nguồn + giờ + đường dẫn (không chép bài). Nhớ đệm ở Cloudflare: tin 5 phút, lịch 60 phút (Forex Factory chỉ cho ≤ 1 lần/giờ),
-// lỗi nguồn → trả bản cũ (giữ 12 giờ). Không cần khoá API nào. Nguồn đã thử 09/12: CoinDesk hay trả 429 nên để cuối, lỗi thì bỏ qua.
+// lỗi nguồn → trả bản cũ (tin giữ 12 giờ, lịch 3 ngày), nhớ lỗi 10 phút để không gọi dồn. Không cần khoá API nào. Nguồn đã thử 09/12: CoinDesk hay trả 429 nên để cuối, lỗi thì bỏ qua.
 const UA = "Mozilla/5.0 (compatible; QWS-News/1.0; +https://boss.2bkin.io.vn)";
 const FEEDS = [
   { src: "Cointelegraph", url: "https://cointelegraph.com/rss", lang: "en" },
@@ -31,9 +31,10 @@ const unx = (s) => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").
   .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#0?39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, " ").trim();
 const pick = (xml, tag) => { const m = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "i")); return m ? unx(m[1]) : ""; };
 
-async function getText(url, ms = 8000) {
+async function getText(url, ms = 8000, ttl = 120) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
-  try { const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/rss+xml, application/xml, text/xml, application/json, */*" }, signal: ac.signal, cf: { cacheTtl: 120 } }); if (!r.ok) throw new Error(`${r.status}`); return await r.text(); }
+  // cacheTtlByStatus: chỉ nhớ bản 200 ở Cloudflare (dùng chung giữa các lượt), lỗi 429/5xx không nhớ
+  try { const r = await fetch(url, { headers: { "user-agent": UA, accept: "application/rss+xml, application/xml, text/xml, application/json, */*" }, signal: ac.signal, cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": ttl, "300-599": 0 } } }); if (!r.ok) throw new Error(r.status === 429 ? "Forex Factory đang giới hạn lượt tải" : `${r.status}`); return await r.text(); }
   finally { clearTimeout(t); }
 }
 
@@ -71,7 +72,7 @@ async function news() {
   return { items: all.slice(0, 120), sources: ok };
 }
 async function calendar() {
-  const txt = await getText(FF, 10000);
+  const txt = await getText(FF, 10000, 3600);
   if (!txt.trim().startsWith("[")) throw new Error("Forex Factory tạm khoá (gọi quá nhiều)"); // khoá 5 phút → trả HTML
   const list = JSON.parse(txt);
   return { items: list.filter((e) => e.impact === "High" || e.impact === "Medium").map((e) => ({ t: e.title, cur: e.country, at: Date.parse(e.date) || null, impact: e.impact === "High" ? "cao" : "vừa", forecast: e.forecast || "", previous: e.previous || "" })).sort((a, b) => (a.at || 0) - (b.at || 0)) };
@@ -84,18 +85,23 @@ export async function onRequestGet({ request, waitUntil }) {
   const ttl = loai === "lich" ? 3600 : 300;
   const cache = caches.default;
   const kFresh = new Request(`${url.origin}/api/tin?loai=${loai}&v=1`), kStale = new Request(`${url.origin}/api/tin?loai=${loai}&v=1&cu=1`);
+  const kFail = new Request(`${url.origin}/api/tin?loai=${loai}&v=1&loi=1`);
   const hit = await cache.match(kFresh);
   if (hit) return hit;
+  // Vừa lỗi (vd Forex Factory 429) → 10 phút không gọi lại nguồn, trả bản cũ — gọi dồn chỉ làm bị khoá lâu hơn
+  const failed = await cache.match(kFail);
+  if (failed) { const old = await cache.match(kStale); if (old) { const d = await old.json(); return json({ ...d, stale: true, err: await failed.text() }, 200, 60); } return json({ items: [], err: await failed.text() }, 502, 60); }
   try {
     const data = { ...(loai === "lich" ? await calendar() : await news()), at: Date.now() };
     if (!data.items.length) throw new Error("Không nguồn nào trả dữ liệu");
     const body = JSON.stringify(data), h = { "content-type": "application/json; charset=utf-8" };
     waitUntil(Promise.all([
       cache.put(kFresh, new Response(body, { headers: { ...h, "cache-control": `public, max-age=${ttl}` } })),
-      cache.put(kStale, new Response(body, { headers: { ...h, "cache-control": "public, max-age=43200" } })),
+      cache.put(kStale, new Response(body, { headers: { ...h, "cache-control": `public, max-age=${loai === "lich" ? 259200 : 43200}` } })), // lịch giữ 3 ngày, tin 12 giờ
     ]));
     return new Response(body, { headers: { ...h, "cache-control": "public, max-age=60" } });
   } catch (e) {
+    waitUntil(cache.put(kFail, new Response(String(e.message || e), { headers: { "cache-control": "public, max-age=600" } })));
     const old = await cache.match(kStale);
     if (old) { const d = await old.json(); return json({ ...d, stale: true, err: String(e.message || e) }, 200, 60); }
     return json({ items: [], err: String(e.message || e) }, 502, 30);
