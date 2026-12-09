@@ -185,9 +185,9 @@ export default function CoinSignal({ sym, tf, market, summary: s, stale, active 
   return (
     <Card className={`!p-3 sm:!p-4 transition-opacity ${stale ? "opacity-40" : ""}`}>
       <button onClick={toggle} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left">
-        <Gauge size={16} className="shrink-0 text-cyan-500" />
+        <Gauge size={16} className="shrink-0 text-indigo-500" />
         <span className="whitespace-nowrap text-[13px] font-extrabold uppercase tracking-wide text-slate-800">Điểm kỹ thuật</span>
-        <span className="whitespace-nowrap rounded-md border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10.5px] font-bold text-cyan-700">{market === "mt5" ? sym : `${sym}/USDT`} · {tfLabel}</span>
+        <span className="whitespace-nowrap rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10.5px] font-bold text-indigo-700">{market === "mt5" ? sym : `${sym}/USDT`} · {tfLabel}</span>
         {!open && <span className="order-last w-full whitespace-nowrap pl-6 text-[12px] font-extrabold sm:order-none sm:w-auto sm:pl-0" style={{ color }}>{word} {strength}%</span>}
         <span className="ml-auto hidden text-[11px] font-semibold text-slate-400 sm:inline">chỉ đọc chỉ báo — không phải tín hiệu bot</span>
         <ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition sm:ml-0 ${open ? "rotate-180" : ""}`} />
@@ -211,7 +211,7 @@ export default function CoinSignal({ sym, tf, market, summary: s, stale, active 
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[12px] font-extrabold uppercase tracking-wide text-amber-600">Vùng tham khảo</span>
-                <span className="rounded-md border border-cyan-200 bg-cyan-50 px-1.5 text-[10.5px] font-bold text-cyan-700">R:R 1:2</span>
+                <span className="rounded-md border border-indigo-200 bg-indigo-50 px-1.5 text-[10.5px] font-bold text-indigo-700">R:R 1:2</span>
               </div>
               {plan ? (
                 <>
@@ -248,7 +248,7 @@ export default function CoinSignal({ sym, tf, market, summary: s, stale, active 
                 const tone = !r || r.na ? "text-slate-400" : r.dir === 1 ? "text-emerald-600" : r.dir === -1 ? "text-rose-600" : "text-amber-600";
                 const bd = !r || r.na ? "border-slate-200" : r.dir === 1 ? "border-emerald-200 bg-emerald-50" : r.dir === -1 ? "border-rose-200 bg-rose-50" : "border-amber-200 bg-amber-50";
                 return (
-                  <div key={k} className={`rounded-lg border px-1 py-1.5 text-center ${bd} ${on ? "ring-2 ring-cyan-400/60" : ""}`}>
+                  <div key={k} className={`rounded-lg border px-1 py-1.5 text-center ${bd} ${on ? "ring-2 ring-indigo-400/60" : ""}`}>
                     <div className="text-[10.5px] font-bold text-slate-500">{label}{k === "1d" ? " · bias bot" : BOT_TF.has(k) ? " · bot" : ""}</div>
                     <div className={`text-[12px] font-extrabold ${tone}`}>{!r ? "…" : r.na ? "—" : r.dir === 1 ? `MUA ${r.buyPct}%` : r.dir === -1 ? `BÁN ${100 - r.buyPct}%` : "Trung tính"}</div>
                   </div>
@@ -271,7 +271,7 @@ export default function CoinSignal({ sym, tf, market, summary: s, stale, active 
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-200 px-3 py-2 text-[12px]">
-            <FlaskConical size={14} className="shrink-0 text-violet-500" />
+            <FlaskConical size={14} className="shrink-0 text-indigo-500" />
             {ver && ver.n ? (
               <span className="text-slate-600">Kiểm chứng {tfLabel} · <b>{ver.n}</b> lần nghiêng rõ trên {ver.bars} nến gần nhất ({ver.long} mua · {ver.short} bán): thắng <b className={ver.win >= 34 ? "text-emerald-600" : "text-rose-600"}>{fmtNum(ver.win, 0, 0)}%</b> · TB <b className={ver.avgR >= 0 ? "text-emerald-600" : "text-rose-600"}>{ver.avgR >= 0 ? "+" : ""}{fmtNum(ver.avgR, 2, 2)}R</b>/lần <span className="text-slate-400">(TP 2R / SL −1R / quá 48 nến thì đóng theo giá · hoà vốn ≈ 34% · chưa trừ phí)</span></span>
             ) : ver ? <span className="text-slate-500">Chưa có lần nào nghiêng rõ trong {ver.bars} nến gần nhất.</span>
@@ -285,7 +285,7 @@ export default function CoinSignal({ sym, tf, market, summary: s, stale, active 
               </div>
             )}
             {vErr && <span className="text-rose-600">{vErr}</span>}
-            <button onClick={runVerify} disabled={vBusy} className="ml-auto flex shrink-0 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11.5px] font-bold text-violet-700 disabled:opacity-60">{vBusy ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />}{ver ? "Chạy lại" : "Kiểm chứng"}</button>
+            <button onClick={runVerify} disabled={vBusy} className="ml-auto flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11.5px] font-bold text-indigo-700 disabled:opacity-60">{vBusy ? <Loader2 size={12} className="animate-spin" /> : <FlaskConical size={12} />}{ver ? "Chạy lại" : "Kiểm chứng"}</button>
           </div>
           <div className="text-[10.5px] text-slate-400">Chấm điểm tự động từ chỉ báo trên nến {market === "mt5" ? "MT5 (IC Markets, khối lượng = tick volume)" : "Binance"}, để đọc nhanh bối cảnh.{market === "mt5" ? " Nhãn \"bot\" chỉ là khung của bot Coin, EA MT5 không dùng điểm này." : " Bot chỉ vào khi có setup (Thuận xu hướng / SFP / Breakout / SMC) + thuận D1 + vùng Key Volume."} Không phải tư vấn đầu tư.</div>
         </div>

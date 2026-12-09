@@ -50,13 +50,14 @@ function RiskRules({ live = false }) {
     ...(c.d1Bias ? [["Xu hướng", "chỉ thuận D1"]] : []), ["Ví", "chỉ Futures, không đụng Spot"],
   ];
   return (
-    <div className="rounded-none border border-amber-300/60 bg-amber-50/60 p-3 sm:rounded-2xl sm:p-4">
-      <div className="flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wide text-amber-700"><ShieldCheck size={15} /> Quy tắc quản trị rủi ro & bảo vệ vốn (bot v{c.cfgVer}){live && <span className="normal-case tracking-normal font-bold text-amber-600/80">· {bot ? (diff ? "bot thật đang đặt riêng, khác Demo" : "bot thật đang dùng") : "đang đọc bot…"}</span>}</div>
-      <div className="mt-2 rounded-lg border border-amber-300/60 bg-amber-100/60 px-3 py-1.5 text-[12px] font-bold text-amber-800">“Phân tích do hệ thống/AI hỗ trợ · chỉ để tham khảo · không phải tư vấn đầu tư · giao dịch có rủi ro.”</div>
+    // 09/12 (đợt 2): khung vàng luôn mở → gập sẵn, màu trung tính (không phải cảnh báo). Tab Bot thật đã có "Luật & phiên bản" nên không hiện khung này.
+    <details className="group rounded-none border border-slate-100 bg-white p-3 sm:rounded-2xl sm:p-4">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wide text-slate-500 [&::-webkit-details-marker]:hidden"><span className="group-open:rotate-90">▸</span><ShieldCheck size={15} /> Quy tắc quản trị rủi ro & bảo vệ vốn (bot v{c.cfgVer}){live && <span className="normal-case tracking-normal font-bold text-slate-400">· {bot ? (diff ? "bot thật đang đặt riêng, khác Demo" : "bot thật đang dùng") : "đang đọc bot…"}</span>}</summary>
       <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {rules.map(([k, v]) => <div key={k} className="rounded-lg bg-white/70 px-2.5 py-1.5"><div className="text-[10.5px] font-bold uppercase text-slate-400">{k}</div><div className="text-[12.5px] font-extrabold text-slate-800">{v}</div></div>)}
+        {rules.map(([k, v]) => <div key={k} className="rounded-lg bg-slate-50 px-2.5 py-1.5"><div className="text-[10.5px] font-bold uppercase text-slate-400">{k}</div><div className="text-[12.5px] font-extrabold text-slate-800">{v}</div></div>)}
       </div>
-    </div>
+      <div className="mt-2 rounded-lg bg-slate-50 px-3 py-1.5 text-[12px] font-semibold text-slate-500">“Phân tích do hệ thống/AI hỗ trợ · chỉ để tham khảo · không phải tư vấn đầu tư · giao dịch có rủi ro.”</div>
+    </details>
   );
 }
 
@@ -141,7 +142,7 @@ export default function Coin() {
       {isOwner && (seen.forex || cur === "forex") && <div className={cur === "forex" ? "" : "hidden"}><Suspense fallback={fb}><CoinMT5 active={cur === "forex"} /></Suspense></div>}
       </>)}
       </div>
-      {!pending && cur && cur !== "invest" && cur !== "forex" && <RiskRules live={cur === "trade"} />}
+      {!pending && cur && cur !== "invest" && cur !== "forex" && cur !== "trade" && <RiskRules />}
     </div>
   );
 }

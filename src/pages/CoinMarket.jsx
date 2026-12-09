@@ -1,5 +1,5 @@
 import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, RefreshCw, Rewind, Search, Settings as SettingsIcon, ShieldAlert, Sparkles, Target, TrendingDown, TrendingUp, X } from "lucide-react";
-import BotView, { sw3Brief, useSw3Now } from "../components/BotView.jsx";
+import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
 import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
 import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
@@ -365,7 +365,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         <Card className={`!p-3 ${multi && !aiSlot ? "xl:col-span-3" : ""}`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-slate-800"><Sparkles size={15} className="text-indigo-500" /> AI · {sym} {TF[tf].label}</div>
-            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
+            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
               {aiBusy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : <><Sparkles size={13} /> {ai ? "Phân tích lại" : "Phân tích"}</>}
             </button>
           </div>
@@ -412,7 +412,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   // Điểm kỹ thuật + bot đánh giá: trang Thị trường mới đặt DƯỚI biểu đồ (biểu đồ lên đầu như TradingView)
   const signals = (<>
     <Suspense fallback={<PanelLoading h={120} />}><CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} /></Suspense>
-    {!fx && <BotView v={bv.v} busy={bv.busy} rec={botRec} price={price} />}
+    {/* 09/12 (đợt 2): bỏ thẻ "Bot demo đánh giá" — tab Demo đã gỡ 09/12, thẻ chỉ còn số cũ. Dữ liệu SW3 vẫn đưa vào AI phân tích. */}
   </>);
 
   return (
@@ -509,8 +509,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
               <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} />
               <TagBar tags={tags} setTags={setTags} extra={<>
-                {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-violet-500">━</span> EA đang mở</>}</span>}
-                {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-violet-500">━</span> Bot vào</>}</span>}
+                {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
+                {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}
                 <GridOptions grid={grid} setGrid={applyPreset} sym={sym} tf={tf} forex={fx} />
               </>} />
               {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} />}
@@ -521,7 +521,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5 text-[11px]">
               <label className="flex cursor-pointer items-center gap-1.5 font-bold text-slate-600">
                 <input type="checkbox" checked={eaOn} onChange={(e) => { setEaOn(e.target.checked); ls.set("qws_fx_ea", e.target.checked); }} />
-                <Bot size={13} className="text-violet-500" /> Hiện lệnh EA MT5
+                <Bot size={13} className="text-indigo-500" /> Hiện lệnh EA MT5
               </label>
               {eaOn && !eaData.loaded ? <span className="flex items-center gap-1 text-slate-400"><Loader2 size={11} className="animate-spin" /> Đang tải lệnh EA…</span>
                 : eaOn && eaView && (eaView.stat.n + eaView.stat.pend === 0 ? <span className="text-slate-400">EA chưa có lệnh nào ở {sym}{EA_SYMS.includes(sym) ? "" : ` (EA chỉ giao dịch ${EA_SYMS.join(", ")})`}.</span>
