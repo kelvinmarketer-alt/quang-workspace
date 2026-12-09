@@ -39,14 +39,14 @@ export function usePriceAlerts(active) {
 }
 
 // Dải trạng thái nguồn giá MT5 (chỉ ở thị trường Forex): cầu nối trên máy bàn còn gửi giá không
-export function Mt5FeedBar({ feed }) {
+export function Mt5FeedBar({ feed, sym }) {
   const { q, err, loaded, ts, online } = feed;
   const age = ts ? Math.round((Date.now() - ts) / 1000) : null;
   if (!loaded) return null;
   if (err && !q) return <div className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-700"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> Không đọc được dữ liệu MT5: {err}</div>;
   if (!q) return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-snug text-amber-900">
-      <div className="flex items-center gap-1.5 font-extrabold"><AlertTriangle size={14} /> Cầu nối giá MT5 chưa chạy</div>
+      <div className="flex items-center gap-1.5 font-extrabold"><AlertTriangle size={14} /> {sym ? `${sym} chưa có nguồn giá công khai — cần cầu nối MT5` : "Cầu nối giá MT5 chưa chạy"}</div>
       <div className="mt-1">Trên máy bàn Windows: mở MT5, rồi chạy <b>bridge\mt5_market.py</b> (hoặc bấm <b>cai-cau-noi-gia.bat</b> để tự chạy mỗi lần đăng nhập). Vài giây sau tab này có giá + nến. Hướng dẫn chi tiết: file <b>bridge/HUONG-DAN-GIA-MT5.md</b> trong repo quang-workspace.</div>
     </div>
   );
@@ -54,7 +54,7 @@ export function Mt5FeedBar({ feed }) {
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-1.5 text-[12px] font-semibold ${online ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
       <span className="flex items-center gap-1.5 font-extrabold"><span className={`h-2 w-2 rounded-full ${online ? "animate-pulse bg-emerald-500" : "bg-amber-500"}`} />{online ? "MT5 đang gửi giá" : "MT5 mất liên lạc"}</span>
       <span>{age != null ? (age < 90 ? `cập nhật ${age} giây trước` : `lần cuối ${Math.round(age / 60)} phút trước`) : ""}</span>
-      {!online && <span>Máy bàn / MT5 đang tắt — biểu đồ hiện dữ liệu lần cuối.</span>}
+      {!online && <span>Máy bàn / MT5 đang tắt — biểu đồ hiện dữ liệu lần cuối. Vàng, bạc, dầu, EURUSD, GBPUSD không cần MT5.</span>}
       {online && q.live === false && <span>Chợ đang đóng cửa (cuối tuần / ngoài giờ) — giá là phiên cuối.</span>}
       {online && q.live !== false && <span className="text-emerald-700/70">Khối lượng là tick volume (không phải khối lượng khớp thật) · không có mua/bán chủ động</span>}
     </div>

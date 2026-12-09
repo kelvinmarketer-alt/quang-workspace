@@ -1,5 +1,6 @@
 // 01/12/2026 — khung phải trang Thị trường (kiểu TradingView): ô tìm mã có GỢI Ý (mã Binance + mã MT5 đang có),
 // danh sách theo dõi Coin + Forex (giá · thay đổi · %, giá coin chạy từng giây), khung chi tiết mã đang chọn.
+import { needsMt5, srcName } from "../../lib/fxPublic.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Search, X } from "lucide-react";
 import { fmtNum, fmtShort } from "../../lib/format.js";
@@ -106,7 +107,7 @@ export function Detail({ sel, q, feedOnline }) {
         <Mark v={sel.v} sym={sel.sym} />
         <div className="min-w-0">
           <div className="flex items-center gap-1.5"><b className="text-[15px] text-slate-900">{fx ? sel.sym : `${sel.sym}USDT`}</b><Badge v={sel.v} /></div>
-          <div className="truncate text-[11.5px] text-slate-500">{nameOf(sel.v, sel.sym)} · {fx ? "MT5 · IC Markets" : q?.src === "spot" ? "Binance Spot" : "Binance Futures"}</div>
+          <div className="truncate text-[11.5px] text-slate-500">{nameOf(sel.v, sel.sym)} · {fx ? srcName(sel.sym) : q?.src === "spot" ? "Binance Spot" : "Binance Futures"}</div>
         </div>
       </div>
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -114,7 +115,7 @@ export function Detail({ sel, q, feedOnline }) {
         <span className="text-[11px] font-bold text-slate-400">{fx ? "" : "USDT"}</span>
       </div>
       <div className={`text-[13px] font-bold tabular-nums ${tone(q?.chg)}`}>{q?.chg == null ? "—" : `${sign(q.chg)}${fmtP(q.chg, d)}  ${sign(q.pct)}${fmtNum(q.pct, 2, 2)}%`} <span className="font-semibold text-slate-400">{fx ? "trong ngày" : "24 giờ"}</span></div>
-      {fx && <div className={`flex items-center gap-1.5 text-[11.5px] font-semibold ${feedOnline ? "text-emerald-600" : "text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${feedOnline ? "bg-emerald-500" : "bg-amber-500"}`} />{feedOnline ? "Đang nhận giá từ máy bàn" : "Máy bàn chưa gửi giá — đang hiện giá cuối"}</div>}
+      {fx && needsMt5(sel.sym) && <div className={`flex items-center gap-1.5 text-[11.5px] font-semibold ${feedOnline ? "text-emerald-600" : "text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${feedOnline ? "bg-emerald-500" : "bg-amber-500"}`} />{feedOnline ? "Đang nhận giá từ máy bàn" : "Máy bàn chưa gửi giá — đang hiện giá cuối"}</div>}
       <div className="grid grid-cols-2 gap-1.5 text-[11.5px]">
         <div className="rounded-lg bg-slate-50 px-2 py-1.5"><div className="font-bold uppercase text-slate-400">Cao {fx ? "ngày" : "24h"}</div><div className="font-extrabold tabular-nums text-slate-700">{fmtP(q?.high, d)}</div></div>
         <div className="rounded-lg bg-slate-50 px-2 py-1.5"><div className="font-bold uppercase text-slate-400">Thấp {fx ? "ngày" : "24h"}</div><div className="font-extrabold tabular-nums text-slate-700">{fmtP(q?.low, d)}</div></div>
@@ -124,7 +125,7 @@ export function Detail({ sel, q, feedOnline }) {
           </div>
         )}
         {!fx && <div className="col-span-2 rounded-lg bg-slate-50 px-2 py-1.5"><div className="font-bold uppercase text-slate-400">Khối lượng 24h</div><div className="font-extrabold tabular-nums text-slate-700">{q?.qv ? `${fmtShort(q.qv)} USDT` : "—"}</div></div>}
-        {fx && q?.spread != null && <div className="col-span-2 rounded-lg bg-slate-50 px-2 py-1.5"><div className="font-bold uppercase text-slate-400">Chênh mua–bán (spread)</div><div className="font-extrabold tabular-nums text-slate-700">{fmtNum(q.spread, 0)} điểm</div></div>}
+        {fx && q?.spread != null && <div className="col-span-2 rounded-lg bg-slate-50 px-2 py-1.5"><div className="font-bold uppercase text-slate-400">Chênh mua–bán (spread)</div><div className="font-extrabold tabular-nums text-slate-700">{fmtNum(q.src === "kraken" ? q.spread * 10 ** (d ?? 5) : q.spread, 0)} điểm</div></div>}
       </div>
     </div>
   );
@@ -164,7 +165,7 @@ export default function MarketWatch({ sel, onPick, coinWatch, fxWatch, coinExtra
           <Head>Coin · Binance</Head>
           {coinWatch.map((s) => <Row key={`c${s}`} v="coin" sym={s} q={coinQ[s]} on={sel.v === "coin" && sel.sym === s} onPick={onPick} onRemove={coinExtra.includes(s) ? (x) => onRemove("coin", x) : null} />)}
           {canFx && (<>
-            <Head right={<span className={`flex items-center gap-1 normal-case tracking-normal ${feedOnline ? "text-emerald-600" : "text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${feedOnline ? "bg-emerald-500" : "bg-amber-500"}`} />{feedOnline ? "đang nhận giá" : "máy bàn tắt"}</span>}>Forex · MT5</Head>
+            <Head right={fxWatch.some(needsMt5) ? <span title="Vàng, bạc, dầu, EURUSD, GBPUSD… lấy giá công khai (Binance/Kraken), không cần máy bàn. Chỉ số và USDJPY vẫn cần MT5." className={`flex items-center gap-1 normal-case tracking-normal ${feedOnline ? "text-emerald-600" : "text-slate-400"}`}><span className={`h-1.5 w-1.5 rounded-full ${feedOnline ? "bg-emerald-500" : "bg-slate-300"}`} />{feedOnline ? "MT5 đang bật" : "MT5 tắt · chỉ số chờ"}</span> : null}>Forex · Binance, Kraken</Head>
             {fxWatch.map((s) => <Row key={`f${s}`} v="forex" sym={s} q={fxQ[s]} on={sel.v === "forex" && sel.sym === s} onPick={onPick} onRemove={fxExtra.includes(s) ? (x) => onRemove("forex", x) : null} />)}
           </>)}
         </div>

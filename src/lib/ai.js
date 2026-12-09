@@ -2,6 +2,7 @@
 // thành khách hàng + dự án + đợt thu. Key/model truyền vào từ store.settings.
 import { supabase } from "./supabase.js";
 import { messagePrompt } from "./msgImport.js";
+import { fxPub, srcName } from "./fxPublic.js";
 
 // Gọi OpenAI QUA MÁY CHỦ (edge fn qws-ai): key nằm ở kho riêng của chủ, trình duyệt không thấy; có ghi chi phí.
 // Máy chủ chưa bật (chưa deploy) → chủ còn key trong máy thì gọi thẳng như cũ.
@@ -479,9 +480,10 @@ uu_tien tối đa 6 việc.`;
 
 // Phân tích thị trường coin (module Coin → tab Thị trường) theo BỘ KIẾN THỨC riêng của Quang (lib/tradeKnowledge.js:
 // EA SMC/Price Action + Key Volume + VSA/Wyckoff). Số liệu tính sẵn ở lib/ta.js; app tự kiểm tra lại SL/TP + khoảng cách SL ≤ 4 ATR.
-export async function aiMarketAnalysis({ symbol, tf, htf, summary, htfSummary, candles, apiKey, model, venue, bot }) {
+export async function aiMarketAnalysis({ symbol, tf, htf, summary, htfSummary, candles, apiKey, model, venue, bot, news }) {
   const fx = venue === "forex"; // 09/11: thị trường Forex/CFD từ MT5 (IC Markets) — khác crypto ở khối lượng, phiên giao dịch, spread
   const key = (apiKey || "").trim();
+  const fxSrc = fx ? (fxPub(symbol) ? `${srcName(symbol)}${fxPub(symbol).src === "kraken" ? ", khối lượng không tách mua/bán" : ", có khối lượng mua/bán thật"}` : "MT5 (IC Markets), khối lượng là tick volume") : ""; // 09/12: nguồn Forex theo mã
   const { PLAYBOOK_TEXT, SETUP_TYPES } = await import("./tradeKnowledge.js");
   const sys = `Bạn là trader chuyên nghiệp phân tích ${fx ? "Forex/CFD (vàng, chỉ số, tiền tệ, crypto CFD trên MT5)" : "crypto"} THEO ĐÚNG BỘ KIẾN THỨC/CHIẾN LƯỢC dưới đây (của chính người dùng — ưu tiên tuyệt đối hơn kiến thức chung). Mọi nhận định, setup, entry, SL, TP phải bám các quy tắc này.
 
@@ -489,7 +491,7 @@ export async function aiMarketAnalysis({ symbol, tf, htf, summary, htfSummary, c
 ${PLAYBOOK_TEXT}
 ===== HẾT BỘ KIẾN THỨC =====
 
-DỮ LIỆU (JSON, tính sẵn từ nến ${fx ? "MT5 (IC Markets)" : "Binance"}; "ltf" = khung đang xem, "htf" = khung lớn hơn; nến cuối trong "candles" ĐANG CHẠY, các trường volume/vsa/sfp/patterns đã tính trên nến ĐÃ ĐÓNG):
+DỮ LIỆU (JSON, tính sẵn từ nến ${fx ? fxSrc : "Binance"}; "ltf" = khung đang xem, "htf" = khung lớn hơn; nến cuối trong "candles" ĐANG CHẠY, các trường volume/vsa/sfp/patterns đã tính trên nến ĐÃ ĐÓNG):
 - trendFilter: EMA200, độ dốc EMA89 (bps/5 nến), ADX/DI → bộ lọc xu hướng & sideway.
 - protected: Protected High/Low (major pivot 20/5) và đã bị thủng chưa.
 - keyVolume: nến volume lớn nhất 100 nến + các nến volume >2.5× TB (vùng, số lần retest, đã được BẢO VỆ chưa).
@@ -501,7 +503,11 @@ ${fx ? `LƯU Ý RIÊNG FOREX/CFD (bắt buộc tuân theo):
 - Cân nhắc phiên giao dịch (Á / Âu / Mỹ, giờ mở-đóng chợ), tin tức vĩ mô lớn và khoảng trống giá đầu tuần; spread nới rộng quanh giờ đóng cửa nên SL không đặt quá sát.
 - Số liệu giá theo đúng tick của sàn (vd XAUUSD 2 số lẻ, EURUSD 5 số lẻ): entry/SL/TP giữ đúng số chữ số thập phân.
 ` : ""}
-${bot ? `PHƯƠNG PHÁP BOT DEMO (14/11 — YẾU TỐ QUYẾT ĐỊNH BẮT BUỘC XÉT): trường "bot" là trạng thái mã theo luật bot demo người dùng đang chạy (SW3 phương án D, H4, đã kiểm thử 2018–2026): MUA/BÁN khi nến H4 đóng phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã VÀ BTC cùng phía EMA50 D1, là cú phá vỡ đầu tiên của nhịp; cắt lỗ 2 ATR, chốt 20% ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến H4.
+${news ? `TIN TỨC & LỊCH KINH TẾ (09/12): trường "news" gồm "headlines" (tiêu đề tin 24 giờ qua có nhắc tới mã, gio_truoc = mấy giờ trước) và "events" (sự kiện vĩ mô ẢNH HƯỞNG CAO trong 48 giờ tới, con_gio = còn mấy giờ, âm = vừa ra).
+- Sự kiện ảnh hưởng cao còn < 4 giờ → nói rõ trong rủi ro, khuyên chờ tin ra rồi mới vào hoặc nới SL; KHÔNG đề xuất entry chặn ngay trước tin.
+- Chỉ dùng tiêu đề làm bối cảnh tâm lý thị trường; không bịa nội dung bài, không coi tiêu đề là tín hiệu vào lệnh.
+
+` : ""}${bot ? `PHƯƠNG PHÁP BOT DEMO (14/11 — YẾU TỐ QUYẾT ĐỊNH BẮT BUỘC XÉT): trường "bot" là trạng thái mã theo luật bot demo người dùng đang chạy (SW3 phương án D, H4, đã kiểm thử 2018–2026): MUA/BÁN khi nến H4 đóng phá đỉnh/đáy 30 nến ≥ 0,3 ATR, volume ≥ 1,3× TB20, thuận EMA200 H4 của mã VÀ BTC cùng phía EMA50 D1, là cú phá vỡ đầu tiên của nhịp; cắt lỗ 2 ATR, chốt 20% ở +0,75R rồi hoà vốn, phần còn lại dời theo đáy/đỉnh 20 nến H4.
 - Setup ngược "allowed_direction" của bot → hạ confidence ít nhất 15 điểm, gắn nhãn "phụ" và nói rõ vì sao vẫn đề xuất. Bot "đứng ngoài" → chỉ đề xuất khi setup của bộ kiến thức rất rõ, nêu rủi ro.
 - Bot có tín hiệu mới hoặc đang giữ lệnh cùng hướng setup → có thể nâng confidence; SL của bạn không nên nằm trong vùng bot sẽ bị quét (so với trailing_stop).
 - Không bịa thêm trạng thái bot ngoài dữ liệu. Ghi "bot_view": 1–2 câu bạn đồng ý / khác bot ở điểm nào.
@@ -525,7 +531,7 @@ Viết tiếng Việt ngắn gọn, đúng thuật ngữ. CHỈ trả JSON:
  "setups": [ { "setup_type": "...", "direction": "long" | "short", "label": "chính" | "phụ", "entry_zone": [number, number], "entry": number, "trigger": "điều kiện xác nhận cần thấy trước khi vào", "stop_loss": number, "take_profit": [number, number], "checklist": [ { "item": "...", "ok": true } ], "reason": "...", "invalidation": "...", "management": "dời BE/trailing/thoát sớm theo bộ kiến thức" } ],
  "wait_for": "...", "risk_note": "..."${bot ? `, "bot_view": "..."` : ""}
 }`;
-  const payload = { symbol: fx ? symbol.toUpperCase() : symbol.toUpperCase() + "USDT", timeframe: tf, higherTimeframe: htf, ltf: summary, htf: htfSummary, candles, ...(bot ? { bot } : {}) };
+  const payload = { symbol: fx ? symbol.toUpperCase() : symbol.toUpperCase() + "USDT", timeframe: tf, higherTimeframe: htf, ltf: summary, htf: htfSummary, candles, ...(bot ? { bot } : {}), ...(news ? { news } : {}) };
   const res = await chat({ model: model || "gpt-4o", temperature: 0.2, response_format: { type: "json_object" }, messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(payload) }] }, key, "market");
   if (!res.ok) {
     let msg = res.status + "";

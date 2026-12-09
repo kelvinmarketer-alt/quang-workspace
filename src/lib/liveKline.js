@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { pairOf } from "./ta.js";
 import { useMt5Live } from "./mt5Source.js";
 import { openStream } from "./wsStream.js";
+import { fxPub, useKrakenLive } from "./fxPublic.js";
 
 const AGG_N = { "3M": 3, "6M": 6, "12M": 12 };
 const CONN = new Map(); // key → { subs, close } — 02/12: ẩn tab tạm ngắt, rớt mạng nối lại chờ tăng dần (wsStream.js)
@@ -49,17 +50,21 @@ export function mergeBar(candles, bar) {
 // Gọi onBars(fn) tối đa 1 lần / every ms với nến mới nhất; nến vừa ĐÓNG thì đẩy ngay
 export function useLiveKline(sym, interval, market, enabled, onBar, every = 1000) {
   const cb = useRef(onBar); cb.current = onBar;
-  useMt5Live(sym, interval, enabled && market === "mt5", onBar, every); // Forex/CFD: nến đang chạy lấy từ cầu nối MT5 (6 giây/lần), không có WebSocket
+  // 09/12: Forex có nguồn công khai → Binance qua WebSocket như coin, Kraken hỏi REST 5 giây/lần; còn lại cầu nối MT5 (6 giây/lần)
+  const pub = market === "mt5" ? fxPub(sym) : null;
+  useMt5Live(sym, interval, enabled && market === "mt5" && !pub, onBar, every);
+  useKrakenLive(sym, interval, enabled && pub?.src === "kraken", onBar);
+  const pair = pub?.src === "binance" ? pub.pair : null;
   useEffect(() => {
-    if (!enabled || !sym || !interval || !market || market === "mt5") return;
+    if (!enabled || !sym || !interval || !market || (market === "mt5" && !pair)) return;
     let pend = null, timer = null;
     const flush = () => { timer = null; if (pend) { const b = pend; pend = null; cb.current(b); } };
     const n = AGG_N[interval];
-    const off = join(pairOf(sym), n ? "1M" : interval, market === "futures", (bar, closed) => {
+    const off = join(pair || pairOf(sym), n ? "1M" : interval, !!pair || market === "futures", (bar, closed) => {
       if (n) { const d = new Date(bar.time * 1000), m = d.getUTCMonth(); bar = { ...bar, agg: n, time: Date.UTC(d.getUTCFullYear(), m - (m % n), 1) / 1000 }; }
       pend = bar;
       if (closed) { clearTimeout(timer); flush(); } else if (!timer) timer = setTimeout(flush, every);
     });
     return () => { off(); clearTimeout(timer); };
-  }, [sym, interval, market, enabled, every]);
+  }, [sym, interval, market, enabled, every, pair]);
 }

@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { fmtNum } from "./format.js";
+import { fxPub, pubKlines, pubTicker } from "./fxPublic.js";
 
 const T = "qws_mt5_bot";
 // 22/11/2026: EA demo đổi sang Victor V5 (8 mã) → thêm XAGUSD, XTIUSD, USTEC; giữ EURUSD/GBPUSD/BTCUSD/ETHUSD đang xem. bridge/mt5_market.py giữ cùng danh sách
@@ -39,7 +40,7 @@ export function subscribeQuotes(cb) {
   return () => { subs.delete(cb); if (!subs.size) { clearInterval(timer); timer = null; } };
 }
 export const quotesNow = () => last;
-export const fxDigits = (sym) => (last?.q?.[sym]?.digits ?? null); // số chữ số thập phân của sàn (EURUSD 5, USDJPY 3, XAUUSD 2)
+export const fxDigits = (sym) => (fxPub(sym)?.digits ?? last?.q?.[sym]?.digits ?? null); // số chữ số thập phân của sàn (EURUSD 5, USDJPY 3, XAUUSD 2)
 async function freshQuotes(maxAge = 8000) {
   if (!last || Date.now() - last._at > maxAge) await pollQuotes();
   return last;
@@ -171,4 +172,19 @@ export function eaOverlay(d, sym, stepSec) {
   const rs = done.map((t) => t.R ?? (t.risk ? t.pnl / t.risk : null)).filter((r) => r != null && isFinite(r));
   const stat = { n: done.length + open.length, win: done.filter((t) => (t.R ?? t.pnl) > 0).length, loss: done.filter((t) => (t.R ?? t.pnl) < 0).length, open: open.length, pend: pend.length, sumR: rs.reduce((a, r) => a + r, 0) };
   return { marks, lines, stat };
+}
+
+// ---- 09/12: lối vào chung cho thị trường Forex — mã có nguồn công khai (fxPublic.js) dùng nguồn đó, lỗi mạng thì thử MT5; còn lại MT5 ----
+export async function fxKlines(sym, tf, limit = 300, opts = {}) {
+  if (!fxPub(sym)) return mt5Klines(sym, tf, limit, opts);
+  try { return await pubKlines(sym, tf, limit, opts); }
+  catch (e) { try { return await mt5Klines(sym, tf, limit, opts); } catch { throw e; } }
+}
+export async function fxTicker(sym) {
+  if (!fxPub(sym)) return mt5Ticker(sym);
+  try { return await pubTicker(sym); } catch { return mt5Ticker(sym); }
+}
+export async function fxExists(sym) {
+  if (fxPub(sym)) return true;
+  return mt5Exists(sym);
 }

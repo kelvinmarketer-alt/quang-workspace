@@ -259,27 +259,6 @@ export default function CoinLive({ active }) {
         )}
       </Card>
 
-      {(() => { // Tóm tắt 1 dòng như tab Demo: đang làm gì · lệnh gần nhất · nhịp lệnh · tiến độ tháng
-        const ent = realT.map((t) => Number(t.openedAt) || Number(t.exitAt)).filter(Number.isFinite), first = ent.length ? Math.min(...ent) : null;
-        const lastOpen = act.filter((a) => a.stage === "open").sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0))[0];
-        const lastE = lastOpen ? { coin: lastOpen.coin, tf: lastOpen.tf, at: Number(lastOpen.openedAt) } : lastT ? { coin: lastT.coin, tf: lastT.tf, at: Number(lastT.openedAt) || Number(lastT.exitAt) } : null;
-        const nOpen = act.filter((a) => a.stage === "open").length, nPend = act.length - nOpen;
-        return (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[12.5px] text-slate-600 shadow-sm">
-            <b className={nOpen ? "text-emerald-700" : "text-slate-700"}>{stopped ? "Bot đang dừng" : nOpen ? `Đang mở ${nOpen} lệnh${nPend ? ` · ${nPend} lệnh chờ` : ""}` : nPend ? `${nPend} lệnh chờ khớp` : "Đang chờ tín hiệu"}</b>
-            {lastE?.at > 0 && <span>Lệnh gần nhất <b className="text-slate-800">{lastE.coin} {TF[lastE.tf] || lastE.tf}</b> · {dt(lastE.at)}</span>}
-            {first && <span>TB <b className="text-slate-800">{fmtNum((realT.length + nOpen) / Math.max(1, (Date.now() - first) / (7 * 86400000)), 1, 0)}</b> lệnh/tuần</span>}
-            <span className={monthN >= MONTH_TARGET ? "font-bold text-emerald-700" : ""}>{monthLabel(monthOf(Date.now()))}: <b>{monthN}/{MONTH_TARGET}</b> lệnh</span>
-          </div>
-        );
-      })()}
-
-      <RulesCard st={st} session={session} cmd={cmd} own={!!own} />
-      {own && <RulesCoins own={own} cmd={cmd} st={st} canEdit={isOwner} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} />}
-
-      {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={reload} />}
-
-      {isOwner && <BotSettings st={st} cmd={cmd} session={session} own={own} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
         {/* 22/11 sếp: thêm "Số dư ký quỹ" = ví + lãi đang chạy, khớp số to trên Binance. Bot gửi wallet.uPnl = 0 → cộng lãi từng vị thế (posPnl) */}
@@ -290,6 +269,20 @@ export default function CoinLive({ active }) {
         <Num label="Lệnh chờ / đang mở" v={`${act.filter((a) => a.stage === "entry").length} / ${act.filter((a) => a.stage === "open").length}`} />
         <Num label={`Lệnh ${monthLabel(monthOf(Date.now())).toLowerCase()}`} v={<span className={monthN >= MONTH_TARGET ? "text-emerald-600" : undefined}>{monthN}/{MONTH_TARGET}</span>} sub={closes.length ? `gần đây thắng ${fmtPct((wins / closes.length) * 100, 0)}` : "mục tiêu ≥ 10 lệnh/tháng"} />
       </div>
+
+      {(() => { // Tóm tắt 1 dòng như tab Demo: đang làm gì · lệnh gần nhất · nhịp lệnh · tiến độ tháng
+        const ent = realT.map((t) => Number(t.openedAt) || Number(t.exitAt)).filter(Number.isFinite), first = ent.length ? Math.min(...ent) : null;
+        const lastOpen = act.filter((a) => a.stage === "open").sort((a, b) => (Number(b.openedAt) || 0) - (Number(a.openedAt) || 0))[0];
+        const lastE = lastOpen ? { coin: lastOpen.coin, tf: lastOpen.tf, at: Number(lastOpen.openedAt) } : lastT ? { coin: lastT.coin, tf: lastT.tf, at: Number(lastT.openedAt) || Number(lastT.exitAt) } : null;
+        const nOpen = act.filter((a) => a.stage === "open").length, nPend = act.length - nOpen;
+        return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[12.5px] text-slate-600 shadow-sm">
+            <b className={nOpen ? "text-emerald-700" : "text-slate-700"}>{stopped ? "Bot đang dừng" : nOpen ? `Đang mở ${nOpen} lệnh${nPend ? ` · ${nPend} lệnh chờ` : ""}` : nPend ? `${nPend} lệnh chờ khớp` : "Đang chờ tín hiệu"}</b>
+            {lastE?.at > 0 && <span>Lệnh gần nhất <b className="text-slate-800">{lastE.coin} {TF[lastE.tf] || lastE.tf}</b> · {dt(lastE.at)}</span>}
+            {first && <span>TB <b className="text-slate-800">{fmtNum((realT.length + nOpen) / Math.max(1, (Date.now() - first) / (7 * 86400000)), 1, 0)}</b> lệnh/tuần</span>}
+          </div>
+        );
+      })()}
 
       <LiveBoard st={st} hist={hist} session={demoSess} live={live} shown={shown} ver={ver} active={!!active} stopped={stopped} />
 
@@ -359,6 +352,14 @@ export default function CoinLive({ active }) {
       })()}
 
       <LiveResults hist={hist} st={st} session={session} demoSess={demoSess} />
+
+      {/* 09/12 (sếp: "nâng lên 10/10"): luật, danh sách mã, cài đặt bot là phần ÍT xem → xuống dưới, số tiền + lệnh lên đầu */}
+      <RulesCard st={st} session={session} cmd={cmd} own={!!own} />
+      {own && <RulesCoins own={own} cmd={cmd} st={st} canEdit={isOwner} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} />}
+
+      {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={reload} />}
+
+      {isOwner && <BotSettings st={st} cmd={cmd} session={session} own={own} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
 
       <Fold ns={NS} id="log" icon={ScrollText} title="Nhật ký bot" summary={(st.events || []).length ? `${st.events.length} mục · mới nhất ${evAt(st.events[0])} ${EV[st.events[0].ev] || st.events[0].ev || ""}` : "chưa có hoạt động"}>
         {(st.events || []).length ? <div className="divide-y divide-slate-100">{st.events.map((e, i) => (
@@ -671,7 +672,7 @@ function RulesCoins({ own, cmd, st, canEdit, onSaved }) {
   };
   return (
     <Card className="!p-3">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left"><Title icon={Table2}>Danh sách mã bot quét ({coins.length})</Title>{pend && <span className="mb-1.5 ml-auto shrink-0 text-[11.5px] font-bold text-amber-700">⏳ bot chưa nhận</span>}<ChevronDown size={15} className={`mb-1.5 shrink-0 text-slate-400 transition ${pend ? "" : "ml-auto"} ${open ? "rotate-180" : ""}`} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left"><Title icon={Table2}>Sửa danh sách mã bot quét ({coins.length})</Title>{pend && <span className="mb-1.5 ml-auto shrink-0 text-[11.5px] font-bold text-amber-700">⏳ bot chưa nhận</span>}<ChevronDown size={15} className={`mb-1.5 shrink-0 text-slate-400 transition ${pend ? "" : "ml-auto"} ${open ? "rotate-180" : ""}`} /></button>
       {open && <>
         <div className="flex flex-wrap gap-1.5">{coins.map((c) => (
           <span key={c} className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-bold tabular-nums ${held.has(c) ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200" : "bg-slate-100 text-slate-700"}`}>

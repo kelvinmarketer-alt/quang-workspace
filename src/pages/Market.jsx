@@ -1,6 +1,6 @@
 // 01/12/2026 sếp chốt: mục "Thị trường" riêng kiểu TradingView — biểu đồ lớn bên trái (dùng lại CoinMarket: vẽ, cảnh báo giá,
 // AI, backtest), khung phải: ô tìm mã có gợi ý + danh sách theo dõi Coin (Binance) & Forex (MT5) + chi tiết mã + khung AI.
-// Coin và Forex chung 1 danh sách: bấm mã Forex → biểu đồ tự đổi sang nguồn MT5. Forex chỉ chủ (giống trước).
+// Coin và Forex chung 1 danh sách: bấm mã Forex → biểu đồ tự đổi sang nguồn Forex (09/12: Binance/Kraken, mã còn lại MT5). Forex chỉ chủ (giống trước).
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -11,6 +11,8 @@ import MarketWatch, { Detail } from "../components/market/MarketWatch.jsx";
 import { DEFAULT_WATCH, MAX_WATCH_EXTRA as MAX_EXTRA, ls } from "../components/market/marketUtil.jsx";
 import { FX_DEFAULT, useMt5Feed } from "../lib/mt5Source.js";
 import { fxQuote, useCoinQuotes, useCoinUniverse } from "../lib/marketFeed.js";
+import { FX_PUBLIC, usePubFxQuotes } from "../lib/fxPublic.js";
+import MarketNews, { NextEvent } from "../components/market/MarketNews.jsx";
 
 const CoinMarket = lazy(() => import("./CoinMarket.jsx"));
 const KEY = { coin: { sym: "qws_mkt_sym", watch: "qws_mkt_watch", def: "BTC" }, forex: { sym: "qws_fx_sym", watch: "qws_fx_watch", def: "XAUUSD" } }; // dùng chung khoá với biểu đồ cũ
@@ -47,8 +49,10 @@ export default function Market() {
   const feed = useMt5Feed(canFx);
   const coinQ = useCoinQuotes(coinWatch, true);
   const universe = useCoinUniverse(true);
-  const fxList = useMemo(() => [...new Set([...FX_DEFAULT, ...(feed.ok || []), ...fxExtra])], [feed.ok, fxExtra]);
-  const fxQ = useMemo(() => Object.fromEntries(fxWatch.map((s) => [s, fxQuote(feed.q, s)])), [fxWatch, feed.q]);
+  const fxList = useMemo(() => [...new Set([...FX_DEFAULT, ...Object.keys(FX_PUBLIC), ...(feed.ok || []), ...fxExtra])], [feed.ok, fxExtra]);
+  // 09/12: mã có nguồn công khai (Binance/Kraken) lấy giá thẳng, không cần máy bàn; mã còn lại vẫn từ MT5
+  const pubQ = usePubFxQuotes(fxWatch, canFx);
+  const fxQ = useMemo(() => Object.fromEntries(fxWatch.map((s) => [s, pubQ[s] || fxQuote(feed.q, s)])), [fxWatch, feed.q, pubQ]);
 
   const pick = (pv, sym) => {
     ls.set(KEY[pv].sym, sym); ls.set("qws_tv_v", pv);
@@ -80,8 +84,9 @@ export default function Market() {
   );
   return (
     <div className="bento p-3 sm:p-5">
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(320px,360px)] xl:items-start">
-        <aside className="min-w-0 space-y-3 xl:order-last">
+      {/* 09/12: lưới 2 cột màn rộng — biểu đồ trái (chiếm 2 hàng), phải: theo dõi + AI rồi Tin tức; điện thoại: theo dõi → biểu đồ → tin */}
+      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(320px,360px)] xl:grid-rows-[auto_1fr] xl:items-start">
+        <aside className="min-w-0 space-y-3 xl:col-start-2 xl:row-start-1">
           <Card className="!p-2.5">
             <MarketWatch sel={cur} onPick={pick} onChoose={choose} onRemove={remove} coinWatch={coinWatch} fxWatch={fxWatch} coinExtra={coinExtra} fxExtra={fxExtra}
               coinQ={coinQ} fxQ={fxQ} universe={universe} fxList={fxList} canFx={canFx} feedOnline={feed.online} />
@@ -89,12 +94,14 @@ export default function Market() {
           <Card className="!p-3 max-xl:hidden"><Detail sel={cur} q={q} feedOnline={feed.online} /></Card>
           {wide && <div ref={setSlot} className="min-w-0" />}
         </aside>
-        <main className="min-w-0">
+        <main className="min-w-0 xl:col-start-1 xl:row-span-2 xl:row-start-1">
+          {!pending && <NextEvent v={cur.v} sym={cur.sym} />}
           {pending ? fb : (<>
             {(seen.coin || cur.v === "coin") && chart("coin")}
             {canFx && (seen.forex || cur.v === "forex") && chart("forex")}
           </>)}
         </main>
+        <Card className="!p-3 min-w-0 xl:col-start-2 xl:row-start-2"><MarketNews v={cur.v} sym={cur.sym} /></Card>
       </div>
     </div>
   );

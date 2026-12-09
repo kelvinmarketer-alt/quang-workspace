@@ -62,7 +62,7 @@ describe("09/12 Bot thật tách khỏi Demo", () => {
     put("status", status("cấu hình bot thật")); put("command", { config: { mode: "live", rules: { startAt: SESSION.startAt, cfg: SESSION.cfg, at: 1 } } }); put("history", { trades: [] });
     await mount();
     expect(screen.queryByRole("button", { name: /Demo và Thật/ })).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Danh sách mã bot quét \(3\)/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /danh sách mã bot quét \(3\)/i })); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Bỏ ETH" })); });
     await tick(120);
     const r = DB.command.data.config.rules;

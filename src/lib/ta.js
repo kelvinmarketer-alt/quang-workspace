@@ -58,7 +58,7 @@ function aggMonths(rows, n) {
 export const MARKETS = {
   futures: { label: "Futures", base: "https://fapi.binance.com/fapi/v1" },
   spot: { label: "Spot", base: "https://api.binance.com/api/v3" },
-  mt5: { label: "MT5", base: null }, // 09/11: Forex/CFD từ MT5 qua cầu nối (lib/mt5Source.js) — KHÔNG phải sàn Binance
+  mt5: { label: "Forex", base: null }, // 09/12: nhãn "Forex" — nguồn thật theo từng mã (lib/fxPublic.js: Binance/Kraken, còn lại MT5). 09/11: Forex/CFD từ MT5 qua cầu nối (lib/mt5Source.js) — KHÔNG phải sàn Binance
 };
 export const COIN_MARKETS = ["futures", "spot"]; // nút chọn sàn ở thị trường Coin
 export const pairOf = (symbol) => (symbol || "").toUpperCase().replace(/USDT$/, "") + "USDT";
@@ -68,7 +68,7 @@ const rp = (x) => (x == null || !isFinite(x) ? null : Number(Number(x).toPrecisi
 // Nến Binance: [openTime, open, high, low, close, volume, closeTime, quoteVol, trades, takerBuyBase, ...]
 // opts: { market: "futures"|"spot", startTime, endTime } (ms). Mã không có trên sàn → lỗi có badSymbol = true.
 export async function fetchKlines(symbol, interval, limit = 300, opts = {}) {
-  if (opts.market === "mt5") return (await import("./mt5Source.js")).mt5Klines(String(symbol).toUpperCase(), interval, limit, opts);
+  if (opts.market === "mt5") return (await import("./mt5Source.js")).fxKlines(String(symbol).toUpperCase(), interval, limit, opts); // 09/12: mã có nguồn công khai (Binance/Kraken) không cần MT5
   if (AGG[interval]) return aggMonths(await fetchKlines(symbol, "1M", Math.min(1500, limit * AGG[interval]), opts), AGG[interval]);
   const pair = pairOf(symbol), m = MARKETS[opts.market] || MARKETS.spot;
   const q = `symbol=${pair}&interval=${interval}&limit=${limit}${opts.startTime != null ? `&startTime=${Math.floor(opts.startTime)}` : ""}${opts.endTime != null ? `&endTime=${Math.floor(opts.endTime)}` : ""}`;
@@ -83,7 +83,7 @@ export async function fetchKlines(symbol, interval, limit = 300, opts = {}) {
 
 // Giá 24h (lastPrice, priceChangePercent, quoteVolume) — cùng định dạng ở Futures & Spot
 export async function fetchTicker24(symbol, market) {
-  if (market === "mt5") return (await import("./mt5Source.js")).mt5Ticker(String(symbol).toUpperCase());
+  if (market === "mt5") return (await import("./mt5Source.js")).fxTicker(String(symbol).toUpperCase());
   const r = await fetch(`${(MARKETS[market] || MARKETS.spot).base}/ticker/24hr?symbol=${pairOf(symbol)}`);
   if (!r.ok) return null;
   const t = await r.json();
@@ -92,7 +92,7 @@ export async function fetchTicker24(symbol, market) {
 
 // Mã có trên sàn không: true / false (400 = không có cặp) · lỗi mạng → ném lỗi
 export async function symbolExists(symbol, market) {
-  if (market === "mt5") return (await import("./mt5Source.js")).mt5Exists(String(symbol).toUpperCase());
+  if (market === "mt5") return (await import("./mt5Source.js")).fxExists(String(symbol).toUpperCase());
   const r = await fetch(`${(MARKETS[market] || MARKETS.spot).base}/ticker/price?symbol=${pairOf(symbol)}`);
   if (r.ok) return true;
   if (r.status === 400) return false;

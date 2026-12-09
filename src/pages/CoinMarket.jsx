@@ -2,9 +2,10 @@ import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, Refres
 import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
 import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
-import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
+import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
+import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -55,12 +56,28 @@ async function demoTrades(session) {
   return trades;
 }
 
+// 09/12: nhãn nguồn giá Forex + đổi nguồn (Công khai = Binance/Kraken không cần máy bàn · MT5 = như trước, cần máy bàn bật)
+function FxSrc({ sym }) {
+  const pref = fxSourcePref();
+  const flip = (v) => { if (v !== pref) { setFxSourcePref(v); window.location.reload(); } };
+  return (
+    <span className="flex items-center gap-1">
+      <span className="rounded-md bg-slate-100 px-1.5 py-px text-[10.5px] font-extrabold text-indigo-600" title={needsMt5(sym) ? "Mã này lấy giá từ MT5 trên máy bàn (IC Markets), cầu nối gửi lên 6 giây/lần" : "Giá công khai, không cần máy bàn. Có thể lệch IC Markets vài giá"}>{srcName(sym)}</span>
+      <span className="flex rounded-md bg-slate-100 p-0.5" role="group" aria-label="Nguồn giá Forex">
+        {[["public", "Công khai"], ["mt5", "MT5"]].map(([k, l]) => <button key={k} type="button" onClick={() => flip(k)} aria-pressed={pref === k} title={k === "public" ? "Vàng, bạc, dầu, EURUSD, GBPUSD… lấy từ Binance/Kraken, không cần máy bàn. Chỉ số và USDJPY vẫn dùng MT5" : "Mọi mã lấy từ MT5 (IC Markets), cần máy bàn bật — khớp giá EA giao dịch"} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${pref === k ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{l}</button>)}
+      </span>
+    </span>
+  );
+}
+
 // 01/12: dùng trong trang Thị trường (/thi-truong, kiểu TradingView): embedded = ẩn thanh tìm/chips (danh sách theo dõi nằm khung phải),
 // pick = mã chọn từ khung phải, onSym = báo mã đang xem, extra/onExtra = danh sách theo dõi dùng chung, aiSlot = chỗ đặt khung AI (khung phải)
 export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null }) {
   const fx = venue === "forex"; // 09/11: cùng trang, nguồn nến = MT5 (Forex/CFD) thay Binance — mọi khoá lưu trên máy tách riêng (qws_fx_*)
   const K = fx ? { sym: "qws_fx_sym", tf: "qws_fx_tf", ai: "qws_fx_ai", watch: "qws_fx_watch" } : { sym: "qws_mkt_sym", tf: "qws_mkt_tf", ai: "qws_mkt_ai", watch: "qws_mkt_watch" };
-  const feed = useMt5Feed(fx && active);
+  const [symFirst] = useState(() => ls.get(K.sym, fx ? "XAUUSD" : "BTC"));
+  const [feedSym, setFeedSym] = useState(symFirst);
+  const feed = useMt5Feed(fx && active && needsMt5(feedSym)); // 09/12: chỉ hỏi cầu nối MT5 khi mã đang xem cần MT5 (đỡ tải Supabase 6 giây/lần)
   const { settings = {}, coins = [], setSettings, isOwner } = useData();
   const activeRef = useRef(active); activeRef.current = active; // tab Thị trường đang ẩn → không poll nến
   const hasKey = settings.aiReady ?? !!(settings.openaiKey || "").trim();
@@ -80,11 +97,14 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const [qBusy, setQBusy] = useState(false);
   const [qErr, setQErr] = useState("");
   const [qNote, setQNote] = useState("");
+  const [tabK, setTab0] = useState(() => ls.get("qws_mkt_tab", "score"));
+  const setTabK = (k) => { setTab0(k); ls.set("qws_mkt_tab", k); };
   const key = `${sym}-${tf}-${mkt}`, aiKey = `${sym}-${tf}`; // AI cache theo coin+khung (giá Futures ≈ Spot)
   const keyRef = useRef(key); keyRef.current = key; // chống kết quả coin cũ về muộn đè coin mới
   const settingsRef = useRef(settings); settingsRef.current = settings;
 
   useEffect(() => { if (pick?.sym) setSym(pick.sym); }, [pick]);
+  useEffect(() => { setFeedSym(sym); }, [sym]);
   useEffect(() => { onSym?.(sym); }, [sym]); // eslint-disable-line react-hooks/exhaustive-deps
   const watch = useMemo(() => (fx ? [...new Set([...FX_DEFAULT, ...extraWatch])] : [...new Set([...DEFAULT_WATCH, ...coins.map((c) => (c.symbol || "").toUpperCase()), ...extraWatch].filter((s) => s && s !== "USDT"))]), [coins, extraWatch, fx]);
 
@@ -218,7 +238,9 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const setGrid = (g) => { setGridState(g); saveGrid(g, fx); };
   const multi = grid.n > 1;
   const [flowOnCoin, setFlowOn] = useState(loadFlows);
-  const flowOn = fx ? NOFLOW : flowOnCoin; // Forex: không có mua/bán chủ động, lệnh lớn, thanh lý, OI → lớp dòng tiền tắt hẳn
+  // Forex: MT5/Kraken không có mua/bán chủ động → lớp dòng tiền tắt. 09/12: mã lấy từ Binance (vàng, bạc, dầu…) có mua/bán thật → bật được Delta/CVD
+  const fxFlow = fx && fxPub(sym)?.src === "binance";
+  const flowOn = fx ? (fxFlow ? { ...flowOnCoin, oi: false, big: false, liq: false, badge: false } : NOFLOW) : flowOnCoin;
   const { flow, w: whale, fut: flowFut } = useFlow(sym, tf, usedMkt, data.key === key ? data.ltf : NONE, multi ? NOFLOW : flowOn); // dấu chân dòng tiền lớn (lưới: từng ô tự lấy)
   const setLayout = (n) => {
     const active = grid.active < n ? grid.active : 0; // ô đang chọn mang theo coin/khung đang xem
@@ -326,7 +348,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     if (!s || stale) return; // chưa tải xong coin mới → không gửi dữ liệu coin cũ cho AI
     setAiBusy(true); setAiErr("");
     try {
-      const r = await aiMarketAnalysis({ symbol: sym, tf: TF[tf].label, htf: TF[tf].htf, summary: s, htfSummary: htfContext(data.htf), candles: compactCandles(data.ltf, 40), apiKey: settings.openaiKey, model: "gpt-4o", venue, bot: fx || bv.coin !== sym ? null : sw3Brief(bv.v, botRec, price) });
+      const r = await aiMarketAnalysis({ symbol: sym, tf: TF[tf].label, htf: TF[tf].htf, summary: s, htfSummary: htfContext(data.htf), candles: compactCandles(data.ltf, 40), apiKey: settings.openaiKey, model: "gpt-4o", venue, bot: fx || bv.coin !== sym ? null : sw3Brief(bv.v, botRec, price), news: await import("../lib/newsFeed.js").then(async (m) => { await Promise.all([m.loadFeed("tin"), m.loadFeed("lich")]); return m.newsBrief(fx ? "forex" : "coin", sym); }).catch(() => null) });
       const next = { ...cache, [aiKey]: { ...r, priceAt: price, market: usedMkt } };
       const keys = Object.keys(next).sort((a, b) => (next[b].at || 0) - (next[a].at || 0)).slice(0, 12); // giữ 12 bản gần nhất trên máy này
       const trimmed = Object.fromEntries(keys.map((k) => [k, next[k]]));
@@ -409,6 +431,56 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         </Card>
   );
 
+  // Chỉ báo gọn theo nhóm + tín hiệu nến/AI chi tiết (dùng ở cả bố cục cũ và thanh tab dưới biểu đồ)
+  const indCard = s && (
+          <Card className={`!p-3 transition-opacity ${stale ? "opacity-40" : ""}`}>
+            <div className="space-y-2.5">
+              <Group title="Xu hướng">
+                <Row label={<Term k="smc">Cấu trúc</Term>} value={s.structure.trend} tone={trendTone} sub={s.structure.lastEvent ? `${({ BOS: "Tiếp diễn", CHoCH: "Đảo chiều" })[s.structure.lastEvent.kind] || s.structure.lastEvent.kind} ${s.structure.lastEvent.dir} · ${s.structure.lastEvent.barsAgo} nến trước` : "chưa có BOS"} />
+                <Row label={<Term k="ema20">TB 20/50 nến</Term>} value={s.ema.stack.split(" ")[0]} tone={s.ema.stack.startsWith("tăng") ? "emerald" : s.ema.stack.startsWith("giảm") ? "rose" : "slate"} sub={`${px(s.ema.e20)} / ${px(s.ema.e50)}`} />
+                <Row label={<Term k="eaFilter" />} value={s.trendFilter.priceVsEma200.startsWith("trên") ? "ưu tiên MUA" : s.trendFilter.priceVsEma200.startsWith("dưới") ? "ưu tiên BÁN" : "—"} tone={s.sideway.isSideway ? "amber" : s.trendFilter.priceVsEma200.startsWith("trên") ? "emerald" : "rose"} sub={`ADX ${fmtNum(s.trendFilter.adx, 0)}${s.trendFilter.adxOk ? " ✓" : " yếu"} · ${s.sideway.isSideway ? "đi ngang" : "có xu hướng"}`} />
+                <Row label={<Term k="range" />} value={s.range100.position.split(" (")[0]} tone={s.range100.position.includes("premium") ? "rose" : s.range100.position.includes("discount") ? "emerald" : "slate"} />
+              </Group>
+              <Group title="Động lượng & khối lượng">
+                <Row label={<Term k="rsi" />} value={fmtNum(rsiV, 1)} tone={rsiV > 70 ? "rose" : rsiV < 30 ? "emerald" : "slate"} sub={rsiV > 70 ? "quá mua" : rsiV < 30 ? "quá bán" : s.momentum.divergence[0] || "trung tính"} />
+                <Row label={<Term k="macd" />} value={s.momentum.macdHist > 0 ? "dương" : "âm"} tone={s.momentum.macdHist > 0 ? "emerald" : "rose"} sub={s.momentum.macdCross ? `${s.momentum.macdCross.dir} ${s.momentum.macdCross.ago} nến trước` : (Math.abs(s.momentum.macdHist) > Math.abs(s.momentum.macdHistPrev || 0) ? "đang mạnh lên" : "đang yếu đi")} />
+                <Row label="Khối lượng nến đóng" value={`${fmtNum(s.volume.relVolLastClosed, 2)}× TB`} tone={s.volume.relVolLastClosed > 1.5 ? "amber" : "slate"} sub={`mua chủ động 20 nến ${fmtPct((s.volume.buyRatio20 || 0) * 100, 0)}`} />
+                <Row label={<Term k="atr">Biến động (ATR)</Term>} value={fmtPct(s.volatility.atrPct, 2)} sub={px(s.volatility.atr)} />
+              </Group>
+              <Group title="Vùng giá quan trọng">
+                <Row label={<Term k="kvUp">Vùng khối lượng lớn</Term>} value={s.keyVolume.maxVolume100 ? `${px(s.keyVolume.maxVolume100.bottom)}–${px(s.keyVolume.maxVolume100.top)}` : "—"} tone="amber" sub={s.keyVolume.maxVolume100 ? `${fmtNum(s.keyVolume.maxVolume100.volX, 1)}× TB${s.keyVolume.maxVolume100.defended ? " · đã được bảo vệ" : ""}` : ""} />
+                <Row label={<Term k="protH">Đỉnh / đáy bảo vệ</Term>} value={`${px(s.protected.protectedHigh?.price)} / ${px(s.protected.protectedLow?.price)}`} tone="indigo" sub={s.protected.protectedLow?.broken ? "đã thủng đáy bảo vệ!" : s.protected.protectedHigh?.broken ? "đã vượt đỉnh bảo vệ!" : "chưa bị phá"} />
+                <Row label={<Term k="poc" />} value={px(s.volumeProfile?.poc)} sub={s.volumeProfile?.hvn?.[0] ? `HVN ${px(s.volumeProfile.hvn[0].bottom)}–${px(s.volumeProfile.hvn[0].top)}` : ""} />
+                <Row label={<Term k="obfvg" />} value={`${s.orderBlocks.length} / ${s.fvg.length}`} tone="indigo" />
+              </Group>
+            </div>
+          </Card>
+        );
+  const sigCard = (
+        <Card className={`!p-3 ${embedded ? "" : "xl:col-span-2"}`}>
+          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400"><Radar size={13} /> Tín hiệu nến đã đóng ({sig.length}) <InfoTip label="Các tín hiệu này là gì">Máy tự đọc các nến ĐÃ ĐÓNG gần nhất. <b>Xanh</b> = nghiêng về tăng, <b>đỏ</b> = nghiêng về giảm, <b>vàng</b> = cần chú ý. Gồm: (1) <b>Khối lượng–giá</b> (VSA): so khối lượng với độ dài nến để đoán tay to đang gom hay xả, vd "Cạn cung" = giảm yếu, ít người bán. (2) <b>Quét thanh khoản</b> (SFP): râu nến chọc qua đỉnh/đáy cũ rồi đóng lại vào trong — thường là bẫy cắt lỗ. (3) <b>Mẫu nến</b>: nhấn chìm, râu dài, nến mẹ… "N nến trước" = cách nến đang chạy N nến. Chỉ để tham khảo, bot D không dùng các tín hiệu này để vào lệnh; không phải tư vấn đầu tư.</InfoTip></div>
+          {sig.length ? (
+            <div className="flex flex-wrap gap-1">{sig.map((x, i) => <span key={i} className={`rounded-md px-2 py-1 text-[11.5px] font-semibold ${{ rose: "bg-rose-50 text-rose-700", emerald: "bg-emerald-50 text-emerald-700", amber: "bg-amber-50 text-amber-700", slate: "bg-slate-50 text-slate-600" }[x.tone]}`}>{x.t}</span>)}</div>
+          ) : <div className="text-[12px] text-slate-400">Chưa có tín hiệu khối lượng–giá, quét thanh khoản hay mẫu nến đặc biệt ở các nến gần nhất.</div>}
+
+          {DETAIL.length > 0 && (
+            <div className="mt-3 border-t border-slate-100 pt-2.5">
+              <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">AI đọc chi tiết</div>
+              <div className="grid gap-x-5 gap-y-2 md:grid-cols-2">
+                {DETAIL.map(([t, v]) => (
+                  <div key={t} className="text-[12px] leading-snug"><span className="font-extrabold text-slate-700">{t}: </span><span className="text-slate-600">{v}</span></div>
+                ))}
+              </div>
+            </div>
+          )}
+          <Suspense fallback={null}><KnowledgePanel /></Suspense>
+          <div className="mt-2 text-[10.5px] text-slate-400">Kịch bản do AI tổng hợp từ chỉ báo kỹ thuật — chỉ để tham khảo, KHÔNG phải tư vấn đầu tư. Luôn tự kiểm tra & quản lý vốn.</div>
+        </Card>
+  );
+  const nAlert = (alertStore.alerts || []).filter((a) => a && !a.firedAt && (a.market === "mt5") === fx).length;
+  const TABS = [["score", "Điểm kỹ thuật"], ["ind", "Chỉ báo"], ["sig", `Tín hiệu nến${sig.length ? ` (${sig.length})` : ""}`], ["hist", `Lịch sử AI${analyses.length ? ` (${analyses.length})` : ""}`], ...(isOwner ? [["alert", `Cảnh báo giá${nAlert ? ` (${nAlert})` : ""}`]] : [])];
+  const tab = TABS.some((t) => t[0] === tabK) ? tabK : "score";
+
   // Điểm kỹ thuật + bot đánh giá: trang Thị trường mới đặt DƯỚI biểu đồ (biểu đồ lên đầu như TradingView)
   const signals = (<>
     <Suspense fallback={<PanelLoading h={120} />}><CoinSignal sym={sym} tf={tf} market={usedMkt} summary={s} stale={stale} active={active} /></Suspense>
@@ -438,7 +510,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         {qNote && <div className="mt-1.5 text-[12px] font-semibold text-amber-600">{qNote}</div>}
       </Card>}
 
-      {fx && <Mt5FeedBar feed={feed} />}
+      {fx && needsMt5(sym) && <Mt5FeedBar feed={feed} sym={sym} />}
 
       {!embedded && signals}
 
@@ -451,7 +523,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               <div className="flex flex-wrap items-center gap-1.5">
                 {full ? <SymPicker sym={sym} watch={watch} fx={fx} onPick={setSym} onSearch={pickSym} busy={qBusy} err={qErr} />
                   : <span className="text-[12px] font-extrabold text-slate-400">{fx ? sym : `${sym}/USDT`}{multi ? ` · ${TF[tf].label} (ô đang chọn)` : ""}</span>}
-                {fx ? <span className="rounded-md bg-slate-100 px-1.5 py-px text-[10.5px] font-extrabold text-indigo-600" title="Nguồn giá: MT5 trên máy bàn (IC Markets), cầu nối gửi lên 6 giây/lần">MT5 · IC Markets</span> : (
+                {fx ? <FxSrc sym={sym} /> : (
                 <div className="flex rounded-md bg-slate-100 p-0.5" title="Nguồn giá Binance (bot giao dịch trên Futures)">
                   {COIN_MARKETS.map((m) => <button key={m} onClick={() => setMkt(m)} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${mkt === m ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{MARKETS[m].label}</button>)}
                 </div>)}
@@ -508,12 +580,14 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
             <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
               <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} />
-              <TagBar tags={tags} setTags={setTags} extra={<>
-                {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
-                {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}
+              <LayerFold legend={<>
+                  {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
+                  {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}
                 <GridOptions grid={grid} setGrid={applyPreset} sym={sym} tf={tf} forex={fx} />
-              </>} />
-              {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} />}
+              </>}>
+                <TagBar tags={tags} setTags={setTags} />
+                {(!fx || fxFlow) && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} />}
+              </LayerFold>
             </div>
           )}
           {/* Lệnh EA MT5 trên biểu đồ Forex */}
@@ -555,63 +629,33 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         {aiSlot ? createPortal(aiCard, aiSlot) : aiCard}
       </div>
 
-      {embedded && signals}
-
+      {embedded ? (
+        // 09/12 (sếp: "nâng lên 10/10"): dưới biểu đồ trước là 5 khối xếp chồng (~2 màn) → 1 thanh tab, mỗi lúc 1 khối
+        <div className="space-y-2">
+          <div role="tablist" aria-label="Phân tích dưới biểu đồ" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
+            {TABS.map(([k, l]) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTabK(k)}
+                className={`min-h-[34px] shrink-0 rounded-lg px-3 text-[12.5px] font-bold ${tab === k ? "bg-white text-indigo-600 shadow" : "text-slate-500 hover:text-slate-800"}`}>{l}</button>
+            ))}
+          </div>
+          {tab === "score" && signals}
+          {tab === "ind" && (indCard || <PanelLoading h={160} />)}
+          {tab === "sig" && sigCard}
+          {tab === "hist" && <Suspense fallback={<PanelLoading h={56} />}><AiHistory open recs={analyses} active={active} sym={sym} symKey={fx ? sym : `${sym}USDT`} onOpen={openAnalysis} /></Suspense>}
+          {tab === "alert" && isOwner && <Suspense fallback={<PanelLoading />}><PriceAlerts store={alertStore} pair={fx ? sym : `${sym}USDT`} market={usedMkt} price={price} fx={fx} /></Suspense>}
+        </div>
+      ) : (<>
       {/* 03/12: grid-cols-1 (= minmax(0,1fr)) — cột ngầm định "auto" bị nội dung dài kéo rộng hơn màn hình ~13px trên điện thoại 390px */}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-3">
-        {/* Chỉ báo gọn theo nhóm */}
-        {s && (
-          <Card className={`!p-3 transition-opacity ${stale ? "opacity-40" : ""}`}>
-            <div className="space-y-2.5">
-              <Group title="Xu hướng">
-                <Row label={<Term k="smc">Cấu trúc</Term>} value={s.structure.trend} tone={trendTone} sub={s.structure.lastEvent ? `${({ BOS: "Tiếp diễn", CHoCH: "Đảo chiều" })[s.structure.lastEvent.kind] || s.structure.lastEvent.kind} ${s.structure.lastEvent.dir} · ${s.structure.lastEvent.barsAgo} nến trước` : "chưa có BOS"} />
-                <Row label={<Term k="ema20">TB 20/50 nến</Term>} value={s.ema.stack.split(" ")[0]} tone={s.ema.stack.startsWith("tăng") ? "emerald" : s.ema.stack.startsWith("giảm") ? "rose" : "slate"} sub={`${px(s.ema.e20)} / ${px(s.ema.e50)}`} />
-                <Row label={<Term k="eaFilter" />} value={s.trendFilter.priceVsEma200.startsWith("trên") ? "ưu tiên MUA" : s.trendFilter.priceVsEma200.startsWith("dưới") ? "ưu tiên BÁN" : "—"} tone={s.sideway.isSideway ? "amber" : s.trendFilter.priceVsEma200.startsWith("trên") ? "emerald" : "rose"} sub={`ADX ${fmtNum(s.trendFilter.adx, 0)}${s.trendFilter.adxOk ? " ✓" : " yếu"} · ${s.sideway.isSideway ? "đi ngang" : "có xu hướng"}`} />
-                <Row label={<Term k="range" />} value={s.range100.position.split(" (")[0]} tone={s.range100.position.includes("premium") ? "rose" : s.range100.position.includes("discount") ? "emerald" : "slate"} />
-              </Group>
-              <Group title="Động lượng & khối lượng">
-                <Row label={<Term k="rsi" />} value={fmtNum(rsiV, 1)} tone={rsiV > 70 ? "rose" : rsiV < 30 ? "emerald" : "slate"} sub={rsiV > 70 ? "quá mua" : rsiV < 30 ? "quá bán" : s.momentum.divergence[0] || "trung tính"} />
-                <Row label={<Term k="macd" />} value={s.momentum.macdHist > 0 ? "dương" : "âm"} tone={s.momentum.macdHist > 0 ? "emerald" : "rose"} sub={s.momentum.macdCross ? `${s.momentum.macdCross.dir} ${s.momentum.macdCross.ago} nến trước` : (Math.abs(s.momentum.macdHist) > Math.abs(s.momentum.macdHistPrev || 0) ? "đang mạnh lên" : "đang yếu đi")} />
-                <Row label="Khối lượng nến đóng" value={`${fmtNum(s.volume.relVolLastClosed, 2)}× TB`} tone={s.volume.relVolLastClosed > 1.5 ? "amber" : "slate"} sub={`mua chủ động 20 nến ${fmtPct((s.volume.buyRatio20 || 0) * 100, 0)}`} />
-                <Row label={<Term k="atr">Biến động (ATR)</Term>} value={fmtPct(s.volatility.atrPct, 2)} sub={px(s.volatility.atr)} />
-              </Group>
-              <Group title="Vùng giá quan trọng">
-                <Row label={<Term k="kvUp">Vùng khối lượng lớn</Term>} value={s.keyVolume.maxVolume100 ? `${px(s.keyVolume.maxVolume100.bottom)}–${px(s.keyVolume.maxVolume100.top)}` : "—"} tone="amber" sub={s.keyVolume.maxVolume100 ? `${fmtNum(s.keyVolume.maxVolume100.volX, 1)}× TB${s.keyVolume.maxVolume100.defended ? " · đã được bảo vệ" : ""}` : ""} />
-                <Row label={<Term k="protH">Đỉnh / đáy bảo vệ</Term>} value={`${px(s.protected.protectedHigh?.price)} / ${px(s.protected.protectedLow?.price)}`} tone="indigo" sub={s.protected.protectedLow?.broken ? "đã thủng đáy bảo vệ!" : s.protected.protectedHigh?.broken ? "đã vượt đỉnh bảo vệ!" : "chưa bị phá"} />
-                <Row label={<Term k="poc" />} value={px(s.volumeProfile?.poc)} sub={s.volumeProfile?.hvn?.[0] ? `HVN ${px(s.volumeProfile.hvn[0].bottom)}–${px(s.volumeProfile.hvn[0].top)}` : ""} />
-                <Row label={<Term k="obfvg" />} value={`${s.orderBlocks.length} / ${s.fvg.length}`} tone="indigo" />
-              </Group>
-            </div>
-          </Card>
-        )}
-
-        {/* Tín hiệu tự phát hiện + phân tích chi tiết của AI */}
-        <Card className="!p-3 xl:col-span-2">
-          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400"><Radar size={13} /> Tín hiệu nến đã đóng ({sig.length}) <InfoTip label="Các tín hiệu này là gì">Máy tự đọc các nến ĐÃ ĐÓNG gần nhất. <b>Xanh</b> = nghiêng về tăng, <b>đỏ</b> = nghiêng về giảm, <b>vàng</b> = cần chú ý. Gồm: (1) <b>Khối lượng–giá</b> (VSA): so khối lượng với độ dài nến để đoán tay to đang gom hay xả, vd "Cạn cung" = giảm yếu, ít người bán. (2) <b>Quét thanh khoản</b> (SFP): râu nến chọc qua đỉnh/đáy cũ rồi đóng lại vào trong — thường là bẫy cắt lỗ. (3) <b>Mẫu nến</b>: nhấn chìm, râu dài, nến mẹ… "N nến trước" = cách nến đang chạy N nến. Chỉ để tham khảo, bot D không dùng các tín hiệu này để vào lệnh; không phải tư vấn đầu tư.</InfoTip></div>
-          {sig.length ? (
-            <div className="flex flex-wrap gap-1">{sig.map((x, i) => <span key={i} className={`rounded-md px-2 py-1 text-[11.5px] font-semibold ${{ rose: "bg-rose-50 text-rose-700", emerald: "bg-emerald-50 text-emerald-700", amber: "bg-amber-50 text-amber-700", slate: "bg-slate-50 text-slate-600" }[x.tone]}`}>{x.t}</span>)}</div>
-          ) : <div className="text-[12px] text-slate-400">Chưa có tín hiệu khối lượng–giá, quét thanh khoản hay mẫu nến đặc biệt ở các nến gần nhất.</div>}
-
-          {DETAIL.length > 0 && (
-            <div className="mt-3 border-t border-slate-100 pt-2.5">
-              <div className="mb-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">AI đọc chi tiết</div>
-              <div className="grid gap-x-5 gap-y-2 md:grid-cols-2">
-                {DETAIL.map(([t, v]) => (
-                  <div key={t} className="text-[12px] leading-snug"><span className="font-extrabold text-slate-700">{t}: </span><span className="text-slate-600">{v}</span></div>
-                ))}
-              </div>
-            </div>
-          )}
-          <Suspense fallback={null}><KnowledgePanel /></Suspense>
-          <div className="mt-2 text-[10.5px] text-slate-400">Kịch bản do AI tổng hợp từ chỉ báo kỹ thuật — chỉ để tham khảo, KHÔNG phải tư vấn đầu tư. Luôn tự kiểm tra & quản lý vốn.</div>
-        </Card>
+        {indCard}
+        {sigCard}
       </div>
-
       {/* Lịch sử phân tích AI (cloud, tự chấm) + cảnh báo giá (chủ) */}
       <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-3">
         <Suspense fallback={<PanelLoading h={56} />}><AiHistory recs={analyses} active={active} sym={sym} symKey={fx ? sym : `${sym}USDT`} onOpen={openAnalysis} className={isOwner ? "xl:col-span-2" : "xl:col-span-3"} /></Suspense>
         {isOwner && <Suspense fallback={<PanelLoading />}><PriceAlerts store={alertStore} pair={fx ? sym : `${sym}USDT`} market={usedMkt} price={price} fx={fx} /></Suspense>}
       </div>
+      </>)}
     </div>
   );
 }

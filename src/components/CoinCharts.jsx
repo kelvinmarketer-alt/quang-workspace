@@ -95,6 +95,24 @@ export function TagBar({ tags, setTags, compact, extra }) {
   );
 }
 
+// 09/12 (sếp: "nâng lên 10/10"): dưới biểu đồ trước luôn mở 2–3 hàng nút nhãn + dòng tiền + 2 dòng chữ hướng dẫn
+// → gập vào 1 nút "Lớp trên biểu đồ" (nhớ trên máy). legend = phần chú thích ngắn vẫn hiện khi gập (vd lệnh bot/EA).
+export function LayerFold({ children, legend, k = "qws_mkt_layers" }) {
+  const [open, setOpen] = useState(() => ls.get(k, false) === true);
+  const flip = () => setOpen((o) => { ls.set(k, !o); return !o; });
+  return (
+    <div className="mt-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-400">
+        <button type="button" onClick={flip} aria-expanded={open} className="flex min-h-[28px] items-center gap-1 rounded-md px-1.5 font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+          <SlidersHorizontal size={12} /> Lớp trên biểu đồ <ChevronRight size={12} className={`transition ${open ? "rotate-90" : ""}`} />
+        </button>
+        {legend}
+      </div>
+      {open && children}
+    </div>
+  );
+}
+
 // ---- Dòng tiền lớn / "dấu chân cá mập" (07/11) — bật/tắt từng lớp, nhớ trên máy ----
 export const FLOWS = [
   ["delta", termVi("delta"), "#10b981", "Cột khối lượng tô theo phe thắng trong nến: xanh = mua chủ động nhiều hơn, đỏ = bán chủ động nhiều hơn"],

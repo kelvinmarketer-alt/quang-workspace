@@ -42,13 +42,16 @@ export function KnowledgePanel() {
 // Lịch sử phân tích AI (settings.coinAnalyses — lưu cloud, mọi máy thấy) + tự chấm đúng/sai theo nến sau lúc phân tích.
 // Chỉ chấm khi khung này hiện trên màn hình (lười); kết quả giữ trong bộ nhớ (lib/aiGrade.js).
 export const OUTCOME = { miss: ["Không khớp", "bg-amber-50 text-amber-700"], tp: ["Chạm TP", "bg-emerald-50 text-emerald-700"], sl: ["Chạm SL", "bg-rose-50 text-rose-700"], open: ["Chưa chạm", "bg-slate-100 text-slate-600"], none: ["Không có kèo", "bg-slate-50 text-slate-400"], error: ["Lỗi tải nến", "bg-amber-50 text-amber-700"] };
-export function AiHistory({ recs, active, sym, symKey, onOpen, className = "" }) {
+// 09/12: dưới 10 kèo có kết quả thì "Đúng 0 · Sai 0 · đúng 0%" gây hiểu nhầm → chỉ ghi tiến độ
+const MIN_GRADED = 10;
+export function AiHistory({ recs, active, sym, symKey, onOpen, className = "", open: forceOpen = false }) {
   const box = useRef(null);
   const [seen, setSeen] = useState(false);
   const [grades, setGrades] = useState(() => Object.fromEntries(recs.map((r) => [r.id, cachedGrade(r)]).filter(([, g]) => g)));
   const [only, setOnly] = useState(false);
   const [showN, setShowN] = useState(8);
-  const [open, setOpen] = useFoldState("qws_mkt_open", "aiHist", false); // 28/11: gập sẵn (≈1.300px trên điện thoại), nhớ lựa chọn
+  const [open0, setOpen] = useFoldState("qws_mkt_open", "aiHist", false);
+  const open = forceOpen || open0; // 09/12: trong thanh tab dưới biểu đồ luôn mở // 28/11: gập sẵn (≈1.300px trên điện thoại), nhớ lựa chọn
   useEffect(() => {
     if (seen) return undefined;
     if (typeof IntersectionObserver === "undefined" || !box.current) { setSeen(true); return undefined; }
@@ -83,8 +86,8 @@ export function AiHistory({ recs, active, sym, symKey, onOpen, className = "" })
     <Card className={`!p-3 ${className}`}>
       <button ref={box} type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
         <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400"><History size={13} className="text-indigo-500" /> Lịch sử phân tích AI ({shown.length})</span>
-        <span className="min-w-0 truncate text-[11px] font-semibold text-slate-400">{list.length ? `Đúng ${sum.ok} · Sai ${sum.bad}${sum.winRate != null ? ` · đúng ${fmtPct(sum.winRate, 0)}` : ""}` : ""}</span>
-        <ChevronDown size={15} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
+        <span className="min-w-0 truncate text-[11px] font-semibold text-slate-400">{!list.length ? "" : sum.ok + sum.bad >= MIN_GRADED ? `Đúng ${sum.ok} · Sai ${sum.bad}${sum.winRate != null ? ` · đúng ${fmtPct(sum.winRate, 0)}` : ""}` : `${sum.ok + sum.bad}/${MIN_GRADED} kèo đã có kết quả — chưa tính tỉ lệ đúng`}</span>
+        {!forceOpen && <ChevronDown size={15} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />}
       </button>
       {open && <>
       <div className="mt-2 flex">
@@ -98,7 +101,7 @@ export function AiHistory({ recs, active, sym, symKey, onOpen, className = "" })
           <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-rose-700">Sai {sum.bad}</span>
           <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-600">Chưa rõ {sum.unk}</span>
           
-          {sum.winRate != null && <span className="text-slate-600">Tỉ lệ đúng <b className={sum.winRate >= 50 ? "text-emerald-600" : "text-rose-600"}>{fmtPct(sum.winRate, 0)}</b></span>}
+          {sum.winRate != null && sum.ok + sum.bad >= MIN_GRADED && <span className="text-slate-600">Tỉ lệ đúng <b className={sum.winRate >= 50 ? "text-emerald-600" : "text-rose-600"}>{fmtPct(sum.winRate, 0)}</b></span>}
           {sum.avgR != null && <span className="text-slate-600">R TB <b className={sum.avgR >= 0 ? "text-emerald-600" : "text-rose-600"}>{sR(sum.avgR)}</b></span>}
           {sum.none > 0 && <span className="font-semibold text-slate-400">· {sum.none} lần không có kèo</span>}
           {sum.miss > 0 && <span className="font-semibold text-slate-400">· đã ẩn {sum.miss} lần không khớp entry</span>}

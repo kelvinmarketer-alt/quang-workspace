@@ -4,8 +4,8 @@
 // · Mục tiêu xa · Mốc dời cắt lỗ, lệnh chờ. Hình vẽ dùng chung với trang Thị trường (settings.coinDrawings theo mã). Chỉ đọc — không đặt lệnh.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ExternalLink, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
-import { CandleChart, DrawBar, FlowBar, TagBar, buildLines, loadFlows, loadTags, precisionOf, px, toggleEma, useFlow } from "../CoinCharts.jsx";
+import { AlertTriangle, ExternalLink, Loader2, Maximize2, Minimize2, Pencil, RefreshCw } from "lucide-react";
+import { CandleChart, DrawBar, FlowBar, LayerFold, TagBar, buildLines, loadFlows, loadTags, precisionOf, px, toggleEma, useFlow } from "../CoinCharts.jsx";
 import { FullPortal, usePriceAlerts } from "../market/MarketAlerts.jsx";
 import { CHART_TF as TF, analyze, barOpenSec, fetchKlines } from "../../lib/ta.js";
 import TfPicker from "../TfPicker.jsx";
@@ -160,6 +160,9 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
 
   const openMarket = () => { ls.set("qws_tv_v", "coin"); ls.set("qws_mkt_sym", coin); ls.set("qws_mkt_tf", tf); nav("/thi-truong"); };
   const nOpen = trades.filter((t) => t.status === "open").length, nDone = trades.length - nOpen;
+  // 09/12: biểu đồ ở trang Coin trùng công cụ với trang Thị trường → thanh vẽ 20 nút gập sẵn, bấm "Vẽ" mới hiện (hình đã vẽ vẫn hiện trên biểu đồ)
+  const [drawOpen, setDrawOpen0] = useState(() => ls.get("qws_live_draw", false) === true);
+  const setDrawOpen = (v) => { setDrawOpen0(v); ls.set("qws_live_draw", v); if (!v) setTool("cursor"); };
 
   return (
     <FullPortal on={full}>
@@ -172,6 +175,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
           <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:px-3 [&>*]:shrink-0">
             <TfPicker tf={tf} setTf={setTf} baseTf={baseTf} />
             <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại nến" title="Tải lại nến" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
+            {isOwner && <button onClick={() => setDrawOpen(!drawOpen)} aria-pressed={drawOpen} title={drawOpen ? "Ẩn thanh công cụ vẽ" : "Hiện thanh công cụ vẽ"} className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${drawOpen ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}><Pencil size={14} /><span className="hidden sm:inline">Vẽ</span></button>}
             {!full && <button onClick={openMarket} title="Mở mã này ở trang Thị trường (nhiều ô, backtest, AI)" className="flex items-center gap-1 rounded-lg border border-slate-200 p-1.5 text-[12px] font-bold text-slate-500 hover:bg-slate-50"><ExternalLink size={14} /><span className="hidden sm:inline">Thị trường</span></button>}
             <button onClick={full ? exitFull : enterFull} title={full ? "Thoát toàn màn hình (Esc)" : "Biểu đồ toàn màn hình"} aria-label={full ? "Thoát toàn màn hình" : "Biểu đồ toàn màn hình"}
               className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${full ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
@@ -179,7 +183,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
             </button>
           </div>
         </div>
-        {isOwner && <div className="mt-2"><DrawBar tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={items} onChange={(list) => saveDrawings(coin, list)} sym={coin} onUndo={() => undoDraw(coin)} canUndo={undoN >= 0 && !!undoRef.current[coin]?.length} scale={drawScale} /></div>}
+        {isOwner && (drawOpen || full) && <div className="mt-2"><DrawBar tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={items} onChange={(list) => saveDrawings(coin, list)} sym={coin} onUndo={() => undoDraw(coin)} canUndo={undoN >= 0 && !!undoRef.current[coin]?.length} scale={drawScale} /></div>}
         {err && !candles.length ? (
           <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-6 text-sm font-semibold text-rose-600">
             <AlertTriangle size={16} className="shrink-0" /><span className="min-w-0 flex-1">{err}</span>
@@ -191,8 +195,10 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
             <CandleChart onEma={() => toggleEma(setTags)} candles={candles} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={marks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={draw} flow={flow}
               className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"}
               wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "live"} panDefault={full} />
-            <TagBar tags={tags} setTags={setTags} extra={<span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh THẬT L/S · ● thoát ±R · {nOpen} đang mở · {nDone} đã đóng</span>} />
-            <FlowBar on={flowOn} setOn={setFlowOn} fut={fut} w={whale} />
+            <LayerFold k="qws_live_layers" legend={<span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh THẬT L/S · ● thoát ±R · {nOpen} đang mở · {nDone} đã đóng</span>}>
+              <TagBar tags={tags} setTags={setTags} />
+              <FlowBar on={flowOn} setOn={setFlowOn} fut={fut} w={whale} />
+            </LayerFold>
           </div>
         )}
       </div>

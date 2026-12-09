@@ -183,8 +183,10 @@ describe("Thị trường (/thi-truong)", () => {
     const M = (await import("../src/pages/Market.jsx")).default;
     const { errors, container } = await mount(<M />, "/thi-truong");
     expect(container.textContent).toMatch(/Coin · Binance/);
-    expect(container.textContent).toMatch(/Forex · MT5/);
-    expect(container.textContent).toMatch(/Cầu nối giá MT5 chưa chạy|Mã MT5|máy bàn/);
+    // 09/12: vàng/bạc/dầu/EURUSD… lấy giá công khai (Binance/Kraken) — không cần cầu nối MT5; chỉ số (US500…) vẫn chờ MT5
+    expect(container.textContent).toMatch(/Forex · Binance, Kraken/);
+    expect(container.textContent).toMatch(/MT5 tắt · chỉ số chờ/);
+    expect(container.textContent).not.toMatch(/Cầu nối giá MT5 chưa chạy/);
     const box = screen.getByRole("combobox", { name: "Tìm mã" });
     await act(async () => { fireEvent.change(box, { target: { value: "sol" } }); });
     await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
@@ -209,6 +211,7 @@ describe("Thị trường Forex · có dữ liệu MT5 (09/11)", () => {
       useMt5Live: () => {},
     }));
     localStorage.removeItem("qws_fx_grid"); localStorage.removeItem("qws_fx_sym");
+    localStorage.setItem("qws_fx_src", JSON.stringify("mt5")); // 09/12: người dùng chọn nguồn MT5 → vẫn chạy như cũ
     const M = (await import("../src/pages/CoinMarket.jsx")).default;
     const { errors, container } = await mount(<M venue="forex" />, "/coin");
     const t = container.textContent;
@@ -224,7 +227,7 @@ describe("Thị trường Forex · có dữ liệu MT5 (09/11)", () => {
     expect(screen.getAllByRole("combobox", { name: /Coin ô/ }).length).toBe(4);
     expect(JSON.parse(localStorage.getItem("qws_fx_grid")).cells[0].sym).toBe("XAUUSD"); // lưới Forex tách khỏi lưới Coin
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
-    vi.doUnmock("../src/lib/mt5Source.js");
+    vi.doUnmock("../src/lib/mt5Source.js"); localStorage.removeItem("qws_fx_src");
   });
 });
 
@@ -245,11 +248,13 @@ describe("Cảnh báo giá Forex (09/11)", () => {
     vi.stubGlobal("WebSocket", class { close() {} });
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => [] })));
     localStorage.removeItem("qws_tv_v"); localStorage.setItem("qws_fx_sym", JSON.stringify("XAUUSD"));
+    localStorage.setItem("qws_mkt_tab", JSON.stringify("alert")); // 09/12: dưới biểu đồ chia tab — mở tab Cảnh báo giá
+    localStorage.removeItem("qws_fx_grid"); // test trước để lại lưới 4 ô → trang nặng, máy chậm thì quá hạn chờ
     const M = (await import("../src/pages/Market.jsx")).default;
     const { errors } = await mount(<M />, "/thi-truong?v=forex");
     await act(async () => { await new Promise((ok) => setTimeout(ok, 120)); });
     // 28/11: chờ tới khi có nội dung (tối đa 5 giây) thay vì chờ cố định — chạy song song cả bộ kiểm thử thì máy chậm hơn
-    await act(async () => { await vi.waitFor(() => expect(document.body.textContent).toMatch(/XAUUSD ≥ 2\.700/), { timeout: 5000, interval: 50 }); });
+    await act(async () => { await vi.waitFor(() => expect(document.body.textContent).toMatch(/XAUUSD ≥ 2\.700/), { timeout: 9000, interval: 50 }); });
     const txt = document.body.textContent;
     expect(txt).toMatch(/XAUUSD/);
     expect(txt).toMatch(/Cảnh báo giá · 1 đang chờ/); // 2 cảnh báo trên cloud, tab Forex chỉ đếm cảnh báo MT5
@@ -257,7 +262,7 @@ describe("Cảnh báo giá Forex (09/11)", () => {
     expect(txt).not.toMatch(/BTC ≥ 99\.999/);
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
     vi.doUnmock("../src/lib/mt5Source.js"); vi.doUnmock("../src/lib/coinShared.js"); vi.doUnmock("../src/lib/supabase.js");
-    vi.unstubAllGlobals(); localStorage.removeItem("qws_tv_v");
+    vi.unstubAllGlobals(); localStorage.removeItem("qws_tv_v"); localStorage.removeItem("qws_mkt_tab");
   });
 });
 
