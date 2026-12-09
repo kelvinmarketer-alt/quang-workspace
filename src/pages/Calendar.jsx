@@ -175,7 +175,10 @@ export default function Calendar() {
   }, [year, month, family, tasks]);
 
   const report = useMemo(() => upcomingEvents(family, new Date(), win), [family, win]);
-  const filtered = report.filter((r) => catF === "all" || r.category === catF);
+  const filtered0 = report.filter((r) => catF === "all" || r.category === catF);
+  const [doneOpen, setDoneOpen] = useState(false); // 09/12 (đợt 2): sự kiện đã xong gập xuống cuối, bấm mới hiện
+  const doneN = filtered0.filter((r) => r.done).length;
+  const filtered = doneOpen ? filtered0 : filtered0.filter((r) => !r.done);
   const remindNow = report.filter((r) => r.willRemind);
   const selectable = canW ? filtered.filter((r) => !r.builtin) : []; // chỉ sự kiện riêng mới chọn/xoá được
   const allPicked = selectable.length > 0 && selectable.every((r) => picked.has(r.id));
@@ -251,8 +254,9 @@ export default function Calendar() {
                 <button key={i} onClick={() => setSelected(k)} aria-pressed={isSel} aria-label={`Ngày ${d.getDate()}/${month + 1}, âm ${l.day}/${l.month}${evs.length ? `, ${evs.length} sự kiện` : ""}${isToday ? ", hôm nay" : ""}`} className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-center transition ${isSel ? "border-indigo-500 bg-indigo-50" : "border-transparent hover:bg-slate-50"} ${isToday && !isSel ? "bg-slate-100" : ""}`}>
                   <span className={`text-sm font-bold ${isToday ? "text-indigo-600" : "text-slate-700"}`}>{d.getDate()}</span>
                   <span className={`text-[10px] ${isFirstOfLunarMonth ? "font-bold text-rose-500" : "text-slate-400"}`}>{l.day === 1 ? `${l.day}/${l.month}` : l.day}</span>
+                  {evs.length > 0 && <span className="mt-0.5 hidden w-full truncate px-1 text-[10px] font-semibold leading-tight text-slate-600 sm:block" title={evs.map((e) => e.title).join(" · ")}>{evs[0].title}{evs.length > 1 ? ` +${evs.length - 1}` : ""}</span>}{/* 09/12: máy tính đọc được tên sự kiện ngay trên ô */}
                   {evs.length > 0 && (
-                    <span className="absolute bottom-1 flex gap-0.5">
+                    <span className="absolute bottom-1 flex gap-0.5 sm:hidden">
                       {evs.slice(0, 3).map((e, j) => (<span key={j} className={`h-1.5 w-1.5 rounded-full ${KIND_COLOR[e.type] || "bg-slate-400"}`} />))}
                     </span>
                   )}
@@ -272,10 +276,10 @@ export default function Calendar() {
         </Card>
 
         <Card>
-          <div className="rounded-2xl bg-gradient-to-br from-indigo-600 to-sky-500 p-5 text-white">
-            <div className="text-xs font-medium text-indigo-100">{DOW[(selDate.getDay() + 6) % 7]}, {selDate.getDate()}/{selDate.getMonth() + 1}/{selDate.getFullYear()}</div>
+          <div className="rounded-2xl bg-slate-50 p-5 text-slate-900">
+            <div className="text-xs font-medium text-slate-500">{DOW[(selDate.getDay() + 6) % 7]}, {selDate.getDate()}/{selDate.getMonth() + 1}/{selDate.getFullYear()}</div>
             <div className="mt-1 text-3xl font-extrabold">{selLunar.day}/{selLunar.month}{selLunar.leap ? " (nhuận)" : ""}</div>
-            <div className="text-sm text-indigo-100">Ngày {canChiDay(selDate.getDate(), selDate.getMonth() + 1, selDate.getFullYear())} · Năm {canChiYear(selLunar.year)}</div>
+            <div className="text-sm text-slate-500">Ngày {canChiDay(selDate.getDate(), selDate.getMonth() + 1, selDate.getFullYear())} · Năm {canChiYear(selLunar.year)}</div>
           </div>
           <div className="mt-4 space-y-2">
             {selEvents.length === 0 && <div className="text-sm text-slate-400">Không có sự kiện trong ngày.</div>}
@@ -292,7 +296,7 @@ export default function Calendar() {
       {/* BÁO CÁO: Sự kiện sắp tới */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-extrabold text-slate-900">Sự kiện sắp tới <span className="text-slate-400">({filtered.filter((r) => !r.done).length}{filtered.some((r) => r.done) ? ` · ${filtered.filter((r) => r.done).length} đã xong` : ""})</span></h2>
+          <h2 className="text-base font-extrabold text-slate-900">Sự kiện sắp tới <span className="text-slate-400">({filtered0.filter((r) => !r.done).length}{filtered0.some((r) => r.done) ? ` · ${filtered0.filter((r) => r.done).length} đã xong` : ""})</span></h2>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
               {WINDOWS.map(([v, l]) => (
@@ -303,9 +307,15 @@ export default function Calendar() {
               <button onClick={toggleAll} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">{allPicked ? <CheckSquare size={15} className="text-indigo-600" /> : <Square size={15} />} Chọn</button>
             )}
             {canW ? (<>
-              <button onClick={loadMine} className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-600 hover:bg-emerald-100"><FolderDown size={15} /> Nạp sự kiện của tôi</button>
-              <button onClick={() => setImportOpen(true)} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><Download size={15} /> Nhập CSV</button>
-              <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30"><Plus size={15} /> Thêm</button>
+              {/* 09/12: "Nạp sự kiện của tôi" + "Nhập CSV" gom vào 1 menu — trước 2 nút luôn chiếm chỗ dù hiếm dùng */}
+              <details className="relative">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"><Download size={15} /> Nhập</summary>
+                <div className="absolute right-0 z-20 mt-1 w-52 rounded-xl border border-slate-100 bg-white p-1 shadow-lg">
+                  <button onClick={loadMine} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"><FolderDown size={15} /> Nạp sự kiện của tôi</button>
+                  <button onClick={() => setImportOpen(true)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"><Download size={15} /> Nhập từ file CSV</button>
+                </div>
+              </details>
+              <button onClick={() => setModal({})} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700"><Plus size={15} /> Thêm</button>
             </>) : (
               <span className="shrink-0 rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-600">Chỉ xem</span>
             )}
@@ -335,6 +345,7 @@ export default function Calendar() {
           ))}
         </div>
 
+        {doneN > 0 && <button type="button" onClick={() => setDoneOpen((v) => !v)} aria-expanded={doneOpen} className="mt-3 text-[12px] font-bold text-slate-500 hover:text-slate-700">{doneOpen ? `Ẩn ${doneN} sự kiện đã xong` : `+ ${doneN} sự kiện đã xong (đang ẩn)`}</button>}
         {/* MOBILE: danh sách thẻ */}
         <div className="mt-4 space-y-2 sm:hidden">
           {filtered.length === 0 && <div className="py-8 text-center text-sm text-slate-400">Không có sự kiện trong khoảng này.</div>}

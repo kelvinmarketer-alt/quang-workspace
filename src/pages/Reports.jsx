@@ -33,6 +33,7 @@ function CellPill({ x, loading }) {
   return (
     <div className="grid gap-0.5">
       <span className={`inline-flex w-fit items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold ${TONE[x.t]}`}>{x.v}</span>
+      {x.why && <span className="max-w-[11rem] text-[11px] font-semibold leading-snug text-rose-600">{x.why}</span>}
       {(x.sub || x.d != null) && <span className="whitespace-nowrap text-[11px] text-slate-400">{x.sub}{x.sub && x.d != null ? " · " : ""}{x.d != null && <b className={x.d >= 0 ? "text-emerald-600" : "text-rose-500"}>{pct(x.d)}</b>}</span>}
     </div>
   );
@@ -99,12 +100,13 @@ function ReportMatrix() {
   const [pick, setPick] = useState(false);
   const loading = rep.loading && !rep.data?.at;
   const hide = settings.reportHide || [];
-  const cols = COLS.filter(([k]) => !hide.includes(k));
+  const cols0 = COLS.filter(([k]) => !hide.includes(k));
   const flip = (k) => setSettings({ reportHide: hide.includes(k) ? hide.filter((x) => x !== k) : [...hide, k] });
   const list = useMemo(() => {
     const L = rows.filter((r) => r.jobs.length || r.ads.length || r.webs.length || r.pages.length || r.revenue);
     return [...L].sort(f === "att" ? (a, b) => b.score - a.score || b.revenue - a.revenue : (a, b) => b.revenue - a.revenue);
   }, [rows, f]);
+  const cols = cols0.filter(([k]) => !(k === "late" && !list.some((r) => r.late))); // 09/12: không thương hiệu nào có việc trễ → bỏ cột toàn số 0
   const active = rows.filter((r) => r.jobs.length);
   const repSt = reportStatus(rows, settings.reportLog || {}); // cùng cách đếm với Tổng quan
   const comps = useMemo(() => Object.fromEntries(rows.map((r) => [r.id, reportCompleteness(r, rep.data, rep.period)])), [rows, rep.data, rep.period]);
@@ -128,7 +130,7 @@ function ReportMatrix() {
     <div className="bento space-y-4 p-3 sm:p-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Trung tâm báo cáo</h2>
+          <h2 className="sr-only">Trung tâm báo cáo</h2>{/* 09/12: trùng tiêu đề thanh trên */}
           <p className="text-[13px] text-slate-500">Mọi thương hiệu và job trên 1 bảng · kênh: 30 ngày {fmtDateVI(rep.period.since)} – {fmtDateVI(rep.period.until)} so với 30 ngày trước · doanh thu: tháng này</p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
@@ -145,7 +147,7 @@ function ReportMatrix() {
         <Tile label={`Báo cáo tháng ${Number(monthKey().slice(5))} đã gửi`} value={`${repSt.sent}/${repSt.due}`} sub="bấm thương hiệu để soạn & đánh dấu" />
       </div>
 
-      <TodoCard list={list} miss={miss} loading={loading} />
+      {/* 09/12: bỏ "Kênh cần xem lại" — trùng hộp trả lời đầu trang + ô đỏ đã ghi lý do */}
       {rep.data?.errors?.length > 0 && <div role="alert" className="flex flex-wrap items-start gap-2 rounded-2xl bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-800"><AlertTriangle size={15} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">Một số kênh chưa lấy được số: {rep.data.errors.join(" · ")}</span>
         {/* 03/12: Thử lại ngay cạnh lỗi (trước phải kéo lên nút Làm mới đầu trang) */}
         <button type="button" onClick={rep.reload} disabled={rep.loading} className="no-print shrink-0 rounded-lg bg-white px-2.5 py-1 font-bold text-indigo-600 ring-1 ring-amber-200 hover:bg-amber-100 disabled:opacity-60">{rep.loading ? "Đang thử…" : "Thử lại"}</button></div>}
@@ -218,33 +220,6 @@ function MatrixAnswer({ list, loading, miss, errors = [] }) {
   const desc = [bad.slice(0, 2).map((r) => `${r.name} tụt ${why(r) || "nhiều việc trễ"}`).join(" · "), miss.length ? `${miss.length} job chưa gắn đo lường` : null].filter(Boolean).join(" · ");
   return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${good.length} đang đạt chỉ tiêu` : `Cả ${list.length} thương hiệu không có kênh nào dưới chỉ tiêu`} desc={desc} live="Số các kênh nhớ 20 phút" />;
 }
-function TodoCard({ list, miss, loading }) {
-  const nav = useNavigate();
-  if (loading) return null;
-  const items = [];
-  for (const r of list) {
-    for (const [k, x] of Object.entries(r.cells)) if (x.t === "b") items.push({ w: 3 + (x.d != null ? Math.min(3, Math.abs(x.d) / 20) : 0), id: r.id, t: `${r.name}: xem lại ${CH[k]}`, s: `${x.v || ""}${x.d != null ? ` · ${x.d >= 0 ? "+" : "−"}${Math.abs(Math.round(x.d))}% so kỳ trước` : ""}${x.sub ? ` · ${x.sub}` : ""}`, tone: "rose" });
-    if (r.late) items.push({ w: 2 + r.late, id: r.id, t: `${r.name}: ${r.late} việc trễ hạn`, s: "Mở thương hiệu để xem việc trễ", tone: "amber" });
-  }
-  if (miss.length) items.push({ w: 2.5, to: "#do-luong", t: `Gắn đo lường cho ${miss.length} job`, s: miss.slice(0, 3).map((x) => x.job).join(" · "), tone: "indigo" });
-  const top = items.sort((a, b) => b.w - a.w).slice(0, 3);
-  if (!top.length) return null;
-  const TONE_I = { rose: "bg-rose-50 text-rose-600", amber: "bg-amber-50 text-amber-700", indigo: "bg-indigo-50 text-indigo-600" };
-  return (
-    <div className="card !p-4">
-      <div className="mb-2 flex items-baseline justify-between"><h3 className="text-[15px] font-extrabold text-slate-800">Kênh cần xem lại</h3><span className="hidden text-[11.5px] text-slate-400 sm:inline">rút từ ô đỏ, việc trễ, thiếu đo lường</span></div>
-      <div className="grid gap-2 md:grid-cols-3">
-        {top.map((x, i) => (
-          <button key={i} type="button" onClick={() => (x.id ? nav(`/bao-cao/${x.id}`) : document.getElementById("do-luong")?.scrollIntoView({ behavior: "smooth", block: "center" }))} className="flex gap-2.5 rounded-2xl bg-slate-50 p-3 text-left transition hover:bg-slate-100">
-            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[12px] font-extrabold ${TONE_I[x.tone]}`}>{i + 1}</span>
-            <span className="min-w-0"><span className="block text-[13px] font-bold text-slate-800">{x.t}</span><span className="block text-[11.5px] text-slate-400">{x.s}</span></span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Tile({ label, value, sub, tone = "text-slate-900" }) {
   return (
     <div className="card p-4">

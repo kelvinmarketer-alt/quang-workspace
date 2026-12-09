@@ -24,7 +24,7 @@ const adsSaved = (u) => { try { const o = JSON.parse(lsGet(LS_ADS) || "null"); r
 export default function Ads() {
   const { isOwner, ownerId, perms = [], settings = {}, adsResults = [], myEmail = "" } = useData();
   const canView = isOwner || (!!ownerId && perms.includes("ads")); // tài khoản phụ có quyền Quảng cáo: xem số liệu (máy chủ chỉ cho chế độ đọc)
-  const [period, setPeriod] = usePeriod("today"); // nhớ chung với Website / Fanpage; chưa chọn bao giờ → Hôm nay
+  const [period, setPeriod] = usePeriod("7d"); // nhớ chung với Website / Fanpage; chưa chọn bao giờ → 7 ngày (09/12: "Hôm nay" quá ít số, cảnh báo nhảy lung tung)
   const [compare, setCompare] = useState(true);
   const [group, setGroupS] = useState(() => (lsGet("qws-ads-group") === "brand" ? "brand" : "conv"));
   const setGroup = (g) => { setGroupS(g); lsSet("qws-ads-group", g); };

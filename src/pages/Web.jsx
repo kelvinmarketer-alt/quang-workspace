@@ -63,7 +63,7 @@ export function RangePicker({ value, onChange }) {
   const [draft, setDraft] = useState({ since: value?.since, until: value?.until });
   // kỳ bị đổi từ bên ngoài (vd nút "Xem 7 ngày") → đóng ô tuỳ chọn cho nút sáng đúng kỳ
   useEffect(() => { if (value?.key !== "custom") setOpen(false); }, [value?.key]);
-  const btn =(on) => `shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${on ? "bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`;
+  const btn =(on) => `shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${on ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`;
   return (
     <>
       {/* 03/12: aria-pressed — trình đọc màn hình biết kỳ nào đang chọn */}

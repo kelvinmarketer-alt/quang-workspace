@@ -34,6 +34,8 @@ export function judge(row, target) {
   }
   const ratio = row.cpr / target;
   const key = ratio <= 0.8 ? "great" : ratio <= 1.1 ? "good" : ratio <= 1.5 ? "warn" : "bad";
+  // 09/12 (đợt 2): dưới 3 kết quả thì 1 tin nhắn lệch là giá/KQ nhảy gấp đôi → KHÔNG cảnh báo vàng/đỏ, xếp "Ít dữ liệu"
+  if (res < 3 && (key === "warn" || key === "bad")) return { key: "thin", ...VERDICT.thin, ratio: r1(ratio), lowSample: true, reason: `mới ${res} KQ — chưa đủ để kết luận (giá/KQ tạm ${Math.round(ratio * 100)}% mốc)` };
   return { key, ...VERDICT[key], ratio: r1(ratio), lowSample: res < 3, reason: `giá/KQ = ${Math.round(ratio * 100)}% mốc${res < 3 ? " (mới " + res + " KQ)" : ""}` };
 }
 

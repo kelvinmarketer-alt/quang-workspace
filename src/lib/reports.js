@@ -223,6 +223,12 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     const fpCell = !pages.length ? { v: null, t: "n" } : { v: msgs != null ? `${msgs.toLocaleString("vi-VN")} tin` : "—", t: worst(pages.map((p) => WEB_TONE[p.verdict] || "n")), d: pctChange(msgs, prevMsgs), sub: `${formatShort(sum(pages, "reach"))} tiếp cận` };
     const sent = reportLog[c.id]?.[mk];
     const repCell = { v: sent ? `Đã gửi ${sent.slice(8, 10)}/${sent.slice(5, 7)}` : "Chưa gửi", t: sent ? "g" : "w" };
+    // 09/12 (đợt 2): ô ĐỎ phải nói lý do ngay trong ô (trước chỉ có màu, sếp phải đoán)
+    const pc = (d) => (d == null ? "" : ` ${Math.abs(Math.round(d))}%`);
+    if (adsCell.t === "b") { const a = (conv.length ? conv : ads).find((x) => ADS_TONE[x.verdict?.key] === "b"); adsCell.why = a?.verdict?.reason || a?.verdict?.label || "giá/KQ vượt mốc"; }
+    if (webCell.t === "b") webCell.why = `click Google giảm${pc(webCell.d)}`;
+    if (seoCell.t === "b") seoCell.why = `hiển thị Google giảm${pc(dImpr)}`;
+    if (fpCell.t === "b") { const rc = sumOrNull(pages, "reach"), prc = sumOrNull(pages, "prevReach"); fpCell.why = `tiếp cận giảm${pc(pctChange(rc, prc))}`; }
     const cells = { ads: adsCell, web: webCell, fp: fpCell, seo: seoCell };
     const score = Object.values(cells).reduce((a, x) => a + (x.t === "b" ? 3 : x.t === "w" ? 1 : 0), 0) + late;
     const state = Object.values(cells).some((x) => x.t === "b") || late >= 3 ? "b" : score >= 2 ? "w" : "g";

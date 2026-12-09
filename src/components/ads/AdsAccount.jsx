@@ -44,7 +44,9 @@ export function LiveAds({ a, since, until, goalBase }) {
   const running = list.filter((x) => x.running), spent = list.filter((x) => x.spend > 0);
   // Xếp "rẻ nhất" theo tỉ lệ so với mốc CỦA ĐÚNG MỤC TIÊU từng QC (QC tiếp cận không so với QC tin nhắn)
   const ratioOf = (x) => { const b = goalBase?.[x.goal]; return x.goalCost != null && b ? x.goalCost / b.value : 1e9; };
-  const shown = (mode === "running" ? running : spent).slice().sort((x, y) => (sort === "cpr" ? ratioOf(x) - ratioOf(y) : sort === "results" ? (y.msgs || 0) - (x.msgs || 0) : y.spend - x.spend));
+  // 09/12: xếp "rẻ nhất" — QC dưới 3 kết quả (rẻ do may) xuống cuối, không chiếm đầu bảng
+  const thinOf = (x) => ((x.goalResults ?? x.results ?? 0) < 3 ? 1 : 0);
+  const shown = (mode === "running" ? running : spent).slice().sort((x, y) => (sort === "cpr" ? (thinOf(x) - thinOf(y)) || (ratioOf(x) - ratioOf(y)) : sort === "results" ? (y.msgs || 0) - (x.msgs || 0) : y.spend - x.spend));
   const chip = (on) => `min-h-8 rounded-lg px-3 py-1.5 text-[11.5px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`; // cao ~32px cho dễ bấm
   return (
     <div>
