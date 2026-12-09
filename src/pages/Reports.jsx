@@ -323,7 +323,7 @@ function Brand360({ id }) {
     <div className="bento space-y-4 p-3 sm:p-5">
       <div className="no-print flex flex-wrap items-center gap-2"><Link to="/bao-cao" className="inline-flex items-center gap-1 text-[13px] font-bold text-slate-500 hover:text-indigo-600"><ArrowLeft size={15} /> Trung tâm báo cáo</Link><BrandJump custId={id} from="r360" className="ml-auto" /></div>
       <div className="card overflow-hidden p-0">
-        <div className="h-24 bg-gradient-to-r from-indigo-100 via-violet-100 to-pink-100 sm:h-28" />
+        <div className="h-24 bg-slate-100 sm:h-28" />
         <div className="-mt-9 flex flex-wrap items-end gap-3 px-4 pb-4 sm:px-5">
           <div className="rounded-2xl bg-white p-1"><BrandAvatar r={r} size={68} /></div>
           <div className="min-w-0 flex-1">

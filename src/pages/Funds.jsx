@@ -139,7 +139,7 @@ function FundsMain() {
       {!canW && <div className="mx-3 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[12px] font-semibold text-slate-600 sm:mx-0">Bạn chỉ có quyền <b>xem</b> Quỹ & dòng tiền — các nút nạp / chi / chuyển đã ẩn.</div>}
       {/* Banner: lịch chuyển đã đến hạn (chờ xác nhận) */}
       {canW && due.length > 0 && (
-        <div className="rounded-none border-y border-amber-200 sm:rounded-2xl sm:border bg-gradient-to-r from-amber-50 to-orange-50 p-4">
+        <div className="rounded-none border-y border-amber-200 sm:rounded-2xl sm:border bg-amber-50 p-4">
           <div className="mb-2.5 flex items-center gap-2 text-sm font-extrabold text-amber-700"><BellRing size={16} /> Lịch chuyển đến hạn ({due.reduce((a, d) => a + d.occs.length, 0)})</div>
           <div className="space-y-2">
             {due.map(({ sc, occs }) => {
@@ -156,7 +156,7 @@ function FundsMain() {
                     <div className="text-[11px] text-slate-400">Đến hạn {fmtDateVI(occ)}{occs.length > 1 ? ` · còn ${occs.length - 1} kỳ quá hạn` : ""}</div>
                   </div>
                   <div className="flex shrink-0 gap-1.5">
-                    <button onClick={() => runOnce(sc, occ)} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-1.5 text-xs font-bold text-white shadow"><ArrowLeftRight size={13} /> Chuyển ngay</button>
+                    <button onClick={() => runOnce(sc, occ)} className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow"><ArrowLeftRight size={13} /> Chuyển ngay</button>
                     <button onClick={() => runOnce(sc, occ, true)} className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-50"><SkipForward size={13} /> Bỏ qua</button>
                   </div>
                 </div>
@@ -223,7 +223,7 @@ function FundsMain() {
         {personalWithBal.length === 0 && isOwner ? (
           <div className="mx-3 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500 sm:mx-0">Quỹ cá nhân của sếp đang theo dõi ở mục <b>Quỹ cá nhân · Techcombank &amp; MoMo</b> phía trên. Mục này dành cho quỹ chia từ lợi nhuận công ty (bấm Phân bổ), chưa có quỹ nào.</div>
         ) : personalWithBal.length === 0 ? (
-          <Card><div className="py-10 text-center"><PiggyBank size={28} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có quỹ cá nhân nào</div><div className="mt-1 text-xs text-slate-400">Tạo các quỹ: Đầu tư, Cá nhân, Gia đình, Du lịch… rồi bấm Phân bổ để chia lợi nhuận vào từng quỹ.</div><button onClick={() => setFundModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Tạo quỹ đầu tiên</button></div></Card>
+          <Card><div className="py-10 text-center"><PiggyBank size={28} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có quỹ cá nhân nào</div><div className="mt-1 text-xs text-slate-400">Tạo các quỹ: Đầu tư, Cá nhân, Gia đình, Du lịch… rồi bấm Phân bổ để chia lợi nhuận vào từng quỹ.</div><button onClick={() => setFundModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Tạo quỹ đầu tiên</button></div></Card>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {personalWithBal.map((f) => (

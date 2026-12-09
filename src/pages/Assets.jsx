@@ -116,7 +116,7 @@ function AssetModal({ initial, assets, onClose, onSave }) {
           </label>
         </div>
         <button onClick={save} aria-disabled={!ok}
-          className={`mt-4 w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 ${ok ? "" : "opacity-50"}`}>
+          className={`mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white ${ok ? "" : "opacity-50"}`}>
           {initial?.id ? "Lưu" : "Thêm"}
         </button>
       </div>

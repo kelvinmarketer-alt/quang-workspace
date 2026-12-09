@@ -11,9 +11,9 @@ import { fold } from "../lib/text.js";
 
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 const TONE_GRAD = {
-  emerald: "from-emerald-500 to-teal-500", sky: "from-sky-500 to-cyan-500", amber: "from-amber-500 to-orange-500",
-  indigo: "from-indigo-500 to-violet-500", violet: "from-violet-500 to-fuchsia-500", teal: "from-teal-500 to-emerald-500",
-  slate: "from-slate-500 to-slate-600", rose: "from-rose-500 to-pink-500", pink: "from-pink-500 to-rose-500",
+  emerald: "from-indigo-500 to-indigo-600", sky: "from-indigo-500 to-indigo-600", amber: "from-indigo-500 to-indigo-600",
+  indigo: "from-indigo-500 to-indigo-600", violet: "from-indigo-500 to-indigo-600", teal: "from-indigo-500 to-indigo-600",
+  slate: "from-slate-500 to-slate-600", rose: "from-indigo-500 to-indigo-600", pink: "from-indigo-500 to-indigo-600",
 };
 
 const openUrl = (url) => { const h = safeHref(url); if (h) try { window.open(h, "_blank", "noopener,noreferrer"); } catch { /* trình duyệt chặn cửa sổ mới */ } }; // 03/12: chỉ mở link http(s) (thiếu https:// thì tự thêm)
@@ -144,7 +144,7 @@ export function ResModal({ initial, customers, projects, onClose, onSave }) {
         <div className="-mt-1.5 mb-3 text-[11px] leading-snug text-slate-400">Mật khẩu ở đây <b>không khoá PIN</b>, nhân viên có quyền sửa Tài nguyên xem được. Mật khẩu chỉ mình anh dùng nên lưu ở <b>Kho → Tài khoản &amp; Thẻ</b>.</div>
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span><input value={f.note || ""} onChange={(e) => setF({ ...f, note: e.target.value })} className={inputCls} /></label>
         {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
-        <button onClick={save} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg">Lưu</button>
+        <button onClick={save} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-lg">Lưu</button>
       </div>
     </div>
   );
@@ -196,7 +196,7 @@ export function ResBatchModal({ customers, projects, preset = {}, onClose, onSav
           )}
         </div>
         <div className="border-t border-slate-100 p-4">
-          <button onClick={save} disabled={!parsed.length} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">Lưu tất cả ({parsed.length})</button>
+          <button onClick={save} disabled={!parsed.length} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">Lưu tất cả ({parsed.length})</button>
         </div>
       </div>
     </div>
@@ -270,7 +270,7 @@ export function ResAiModal({ customers, projects, preset = {}, onClose, onAdd })
             </div>
           )}
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className={`${inputCls}`} placeholder="Ghi chú cho AI (tuỳ chọn): vd 'toàn bộ tài liệu dự án web Cao JBL'…" />
-          <button onClick={analyze} disabled={loading || !hasKey || !img} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">
+          <button onClick={analyze} disabled={loading || !hasKey || !img} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">
             {loading ? <><Loader2 size={16} className="animate-spin" /> Đang đọc ảnh…</> : <><Sparkles size={16} /> Đọc ảnh bằng AI</>}
           </button>
           {err && <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
@@ -332,7 +332,7 @@ export function ProjectResources({ projectId, customerId, customerName = "" }) {
         <div className="flex items-center gap-1.5 text-sm font-bold text-slate-600"><FolderKanban size={15} /> Tài liệu & Tài nguyên ({list.length})</div>
         {canW && (
           <div className="flex items-center gap-1.5">
-            <button onClick={() => setAi(true)} className="flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-2.5 py-1 text-xs font-bold text-white"><Sparkles size={13} /> AI</button>
+            <button onClick={() => setAi(true)} className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white"><Sparkles size={13} /> AI</button>
             <button onClick={() => setBatch(true)} className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-indigo-100 hover:text-indigo-600"><Plus size={13} /> Hàng loạt</button>
           </div>
         )}
@@ -451,7 +451,7 @@ export default function Resources() {
           <div className="flex w-full gap-1.5 sm:w-auto sm:gap-2">
             <button onClick={() => setAi(true)} className="flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs font-bold sm:gap-1.5 sm:px-3 sm:text-sm text-indigo-600 hover:bg-indigo-100 sm:flex-none"><Sparkles size={15} /> AI</button>
             <button onClick={() => setModal({})} className="flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 px-2 py-2 text-xs font-bold sm:gap-1.5 sm:px-3 sm:text-sm text-slate-600 hover:bg-slate-50 sm:flex-none"><Plus size={15} /> Thêm</button>
-            <button onClick={() => setBatch(true)} className="flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-2 py-2 text-xs font-bold sm:gap-1.5 sm:px-3 sm:text-sm text-white shadow-lg sm:flex-none"><Plus size={15} /> Hàng loạt</button>
+            <button onClick={() => setBatch(true)} className="flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl bg-indigo-600 px-2 py-2 text-xs font-bold sm:gap-1.5 sm:px-3 sm:text-sm text-white shadow-lg sm:flex-none"><Plus size={15} /> Hàng loạt</button>
             <button onClick={() => { setSelMode((v) => !v); clearSel(); }} className={`flex flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2 py-2 text-xs font-bold sm:gap-1.5 sm:px-3 sm:text-sm sm:flex-none ${selMode ? "border-rose-300 bg-rose-50 text-rose-600" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}><Check size={15} /> {selMode ? "Xong" : "Chọn"}</button>
           </div>
         )}
@@ -483,7 +483,7 @@ export default function Resources() {
                     <button onClick={() => toggleGroupSel(g)} className={`grid h-8 w-8 shrink-0 sm:h-6 sm:w-6 place-items-center rounded-md border ${allSel ? "border-indigo-500 bg-indigo-500 text-white" : "border-slate-300 text-transparent"}`}><Check size={14} /></button>
                   )}
                   <button onClick={() => toggleGroup(g.cid)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                    <div className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl text-[13px] font-extrabold ${g.cid === "__none__" ? "bg-slate-200 text-slate-500" : "bg-gradient-to-br from-indigo-500 to-sky-500 text-white"}`}>
+                    <div className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl text-[13px] font-extrabold ${g.cid === "__none__" ? "bg-slate-200 text-slate-500" : "bg-indigo-600 text-white"}`}>
                       {cust?.logo ? <img src={cust.logo} alt="" className="h-full w-full object-cover" /> : g.cid === "__none__" ? <Users size={16} /> : initials}
                     </div>
                     <div className="min-w-0 flex-1">

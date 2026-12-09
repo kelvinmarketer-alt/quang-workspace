@@ -101,7 +101,7 @@ function EventModal({ initial, onClose, onSave }) {
           if (bad) { setErr(bad); return; }
           onSave(ev);
           onClose();
-        }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu sự kiện</button>
+        }} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu sự kiện</button>
       </div>
     </div>
   );
@@ -127,7 +127,7 @@ function ImportModal({ onClose, onImport }) {
         )}
         <div className="mt-3 flex items-center justify-between">
           <span className="text-sm font-bold text-slate-500">Nhận diện <span className="text-indigo-600">{parsed.length}</span> sự kiện</span>
-          <button onClick={() => { if (parsed.length) { onImport(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Nhập {parsed.length || ""}</button>
+          <button onClick={() => { if (parsed.length) { onImport(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-40">Nhập {parsed.length || ""}</button>
         </div>
       </div>
     </div>
@@ -209,7 +209,7 @@ export default function Calendar() {
     <div className="flex flex-col gap-4 sm:gap-6">
       {/* Banner cần nhắc hôm nay */}
       {remindNow.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-4">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-amber-700"><BellRing size={16} /> Cần nhắc hôm nay ({remindNow.length})</div>
           <div className="flex flex-wrap gap-2">
             {remindNow.map((r) => (

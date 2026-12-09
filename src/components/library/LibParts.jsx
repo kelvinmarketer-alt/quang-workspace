@@ -234,7 +234,7 @@ export function EditDocModal({ id, folders, onClose, onSaved }) {
           {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
-            <button type="button" disabled={saving || !doc} onClick={save} className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : "Lưu"}</button>
+            <button type="button" disabled={saving || !doc} onClick={save} className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : "Lưu"}</button>
           </div>
         </div>
       )}
@@ -275,7 +275,7 @@ export function PasteModal({ folders, defaultFolder, defaultCustomer, onClose, o
         {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
-          <button type="button" disabled={saving} onClick={save} className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : "Tạo tài liệu"}</button>
+          <button type="button" disabled={saving} onClick={save} className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : "Tạo tài liệu"}</button>
         </div>
       </div>
     </Modal>
@@ -315,7 +315,7 @@ export function FolderModal({ mode, folder, parentId, folders, onClose, onSaved 
         {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
-          <button type="button" disabled={saving} onClick={save} className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : mode === "edit" ? "Lưu" : "Tạo thư mục"}</button>
+          <button type="button" disabled={saving} onClick={save} className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? "Đang lưu…" : mode === "edit" ? "Lưu" : "Tạo thư mục"}</button>
         </div>
       </div>
     </Modal>

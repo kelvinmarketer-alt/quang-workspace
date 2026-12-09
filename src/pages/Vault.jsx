@@ -16,7 +16,7 @@ const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 const TYPES = {
   app: {
     label: "Ứng dụng", icon: KeyRound, tone: "indigo", emoji: "🔑",
-    grad: "from-indigo-500 to-violet-500",
+    grad: "from-indigo-500 to-indigo-600",
     fields: [
       ["username", "Tài khoản / Email", false],
       ["password", "Mật khẩu", true],
@@ -26,7 +26,7 @@ const TYPES = {
   },
   card: {
     label: "Thẻ", icon: CreditCard, tone: "violet", emoji: "💳",
-    grad: "from-violet-500 to-fuchsia-500",
+    grad: "from-indigo-500 to-indigo-600",
     fields: [
       ["holder", "Chủ thẻ", false],
       ["number", "Số thẻ", true],
@@ -37,7 +37,7 @@ const TYPES = {
   },
   bank: {
     label: "Thanh toán", icon: Landmark, tone: "emerald", emoji: "🏦",
-    grad: "from-emerald-500 to-teal-500",
+    grad: "from-indigo-500 to-indigo-600",
     fields: [
       ["holder", "Chủ tài khoản", false],
       ["number", "Số tài khoản", false],
@@ -230,7 +230,7 @@ function VaultBatchModal({ startType = "app", onClose, onSave }) {
           <button onClick={addRow} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 py-2.5 text-sm font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600"><Plus size={15} /> Thêm dòng</button>
         </div>
         <div className="border-t border-slate-100 p-4">
-          <button onClick={save} disabled={!valid.length} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">Lưu tất cả ({valid.length})</button>
+          <button onClick={save} disabled={!valid.length} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">Lưu tất cả ({valid.length})</button>
         </div>
       </div>
     </div>
@@ -293,7 +293,7 @@ function VaultAiModal({ onClose, onAdd }) {
             </div>
           )}
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" placeholder="Ghi chú cho AI (tuỳ chọn)…" />
-          <button onClick={analyze} disabled={loading || !hasKey || !img} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">
+          <button onClick={analyze} disabled={loading || !hasKey || !img} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40">
             {loading ? <><Loader2 size={16} className="animate-spin" /> Đang đọc ảnh…</> : <><Sparkles size={16} /> Đọc ảnh bằng AI</>}
           </button>
           <div className="text-center text-[11px] text-slate-400">Tự dùng AI mạnh (gpt-4o) để đọc chuẩn — vẫn nên <b>kiểm tra lại mật khẩu/số thẻ</b> trước khi lưu.</div>
@@ -441,13 +441,13 @@ function PinUnlock({ onUnlock }) {
   return (
     <Card>
       <form onSubmit={go} className="mx-auto max-w-xs py-10 text-center">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white"><LockKeyhole size={26} /></div>
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-indigo-600 text-white"><LockKeyhole size={26} /></div>
         <div className="mt-3 text-base font-extrabold text-slate-800">Kho Tài khoản & Thẻ đang khoá</div>
         <div className="mt-1 text-xs text-slate-400">Nhập mã PIN để mở. Tự khoá lại khi không dùng hoặc rời app quá {loadIdle()} phút.</div>
         <input id="vault-pin" autoFocus type="password" autoComplete="off" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Mã PIN" className="mt-4 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-center text-lg tracking-[0.4em]" />
         {err && <div className="mt-2 text-sm font-bold text-rose-600">{err}</div>}
         {wait > 0 && <div className="mt-1 text-xs font-bold text-amber-600">Thử lại sau {Math.ceil(wait / 1000)} giây</div>}
-        <button disabled={busy || !pin || wait > 0} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />} Mở khoá</button>
+        <button disabled={busy || !pin || wait > 0} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">{busy ? <Loader2 size={15} className="animate-spin" /> : <Unlock size={15} />} Mở khoá</button>
       </form>
     </Card>
   );
@@ -579,7 +579,7 @@ export default function Vault() {
       {/* Nút THÊM đặt trên đầu (giống các mục khác) */}
       {canW && (
         <div className="flex gap-2">
-          <button onClick={() => setModal({ type: tab === "all" ? "app" : tab })} className="flex flex-[1.3] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">
+          <button onClick={() => setModal({ type: tab === "all" ? "app" : tab })} className="flex flex-[1.3] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">
             <Plus size={15} /> Thêm
           </button>
           <button onClick={() => setBatch(true)} className="flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">
@@ -594,7 +594,7 @@ export default function Vault() {
       {/* Tabs loại */}
       <div className="grid grid-cols-4 gap-1.5">
         {TABS.map(([k, lbl]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-xl py-2 text-[12px] font-bold transition ${tab === k ? "bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "bg-white text-slate-500 hover:text-slate-800"}`}>
+          <button key={k} onClick={() => setTab(k)} className={`rounded-xl py-2 text-[12px] font-bold transition ${tab === k ? "bg-indigo-600 text-white shadow" : "bg-white text-slate-500 hover:text-slate-800"}`}>
             {lbl}<span className="ml-1 opacity-70">{counts[k] || 0}</span>
           </button>
         ))}
@@ -635,7 +635,7 @@ export default function Vault() {
                   <LockKeyhole size={22} className="mx-auto text-indigo-500" />
                   <div className="mt-1.5 text-sm font-extrabold text-slate-800">Đã tự khoá do không dùng</div>
                   <div className="mt-0.5 text-[11.5px] text-slate-400">Các giá trị đang hiện đã được ẩn lại.</div>
-                  <button type="button" onClick={() => setSoftLocked(false)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white"><Unlock size={15} /> Mở khoá</button>
+                  <button type="button" onClick={() => setSoftLocked(false)} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white"><Unlock size={15} /> Mở khoá</button>
                 </div>
               </div>
             </div>

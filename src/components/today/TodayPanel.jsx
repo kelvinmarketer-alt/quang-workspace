@@ -156,7 +156,7 @@ export default function TodayPanel() {
   return (
     <Card>
       <div className="mb-3 flex items-center gap-2">
-        <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-lg shadow-amber-500/30"><Sun size={16} /></div>
+        <div className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-600 text-white"><Sun size={16} /></div>
         <h2 className="flex-1 text-base font-extrabold tracking-tight text-slate-900">Hôm nay</h2>
         <span className="text-[11px] font-semibold text-slate-400">{fmtDateVI(new Date())}</span>
       </div>

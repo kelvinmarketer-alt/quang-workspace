@@ -98,7 +98,7 @@ export function Sw3SetupForm({ initial, onStart, onCancel, onLegacy, follow }) {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{field("capital", "Vốn ảo", 100, "$")}{field("riskPct", "Rủi ro / lệnh", 0.25, "%")}{field("maxOpen", "Tối đa lệnh mở")}{field("maxLev", "Đòn bẩy tối đa", 1, "x")}</div>
         <div className="flex gap-2">
           {onCancel && <button onClick={onCancel} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600">Huỷ</button>}
-          <button disabled={!ok} onClick={() => onStart({ startAt: Date.now() - days * 86400000, cfg: { strategy: "sw3", coins: c.coins, capital: c.capital, riskPct: c.riskPct, maxOpen: c.maxOpen, maxLev: c.maxLev, ...(v === "D" ? { sw: { entry: "lim" }, riskByCoin: c.riskByCoin } : {}) }, createdAt: Date.now() })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Play size={15} /> Bắt đầu chạy demo {v === "D" ? "phương án D" : "SW3"}</button>
+          <button disabled={!ok} onClick={() => onStart({ startAt: Date.now() - days * 86400000, cfg: { strategy: "sw3", coins: c.coins, capital: c.capital, riskPct: c.riskPct, maxOpen: c.maxOpen, maxLev: c.maxLev, ...(v === "D" ? { sw: { entry: "lim" }, riskByCoin: c.riskByCoin } : {}) }, createdAt: Date.now() })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Play size={15} /> Bắt đầu chạy demo {v === "D" ? "phương án D" : "SW3"}</button>
         </div>
       </div>
     </Card>
@@ -164,7 +164,7 @@ export function LegacySetupForm({ initial, onStart, onCancel, follow, onSw3 }) {
         </div>
         <div className="flex gap-2">
           {onCancel && <button onClick={onCancel} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600">Huỷ</button>}
-          <button disabled={!ok} onClick={() => onStart({ startAt: Date.now() - days * 86400000, cfg: c, createdAt: Date.now() })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Play size={15} /> Bắt đầu chạy demo</button>
+          <button disabled={!ok} onClick={() => onStart({ startAt: Date.now() - days * 86400000, cfg: c, createdAt: Date.now() })} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Play size={15} /> Bắt đầu chạy demo</button>
         </div>
       </div>
     </Card>

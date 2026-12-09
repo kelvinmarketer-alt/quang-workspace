@@ -34,7 +34,7 @@ function Delta({ cur, prev }) {
 }
 
 function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
-  const TONES = { indigo: "from-indigo-500 to-violet-500 shadow-indigo-500/30", emerald: "from-emerald-500 to-teal-500 shadow-emerald-500/30", sky: "from-sky-500 to-cyan-500 shadow-sky-500/30", rose: "from-rose-500 to-pink-500 shadow-rose-500/30" };
+  const TONES = { indigo: "from-indigo-500 to-indigo-600", emerald: "from-indigo-500 to-indigo-600", sky: "from-indigo-500 to-indigo-600", rose: "from-indigo-500 to-indigo-600" };
   return (
     <div className="card p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
@@ -47,7 +47,7 @@ function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
           {compare && (prev ? <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Delta cur={value} prev={prev} /><span className="text-[11px] text-slate-400">kỳ trước {formatShort(prev)}</span></div>
             : <div className="mt-1 text-[11px] text-slate-400">kỳ trước chưa có số</div>)}
         </div>
-        <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-lg sm:h-11 sm:w-11 ${TONES[tone]}`}><Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" /></div>
+        <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white sm:h-11 sm:w-11 ${TONES[tone]}`}><Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" /></div>
       </div>
     </div>
   );
@@ -63,7 +63,7 @@ function Waterfall({ rev, gp, op, opN, net, prevNet }) {
       { l: "= Lợi nhuận gộp", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" },
     ] : [{ l: "Thu nhập (lương)", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" }]),
     { l: `− Chi vận hành (${opN} khoản)`, v: -op, left: Math.max(0, net), w: op, c: "from-rose-300 to-rose-500", t: "text-rose-500" },
-    { l: "= Lợi nhuận ròng", v: net, left: 0, w: Math.max(0, net), c: "from-sky-400 to-indigo-500", t: "text-indigo-600", end: true },
+    { l: "= Lợi nhuận ròng", v: net, left: 0, w: Math.max(0, net), c: "from-indigo-500 to-indigo-600", t: "text-indigo-600", end: true },
   ];
   return (
     <Card>

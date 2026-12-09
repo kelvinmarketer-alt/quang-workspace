@@ -61,7 +61,7 @@ export function SpendCatManager({ cats, onAdd, onUpdate, onDelete, onClose }) {
           <div className="flex items-center gap-2">
             <button onClick={() => setColor(next(color))} title="Bấm để đổi màu" className={`h-8 w-8 shrink-0 rounded-full ${TONE_BG[color]}`} />
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên danh mục mới…" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { onAdd({ name: name.trim(), color, note: note.trim() }); setName(""); setNote(""); } }} />
-            <button onClick={() => { if (name.trim()) { onAdd({ name: name.trim(), color, note: note.trim() }); setName(""); setNote(""); } }} className="flex shrink-0 items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-2 text-sm font-bold text-white"><Plus size={14} /> Thêm</button>
+            <button onClick={() => { if (name.trim()) { onAdd({ name: name.trim(), color, note: note.trim() }); setName(""); setNote(""); } }} className="flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-bold text-white"><Plus size={14} /> Thêm</button>
           </div>
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ghi chú (tuỳ chọn) — gồm những khoản gì…" className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs" />
           <p className="mt-2 text-[11px] text-slate-400">Sửa tên/ghi chú trực tiếp · bấm chấm màu để đổi màu.</p>
@@ -96,7 +96,7 @@ export function FundModal({ initial, onClose, onSave }) {
           <input type="number" min="0" max="100" value={f.percent} onChange={(e) => set("percent", e.target.value)} className={inputCls} placeholder="VD: 30" /></label>
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="Mục đích của quỹ" /></label>
-        <button onClick={() => { if (f.name.trim()) { onSave({ ...f, name: f.name.trim(), percent: Math.min(100, Math.max(0, Number(f.percent) || 0)) }); onClose(); } }} disabled={!f.name.trim()} className="w-full disabled:opacity-40 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu quỹ</button>
+        <button onClick={() => { if (f.name.trim()) { onSave({ ...f, name: f.name.trim(), percent: Math.min(100, Math.max(0, Number(f.percent) || 0)) }); onClose(); } }} disabled={!f.name.trim()} className="w-full disabled:opacity-40 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu quỹ</button>
       </div>
     </div>
   );
@@ -155,7 +155,7 @@ export function TxModal({ fund, type, cats, onManage, onClose, onSave }) {
         </div>
         <div className="border-t border-slate-100 p-4">
           {valid.length > 0 && <div className="mb-2 text-center text-xs font-bold text-slate-500">{valid.length} khoản · tổng <span className={isIn ? "text-emerald-600" : "text-rose-600"}>{isIn ? "+" : "−"}{formatShort(total)}</span>{hasBal && <span className={over ? "text-rose-600" : ""}> · {over ? `⚠ vượt số dư ${formatShort(total - fund.balance)}` : `còn ${formatShort(fund.balance - total)}`}</span>}</div>}
-          <button onClick={save} disabled={!valid.length} className={`w-full rounded-xl py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40 ${isIn ? "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-emerald-500/30" : "bg-gradient-to-r from-rose-500 to-pink-500 shadow-rose-500/30"}`}>Lưu {valid.length || ""} khoản {isIn ? "nạp" : "chi"}</button>
+          <button onClick={save} disabled={!valid.length} className={`w-full rounded-xl py-2.5 text-sm font-bold text-white shadow-lg disabled:opacity-40 ${isIn ? "bg-indigo-600 shadow-emerald-500/30" : "bg-rose-600 shadow-rose-500/30"}`}>Lưu {valid.length || ""} khoản {isIn ? "nạp" : "chi"}</button>
         </div>
       </div>
     </div>
@@ -200,7 +200,7 @@ export function TxEditModal({ tx, fund, cats, onManage, onClose, onSave }) {
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="Nội dung giao dịch" /></label>
         {!isXfer && !isIn && <div className="mb-4"><SpendCatPicker cats={cats} value={f.cat} onChange={(v) => set("cat", v)} onManage={onManage} /></div>}
-        <button onClick={save} disabled={num(f.amount) <= 0} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Lưu thay đổi</button>
+        <button onClick={save} disabled={num(f.amount) <= 0} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">Lưu thay đổi</button>
       </div>
     </div>
   );
@@ -272,7 +272,7 @@ export function TransferModal({ funds, initialFrom, onClose, onSave }) {
               <span>{over ? `⚠ Vượt số dư ${formatShort(total - balance)}` : `Còn lại ${formatShort(balance - total)}`}</span>
             </div>
           )}
-          <button disabled={!valid.length} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">
+          <button disabled={!valid.length} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
             <ArrowLeftRight size={16} /> Chuyển {valid.length || ""} khoản
           </button>
         </div>
@@ -314,7 +314,7 @@ export function ScheduleModal({ initial, funds, onClose, onSave }) {
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span>
           <input value={f.note} onChange={(e) => set("note", e.target.value)} className={inputCls} placeholder="VD: trích đầu tư định kỳ" /></label>
         {f.fromId === f.toId && <div className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">Chọn 2 quỹ khác nhau.</div>}
-        <button disabled={bad} onClick={() => { if (!bad) { onSave({ ...f, amount: num(f.amount), note: f.note.trim() }); onClose(); } }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">
+        <button disabled={bad} onClick={() => { if (!bad) { onSave({ ...f, amount: num(f.amount), note: f.note.trim() }); onClose(); } }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
           <Repeat size={16} /> Lưu lịch
         </button>
       </div>
@@ -364,7 +364,7 @@ export function AllocateModal({ funds, defaultAmount, maxAmount, onClose, onSave
           <span>Đã chia {formatShort(allocated)} / còn {formatShort(cap)}</span>
           <span>{over ? "Vượt quỹ công ty!" : allocated === total ? "Khớp ✓" : `Lệch ${formatShort(Math.abs(total - allocated))}`}</span>
         </div>
-        <button disabled={over || allocated <= 0} onClick={() => { const entries = funds.map((f) => ({ fundId: f.id, amount: Number(rows[f.id]) || 0 })); if (!over && entries.some((e) => e.amount > 0)) { onSave(entries, date, `Phân bổ ${monthLabel(date)}`); onClose(); } }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Phân bổ ra các quỹ</button>
+        <button disabled={over || allocated <= 0} onClick={() => { const entries = funds.map((f) => ({ fundId: f.id, amount: Number(rows[f.id]) || 0 })); if (!over && entries.some((e) => e.amount > 0)) { onSave(entries, date, `Phân bổ ${monthLabel(date)}`); onClose(); } }} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">Phân bổ ra các quỹ</button>
       </div>
     </div>
   );
@@ -502,7 +502,7 @@ export function ExpenseImageModal({ fund, apiKey, aiReady, model, cats, onManage
           <button
             disabled={!valid.length || reading}
             onClick={() => { onSave(valid.map((it) => ({ fundId: fund.id, amount: num(it.amount), date: it.date, type: it.type === "in" ? "in" : "out", note: (it.note || "").trim() || (it.type === "in" ? "Nạp (từ ảnh)" : "Chi (từ ảnh)"), ...(it.type === "in" ? {} : { cat: it.cat || "" }) }))); onClose(); }}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"
           >
             {reading ? <><Loader2 size={16} className="animate-spin" /> Đang đọc ảnh…</> : <>Ghi {valid.length || ""} giao dịch</>}
           </button>

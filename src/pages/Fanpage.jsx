@@ -257,7 +257,7 @@ function Detail({ owner, p, sum, R, tick, onBack, onHide, aiState, setAiState, a
         <Card className="!p-3">
           <div className="flex items-center gap-2">
             <Sparkles size={15} className="text-violet-500" /><span className="text-[14px] font-extrabold">AI phân tích</span>
-            <button onClick={runAi} disabled={!det || !c || ai?.busy || !aiReady} className="ml-auto flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">
+            <button onClick={runAi} disabled={!det || !c || ai?.busy || !aiReady} className="ml-auto flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">
               {ai?.busy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : ai?.r ? "Phân tích lại" : "Phân tích"}
             </button>
           </div>

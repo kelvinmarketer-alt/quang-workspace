@@ -236,7 +236,7 @@ export default function LibraryPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-lg shadow-indigo-500/25"><LibraryIcon size={22} /></div>
+          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-indigo-600 text-white"><LibraryIcon size={22} /></div>
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Kho tài liệu</h1>
             <div className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-400">{state === "ok" ? <>
@@ -259,7 +259,7 @@ export default function LibraryPage() {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setFolderModal({ mode: "new", parentId: realFolder })} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FolderPlus size={16} /> Thư mục mới</button>
             <button type="button" onClick={() => setPasteOpen(true)} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FilePlus2 size={16} /> Dán nội dung</button>
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className={`${headerBtn} bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow-lg shadow-indigo-500/25 disabled:opacity-60`}><Upload size={16} /> Tải file lên</button>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className={`${headerBtn} bg-indigo-600 text-white disabled:opacity-60`}><Upload size={16} /> Tải file lên</button>
             <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Chọn file tải lên" onChange={(e) => { const fl = [...e.target.files]; e.target.value = ""; upload(fl); }} />
           </div>
         )}
@@ -402,7 +402,7 @@ export default function LibraryPage() {
                 ) : docs.length === 0 ? (
                   <><div className="mt-3 text-[15px] font-extrabold text-slate-800">{readOnly ? "Chưa có tài liệu nào dành cho bạn" : "Kho đang trống"}</div>
                     <div className="mx-auto mt-1 max-w-md text-[13px] leading-relaxed text-slate-500">Tải file báo cáo HTML, ghi chú Markdown hoặc văn bản vào đây — bấm "Tải file lên" hoặc kéo thả file vào trang. Tạo thư mục để nhóm theo từng mảng kiến thức.</div>
-                    {!readOnly && <button type="button" onClick={() => fileRef.current?.click()} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2.5 text-[13px] font-bold text-white"><Upload size={15} /> Tải file đầu tiên</button>}</>
+                    {!readOnly && <button type="button" onClick={() => fileRef.current?.click()} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-[13px] font-bold text-white"><Upload size={15} /> Tải file đầu tiên</button>}</>
                 ) : (
                   <><div className="mt-3 text-[15px] font-extrabold text-slate-800">Thư mục này chưa có tài liệu</div><div className="mt-1 text-[13px] text-slate-500">Tải file lên, hoặc kéo tài liệu từ thư mục khác sang.</div></>
                 )}

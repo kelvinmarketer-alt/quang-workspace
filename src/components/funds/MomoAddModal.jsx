@@ -35,7 +35,7 @@ export default function MomoAddModal({ existing = [], onClose, onSave }) {
           </label>
           <p className="text-[11px] leading-relaxed text-slate-400">MoMo không gửi tin biến động số dư nên sếp cập nhật số dư bằng nút <b>Cập nhật số dư</b> trên thẻ quỹ. Số dư này tự cộng vào trang Tài sản.</p>
         </div>
-        <button onClick={save} aria-disabled={!ok} className={`mt-4 w-full rounded-xl bg-gradient-to-r from-fuchsia-500 to-pink-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-pink-500/30 ${ok ? "" : "opacity-50"}`}>Thêm quỹ</button>
+        <button onClick={save} aria-disabled={!ok} className={`mt-4 w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white ${ok ? "" : "opacity-50"}`}>Thêm quỹ</button>
       </div>
     </div>
   );

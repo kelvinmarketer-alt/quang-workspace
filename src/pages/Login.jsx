@@ -88,7 +88,7 @@ export default function Login() {
 
           {msg && <div className={`rounded-xl px-3 py-2 text-xs font-semibold ${msg.t === "err" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>{msg.m}</div>}
 
-          <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-60">
+          <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-60">
             {busy && <Loader2 size={16} className="animate-spin" />} {mode === "in" ? "Đăng nhập" : "Tạo tài khoản"}
           </button>
         </form>

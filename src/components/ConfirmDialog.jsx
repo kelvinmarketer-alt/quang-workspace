@@ -49,7 +49,7 @@ export function ConfirmHost() {
         {q.input && <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={200} placeholder={typeof q.input === "string" ? q.input : "Ghi chú (không bắt buộc)"} className="mt-3 w-full resize-none rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-300" />}
         <div className="mt-4 flex gap-2">
           <button ref={cancelRef} onClick={() => done(false)} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
-          <button ref={okRef} onClick={() => done(true)} className={`flex-1 rounded-xl py-2.5 text-sm font-bold text-white ${danger ? "bg-rose-600 hover:bg-rose-700" : "bg-gradient-to-r from-indigo-500 to-sky-500"}`}>{okText}</button>
+          <button ref={okRef} onClick={() => done(true)} className={`flex-1 rounded-xl py-2.5 text-sm font-bold text-white ${danger ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600"}`}>{okText}</button>
         </div>
       </div>
     </div>

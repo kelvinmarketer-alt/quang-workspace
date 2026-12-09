@@ -41,7 +41,7 @@ export default function DashLayoutDialog({ layout, avail, labels = {}, onSave, o
           <button disabled={isDflt(l)} onClick={() => setL(withDefaults(normalizeLayout(null)))} className="inline-flex items-center gap-1 rounded-xl px-3 py-2.5 text-[13px] font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-40"><RotateCcw size={14} /> Mặc định</button>
           <div className="flex flex-1 gap-2">
             <button onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50">Huỷ</button>
-            <button onClick={() => onSave(l)} className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white">Lưu</button>
+            <button onClick={() => onSave(l)} className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu</button>
           </div>
         </div>
       </div>

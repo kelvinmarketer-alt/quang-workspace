@@ -38,7 +38,7 @@ export function ShareModal({ doc, share, onClose, onChanged }) {
             <label className={labelCls} htmlFor="lib-share-days">Thời hạn link</label>
             <select id="lib-share-days" className={inputCls} value={days} onChange={(e) => setDays(e.target.value)}>{SHARE_EXPIRY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           </div>
-          <button type="button" onClick={create} disabled={busy} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2.5 font-bold text-white disabled:opacity-60">{busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />} Tạo link chia sẻ</button>
+          <button type="button" onClick={create} disabled={busy} className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 font-bold text-white disabled:opacity-60">{busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />} Tạo link chia sẻ</button>
         </> : <>
           {expired && <div className="rounded-xl bg-amber-50 px-3 py-2 font-semibold text-amber-800">Link đã hết hạn — người nhận không mở được. Chọn lại thời hạn bên dưới để dùng tiếp.</div>}
           <div>
@@ -151,7 +151,7 @@ export function ChatPanel({ docs, folders, customers = [], scope, setScope, onOp
           </div>
         )}
         {msgs.map((m) => m.role === "user" ? (
-          <div key={m.id} className="flex justify-end"><div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gradient-to-r from-indigo-500 to-sky-500 px-3.5 py-2 text-[14px] text-white">{m.content}</div></div>
+          <div key={m.id} className="flex justify-end"><div className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2 text-[14px] text-white">{m.content}</div></div>
         ) : m.role === "error" ? (
           <div key={m.id} className="rounded-2xl bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-600">{m.content}</div>
         ) : (
@@ -182,7 +182,7 @@ export function ChatPanel({ docs, folders, customers = [], scope, setScope, onOp
         <textarea value={q} rows={2} onChange={(e) => setQ(e.target.value)} aria-label="Câu hỏi"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder={`Hỏi về ${info.label.toLowerCase()}… (Enter để gửi, Shift+Enter xuống dòng)`} className={`${inputCls} min-h-[44px] flex-1 resize-none`} maxLength={2000} />
-        <button type="button" onClick={() => send()} disabled={busy || !q.trim()} aria-label="Gửi câu hỏi" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 text-white disabled:opacity-40"><Send size={18} /></button>
+        <button type="button" onClick={() => send()} disabled={busy || !q.trim()} aria-label="Gửi câu hỏi" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white disabled:opacity-40"><Send size={18} /></button>
       </div>
     </Card>
   );

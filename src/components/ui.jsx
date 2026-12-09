@@ -15,13 +15,8 @@ export function SectionTitle({ children, action }) {
   );
 }
 
-const TONES = {
-  indigo: "from-indigo-500 to-violet-500 shadow-indigo-500/30",
-  sky: "from-sky-500 to-cyan-500 shadow-sky-500/30",
-  emerald: "from-emerald-500 to-teal-500 shadow-emerald-500/30",
-  amber: "from-amber-500 to-orange-500 shadow-amber-500/30",
-  rose: "from-rose-500 to-pink-500 shadow-rose-500/30",
-};
+// 09/12 (đợt 3): bỏ bảng 5 gradient — `tone` của StatCard giữ để không vỡ chỗ gọi, không còn đổi màu
+
 
 // Số tiền tự vừa ô: đủ chỗ thì hiện đầy đủ "886.003.879 đ", hẹp (điện thoại, iPad, laptop nhỏ) thì tự rút gọn "886 tr" —
 // KHÔNG BAO GIỜ ngắt dòng giữa con số. Rê chuột / giữ ngón tay để xem số đầy đủ.
@@ -59,7 +54,7 @@ export function StatCard({ icon: Icon, label, value, sub, tone = "indigo", money
           </div>
           {sub && <div className="mt-0.5 truncate text-[11px] font-medium text-slate-400 sm:mt-1 sm:text-[12px]">{sub}</div>}
         </div>
-        <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-lg sm:h-11 sm:w-11 ${TONES[tone]}`}>
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-11 sm:w-11">{/* 09/12 (đợt 3): ô icon 1 màu nhấn — trước 5 gradient tím/xanh/lục/cam/hồng theo `tone` */}
           <Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" />
         </div>
       </div>

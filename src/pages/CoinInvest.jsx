@@ -68,7 +68,7 @@ function CoinModal({ initial, onClose, onSave }) {
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">Số lượng</span><input value={f.qty} onChange={set("qty")} inputMode="decimal" className={inputCls} placeholder="0,5" />{hint(f.qty)}</label>
           <label className="block text-sm"><span className="mb-1 block font-semibold text-slate-600">Giá vốn ($/coin)</span><input value={f.buyPrice} onChange={set("buyPrice")} inputMode="decimal" className={inputCls} placeholder="60.000" />{hint(f.buyPrice)}</label>
         </div>
-        <button onClick={() => { if ((f.symbol || "").trim()) { onSave({ symbol: f.symbol.trim().toUpperCase(), qty: n(f.qty), buyPrice: n(f.buyPrice) }); onClose(); } }} className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-amber-500/30">Lưu</button>
+        <button onClick={() => { if ((f.symbol || "").trim()) { onSave({ symbol: f.symbol.trim().toUpperCase(), qty: n(f.qty), buyPrice: n(f.buyPrice) }); onClose(); } }} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu</button>
       </div>
     </div>
   );
@@ -167,7 +167,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
   return (
     <Card className="!p-3">
       <div className="flex items-center gap-2.5 sm:gap-3">
-        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-[12px] font-extrabold text-white sm:h-10 sm:w-10 sm:text-[13px]">{(r.symbol || "?").slice(0, 4)}</div>
+        <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-600 text-[12px] font-extrabold text-white sm:h-10 sm:w-10 sm:text-[13px]">{(r.symbol || "?").slice(0, 4)}</div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <span className="truncate font-extrabold text-slate-800">{r.symbol}</span>
@@ -379,7 +379,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Tổng quan: tài sản Binance (Spot + Earn + Futures) — coin nhập tay tách riêng */}
-      <div className="overflow-hidden rounded-none bg-gradient-to-br from-slate-900 to-amber-900/80 p-4 text-white shadow-xl sm:rounded-2xl sm:p-5">
+      <div className="overflow-hidden rounded-none bg-gradient-to-br from-slate-900 to-indigo-900 p-4 text-white shadow-xl sm:rounded-2xl sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-amber-200"><Coins size={14} /> {isOwner ? "Tổng tài sản Binance" : "Danh mục coin (nhập tay)"}</div>
@@ -514,7 +514,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
       {rowsCount === 0 ? (
         isOwner && wErr && !syncing ? (
           // Đồng bộ lỗi → báo lỗi + nút thử lại thay vì kẹt "Đang tải…"
-          <Card><div className="py-10 text-center"><AlertTriangle size={28} className="mx-auto text-amber-400" /><div className="mt-2 text-sm font-bold text-slate-600">Không tải được ví Binance</div><div className="mx-auto mt-1 max-w-sm break-words text-xs text-slate-400">{wErr}</div><button onClick={() => { syncBinance(); loadPrices(); }} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-sm font-bold text-white shadow"><RefreshCw size={14} /> Thử lại</button></div></Card>
+          <Card><div className="py-10 text-center"><AlertTriangle size={28} className="mx-auto text-amber-400" /><div className="mt-2 text-sm font-bold text-slate-600">Không tải được ví Binance</div><div className="mx-auto mt-1 max-w-sm break-words text-xs text-slate-400">{wErr}</div><button onClick={() => { syncBinance(); loadPrices(); }} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow"><RefreshCw size={14} /> Thử lại</button></div></Card>
         ) : (
           <Card><div className="py-12 text-center"><Coins size={28} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">{isOwner && (syncing || wallet == null) ? "Đang tải ví Binance…" : "Chưa có coin"}</div><div className="mt-1 text-xs text-slate-400">{isOwner ? "Số dư & giá vốn tự đồng bộ từ Binance." : "Bạn chỉ có quyền xem."}</div></div></Card>
         )

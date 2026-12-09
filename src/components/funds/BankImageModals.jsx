@@ -138,7 +138,7 @@ export function BankBalanceImageModal({ accounts, settings, onClose, onSaved, se
       sub="Chụp màn hình danh sách tài khoản / quỹ trên app Techcombank. AI đọc số dư và tự ghép đúng quỹ, sếp xem lại rồi lưu."
       onClose={onClose}
       footer={
-        <button disabled={!ready.length || reading || saving} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">
+        <button disabled={!ready.length || reading || saving} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
           {reading ? <><Loader2 size={16} className="animate-spin" /> Đang đọc ảnh…</> : saving ? <><Loader2 size={16} className="animate-spin" /> Đang lưu…</> : <>Lưu số dư {ready.length || ""} quỹ</>}
         </button>
       }
@@ -268,7 +268,7 @@ export function BankTxImageModal({ accounts, txs, tail, cats, settings, onManage
               <span className="font-semibold text-slate-400">số dư quỹ tự cộng/trừ theo</span>
             </div>
           )}
-          <button disabled={!valid.length || reading || saving} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">
+          <button disabled={!valid.length || reading || saving} onClick={save} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
             {reading ? <><Loader2 size={16} className="animate-spin" /> Đang đọc ảnh…</> : saving ? <><Loader2 size={16} className="animate-spin" /> Đang ghi…</> : <>Ghi {valid.length || ""} giao dịch</>}
           </button>
         </>

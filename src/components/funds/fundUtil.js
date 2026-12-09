@@ -2,7 +2,7 @@
 
 
 export const TONE_BG = { indigo: "bg-indigo-500", emerald: "bg-emerald-500", rose: "bg-rose-500", sky: "bg-sky-500", amber: "bg-amber-500", violet: "bg-violet-500", teal: "bg-teal-500", pink: "bg-pink-500" };
-export const TONE_GRAD = { indigo: "from-indigo-500 to-violet-500", emerald: "from-emerald-500 to-teal-500", rose: "from-rose-500 to-pink-500", sky: "from-sky-500 to-cyan-500", amber: "from-amber-500 to-orange-500", violet: "from-violet-500 to-purple-500", teal: "from-teal-500 to-emerald-500", pink: "from-pink-500 to-rose-500" };
+export const TONE_GRAD = { indigo: "from-indigo-500 to-indigo-600", emerald: "from-indigo-500 to-indigo-600", rose: "from-indigo-500 to-indigo-600", sky: "from-indigo-500 to-indigo-600", amber: "from-indigo-500 to-indigo-600", violet: "from-indigo-500 to-indigo-600", teal: "from-indigo-500 to-indigo-600", pink: "from-indigo-500 to-indigo-600" };
 export const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 export const num = (v) => Number(String(v ?? "").replace(/[^\d]/g, "")) || 0;
 export const monthLabel = (iso) => { const [y, m] = (iso || "").split("-"); return m ? `T${Number(m)}/${y}` : ""; };

@@ -196,7 +196,7 @@ export default function Ads() {
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles size={16} className="text-violet-500" />
             <span className="text-sm font-extrabold">AI phân tích nhóm {group === "conv" ? "Chuyển đổi" : "Thương hiệu"}</span>
-            <button onClick={runAi} disabled={ai.busy || !data || stale} className="ml-auto rounded-xl bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">{ai.busy ? "Đang phân tích…" : ai.text ? "Phân tích lại" : "Phân tích"}</button>
+            <button onClick={runAi} disabled={ai.busy || !data || stale} className="ml-auto rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">{ai.busy ? "Đang phân tích…" : ai.text ? "Phân tích lại" : "Phân tích"}</button>
           </div>
           {ai.err && <div className="mt-2 text-xs text-rose-600">{ai.err}</div>}
           {!ai.text && !ai.busy && !ai.err && <div className="mt-2 text-xs text-slate-400">AI đọc bảng chấm điểm bên dưới (số đã tính sẵn, không tự đoán) và đưa ra việc cần làm cụ thể cho từng chiến dịch.</div>}

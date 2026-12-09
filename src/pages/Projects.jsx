@@ -176,7 +176,7 @@ export function ProjectModal({ initial, customers, onClose, onSave }) {
           }
           onClose();
         }}
-        className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">
+        className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">
         {editing ? "Lưu" : "Tạo dự án"}
       </button>
       </div>
@@ -208,11 +208,11 @@ function InstModal({ salaryBase = 0, initial, dup = false, onClose, onSave }) {
       <InstallmentFields f={f} setF={setF} salaryBase={salaryBase} />
       {err && <div role="alert" className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
       {editing ? (
-        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0"><button onClick={saveClose} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu</button></div>
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0"><button onClick={saveClose} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu</button></div>
       ) : (
         <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-4 border-t border-slate-100 bg-white px-4 pb-4 pt-3 sm:static sm:mx-0 sm:mb-0 sm:border-0 sm:p-0 flex gap-2">
           <button onClick={saveMore} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-indigo-200 bg-indigo-50 py-2.5 text-sm font-bold text-indigo-600 hover:bg-indigo-100"><Plus size={15} className="shrink-0" /> <span className="truncate">Lưu & thêm tiếp</span></button>
-          <button onClick={() => { if (num(f.amount)) saveClose(); else onClose(); }} className="flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{added > 0 ? "Xong" : dup ? "Tạo đợt mới" : "Ghi lương"}</button>
+          <button onClick={() => { if (num(f.amount)) saveClose(); else onClose(); }} className="flex flex-1 items-center justify-center rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">{added > 0 ? "Xong" : dup ? "Tạo đợt mới" : "Ghi lương"}</button>
         </div>
       )}
     </Modal>

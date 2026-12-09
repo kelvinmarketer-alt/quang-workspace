@@ -29,7 +29,7 @@ export default function SharedDoc({ token }) {
   return (
     <div className="flex h-screen flex-col bg-white">
       <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-4 py-2.5 sm:px-6">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white"><FileText size={16} /></div>
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white"><FileText size={16} /></div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-extrabold text-slate-800">{state === "ok" ? doc.title : state === "loading" ? "Đang mở…" : "Tài liệu chia sẻ"}</div>
           {state === "ok" && <div className="truncate text-[11px] text-slate-400">{(KINDS[doc.kind] || KINDS.txt).label} · cập nhật {fmtDate(doc.updated_at)} · chỉ đọc</div>}

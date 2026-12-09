@@ -99,7 +99,7 @@ function ExpenseModal({ initial, onClose, onSave, onChangePlan }) {
             )}
           </div>
         )}
-        <button onClick={() => { if (!ok) return setTried(true); onSave({ ...f, name: f.name.trim(), amount: num(f.amount) }); onClose(); }} aria-disabled={!ok} className={`w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 ${ok ? "" : "cursor-not-allowed opacity-40 shadow-none"}`}>Lưu chi phí</button>
+        <button onClick={() => { if (!ok) return setTried(true); onSave({ ...f, name: f.name.trim(), amount: num(f.amount) }); onClose(); }} aria-disabled={!ok} className={`w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white ${ok ? "" : "cursor-not-allowed opacity-40 shadow-none"}`}>Lưu chi phí</button>
         {!ok && <div className={`mt-1.5 text-center text-[11px] font-semibold ${tried ? "text-rose-600" : "text-slate-400"}`}>Còn thiếu / sai: {[miss.name && "tên khoản chi", miss.amount && "số tiền", miss.date && "ngày", miss.endDate && "ngày gia hạn"].filter(Boolean).join(", ")}</div>}
       </div>
     </div>
@@ -144,7 +144,7 @@ function ExpenseBatchModal({ onClose, onSave }) {
         </div>
         <div className="border-t border-slate-100 p-4">
           {partial > 0 && <div className="mb-2 text-center text-[11px] font-semibold text-amber-600">{partial} dòng còn thiếu tên / số tiền / ngày — sẽ không được lưu</div>}
-          <button onClick={save} disabled={!valid.length} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Lưu {valid.length || ""} chi phí</button>
+          <button onClick={save} disabled={!valid.length} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">Lưu {valid.length || ""} chi phí</button>
         </div>
       </div>
     </div>
@@ -253,7 +253,7 @@ export default function Expenses() {
             {rows.length > 0 && <button onClick={toggleAll} className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 sm:flex">{allPicked ? <CheckSquare size={15} className="text-indigo-600" /> : <Square size={15} />} Chọn</button>}
             {/* điện thoại: "Chọn" bật chế độ chọn (ô tick chỉ hiện lúc này), bấm lại để thôi */}
             {canW && rows.length > 0 && <button onClick={() => { setSelMode((v) => !v); setPicked(new Set()); }} className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-bold sm:hidden ${selMode ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-600"}`}>{selMode ? <CheckSquare size={15} /> : <Square size={15} />} {selMode ? "Xong" : "Chọn"}</button>}
-            {canW && <button onClick={() => setBatch(true)} className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30"><Plus size={16} /> Thêm chi phí</button>}
+            {canW && <button onClick={() => setBatch(true)} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white"><Plus size={16} /> Thêm chi phí</button>}
           </div>
         </div>
 

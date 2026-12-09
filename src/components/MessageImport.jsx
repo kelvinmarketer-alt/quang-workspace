@@ -77,7 +77,7 @@ export default function MessageImportModal({ onClose }) {
             <button type="button" onClick={() => setText(EXAMPLE)} className="text-[12px] font-semibold text-slate-400 underline-offset-2 hover:text-indigo-600 hover:underline">Điền thử tin nhắn mẫu</button>
             {err && <div className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-600">{err}</div>}
             <div className="rounded-xl bg-slate-50 px-3 py-2 text-[11.5px] leading-snug text-slate-500">AI đọc tin nhắn rồi <b>đề xuất</b>; bạn xem lại và sửa trước khi thêm. Nội dung tin nhắn được gửi cho OpenAI để phân tích (qua máy chủ riêng của bạn), tốn khoảng vài đồng mỗi lần. Đừng dán mật khẩu hoặc số thẻ.</div>
-            <button type="button" onClick={analyze} disabled={!text.trim() || phase === "loading"} className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+            <button type="button" onClick={analyze} disabled={!text.trim() || phase === "loading"} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-50">
               {phase === "loading" ? <><Loader2 size={16} className="animate-spin" /> Đang đọc tin nhắn…</> : <><Sparkles size={16} /> Phân tích tin nhắn</>}
             </button>
           </div>
@@ -131,7 +131,7 @@ export default function MessageImportModal({ onClose }) {
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
               <button type="button" onClick={() => setPhase("input")} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-[13px] font-bold text-slate-600 hover:bg-slate-50"><ArrowLeft size={14} /> Sửa tin nhắn</button>
               <div className="ml-auto text-[12px] text-slate-500">{plan.tasks.length} việc · {plan.installments.length} đợt thu</div>
-              <button type="button" onClick={add} disabled={!total} className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Check size={16} /> Thêm {total || ""} mục</button>
+              <button type="button" onClick={add} disabled={!total} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Check size={16} /> Thêm {total || ""} mục</button>
             </div>
           </>
         )}

@@ -16,7 +16,7 @@ import CustomerDocs from "../components/CustomerDocs.jsx";
 import { jobKind } from "../lib/selectors.js";
 import { fold } from "../lib/text.js"; // bỏ dấu + chữ thường → tìm không cần gõ dấu
 
-const AVA = ["from-indigo-500 to-violet-500", "from-sky-500 to-cyan-500", "from-emerald-500 to-teal-500", "from-amber-500 to-orange-500", "from-rose-500 to-pink-500", "from-fuchsia-500 to-purple-500"];
+const AVA = ["from-indigo-500 to-indigo-600", "from-indigo-500 to-indigo-600", "from-indigo-500 to-indigo-600", "from-indigo-500 to-indigo-600", "from-indigo-500 to-indigo-600", "from-indigo-500 to-indigo-600"];
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
 const STATUS = { doing: ["amber", "Đang làm"], done: ["emerald", "Hoàn thành"], paused: ["sky", "Tạm dừng"], cancel: ["rose", "Đã huỷ"] };
 const STATUS_ORDER = { doing: 0, paused: 1, done: 2, cancel: 3 };
@@ -98,7 +98,7 @@ function CustomerModal({ initial, onClose, onSave }) {
         </button>
 
         {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
-        <button onClick={save} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">Lưu</button>
+        <button onClick={save} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">Lưu</button>
       </div>
     </div>
   );
@@ -136,7 +136,7 @@ function BulkAddModal({ existing, onClose, onSave }) {
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${inputCls} font-mono text-sm`} placeholder={"Anh Nam, 0901234567\nChị Hoa, 0912345678\nVua Đóng Gói"} autoFocus />
         <div className="mt-3 flex items-center justify-between">
           <span className="text-sm font-bold text-slate-500">Sẽ thêm <span className="text-indigo-600">{parsed.length}</span> khách{dup > 0 && <span className="font-semibold text-amber-600"> · bỏ {dup} dòng trùng (cùng tên + SĐT)</span>}</span>
-          <button onClick={() => { if (parsed.length) { onSave(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40">Thêm {parsed.length || ""}</button>
+          <button onClick={() => { if (parsed.length) { onSave(parsed); onClose(); } }} disabled={!parsed.length} className="rounded-xl bg-indigo-600 px-5 py-2 text-sm font-bold text-white disabled:opacity-40">Thêm {parsed.length || ""}</button>
         </div>
       </div>
     </div>
@@ -375,7 +375,7 @@ export default function Customers() {
                       {zl && <a href={zl} target="_blank" rel="noreferrer" className="flex items-center gap-1 rounded-lg bg-[#0068FF]/10 px-2.5 py-2 text-[11px] sm:py-1.5 font-bold text-[#0068FF] hover:bg-[#0068FF]/20"><MessageCircle size={12} /> Zalo</a>}
                       {isOwner && <BrandJump custId={c.id} from="cust" />}
                       {canW && <button onClick={async () => { const nP = c.projectCount; if (await ask(`Xoá khách "${c.name}"${nP ? ` và ${nP} dự án` : ""}?\nTài nguyên (tài khoản, mật khẩu) gắn với khách này cũng bị xoá. Có thể bấm "Hoàn tác" trong 10 giây.`)) deleteCustomer(c.id); }} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] sm:py-1.5 font-bold text-slate-600 hover:text-rose-600"><Trash2 size={12} /> Xoá</button>}
-                      {canW && <button onClick={() => setProjModal({ name: "", customerId: c.id, category: "Lương", service: "Khác", status: "doing", note: "" })} className="ml-auto flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-500 to-sky-500 px-3 py-2 text-[11px] sm:py-1.5 font-bold text-white"><FolderPlus size={13} /> Thêm dự án</button>}
+                      {canW && <button onClick={() => setProjModal({ name: "", customerId: c.id, category: "Lương", service: "Khác", status: "doing", note: "" })} className="ml-auto flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-[11px] sm:py-1.5 font-bold text-white"><FolderPlus size={13} /> Thêm dự án</button>}
                     </div>
                     {c.projectCount > 0 && <CustomerProfit projects={c.projects} customerId={c.id} open={profitOpen.has(c.id)} onToggle={() => toggleProfit(c.id)} />}
                     {isOwner && <BrandConnections customer={c} startOpen={chanOpen?.id === c.id ? chanOpen.t : 0} />}
@@ -475,7 +475,7 @@ function AddMenu({ onOne, onBulk, onAi }) {
   const item = "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-50";
   return (
     <div ref={ref} className="relative shrink-0">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-2.5 py-2 text-xs font-bold text-white shadow-lg shadow-indigo-500/30 sm:px-3.5 sm:text-sm"><Plus size={16} /> Thêm<span className="hidden sm:inline"> khách</span><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" className="flex items-center gap-1 whitespace-nowrap rounded-xl bg-indigo-600 px-2.5 py-2 text-xs font-bold text-white sm:px-3.5 sm:text-sm"><Plus size={16} /> Thêm<span className="hidden sm:inline"> khách</span><ChevronDown size={14} className={`transition ${open ? "rotate-180" : ""}`} /></button>
       {open && (
         <div role="menu" className="absolute left-0 top-full z-30 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
           <button role="menuitem" onClick={pick(onOne)} className={item}><Plus size={16} className="mt-0.5 shrink-0 text-indigo-500" /><span><span className="block text-sm font-bold text-slate-800">Thêm 1 khách</span><span className="block text-[11px] text-slate-400">Điền tên, SĐT, Zalo…</span></span></button>

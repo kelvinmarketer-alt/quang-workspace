@@ -37,7 +37,7 @@ function Delta({ cur, prev }) {
 }
 
 function Kpi({ icon: Icon, label, value, prev, compare, sub, money = true, tone = "rose" }) {
-  const TONES = { rose: "from-rose-500 to-pink-500 shadow-rose-500/30", indigo: "from-indigo-500 to-violet-500 shadow-indigo-500/30", amber: "from-amber-500 to-orange-500 shadow-amber-500/30", sky: "from-sky-500 to-cyan-500 shadow-sky-500/30" };
+  const TONES = { rose: "from-indigo-500 to-indigo-600", indigo: "from-indigo-500 to-indigo-600", amber: "from-indigo-500 to-indigo-600", sky: "from-indigo-500 to-indigo-600" };
   return (
     <div className="card p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
@@ -49,7 +49,7 @@ function Kpi({ icon: Icon, label, value, prev, compare, sub, money = true, tone 
           {compare ? <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Delta cur={value} prev={prev} /><span className="text-[11px] text-slate-400">kỳ trước {formatShort(prev)}</span></div>
             : sub ? <div className="mt-0.5 truncate text-[11px] font-medium text-slate-400">{sub}</div> : null}
         </div>
-        <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-lg sm:h-11 sm:w-11 ${TONES[tone]}`}><Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" /></div>
+        <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white sm:h-11 sm:w-11 ${TONES[tone]}`}><Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" /></div>
       </div>
     </div>
   );
@@ -97,7 +97,7 @@ function CategorizeModal({ rows, funds, cats, onAddCat, onSave, onClose }) {
         </div>
         <div className="space-y-2 border-b border-slate-100 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button onClick={autoGuess} className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-indigo-500 px-3 py-1.5 text-xs font-bold text-white shadow"><Sparkles size={13} /> Gợi ý tự động</button>
+            <button onClick={autoGuess} className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow"><Sparkles size={13} /> Gợi ý tự động</button>
             <select value={bulk} onChange={(e) => setBulk(e.target.value)} className="rounded-lg border border-slate-200 px-2 py-1.5 text-xs">
               <option value="">— chọn danh mục —</option>
               {(cats || []).map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
@@ -135,7 +135,7 @@ function CategorizeModal({ rows, funds, cats, onAddCat, onSave, onClose }) {
         </div>
         <div className="flex items-center justify-between gap-3 border-t border-slate-100 p-4">
           <span className="text-xs font-bold text-slate-500">{done}/{rows.length} đã gắn</span>
-          <button onClick={save} disabled={!done} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30 disabled:opacity-40"><Check size={16} /> Lưu{done > 0 ? ` ${done}` : ""}</button>
+          <button onClick={save} disabled={!done} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"><Check size={16} /> Lưu{done > 0 ? ` ${done}` : ""}</button>
         </div>
       </div>
     </div>
@@ -270,7 +270,7 @@ export default function FundStats() {
       </Card>
 
       {uncat.length > 0 && (
-        <button onClick={() => setCatOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-3.5 text-left transition hover:from-amber-100">
+        <button onClick={() => setCatOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-left transition hover:from-amber-100">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-400 text-white"><Tags size={18} /></span>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-extrabold text-amber-800">{uncat.length} khoản chưa phân loại · {formatShort(uncatTotal)}</div>

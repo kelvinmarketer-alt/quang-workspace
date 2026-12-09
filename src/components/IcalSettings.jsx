@@ -103,7 +103,7 @@ export default function IcalSettings() {
         <div className="space-y-3 text-[13px] leading-relaxed text-slate-600">
           <p>Đưa <b>việc cần làm, giỗ / Rằm / lễ, hạn thu tiền</b> sang <b>Lịch của iPhone hoặc Google Calendar</b> bằng một đường link. Từ đó bạn xem và nhận chuông nhắc ngay trong Lịch điện thoại, kể cả khi không mở app.</p>
           <p className="text-slate-500">Chỉ một chiều: từ app ra điện thoại. Sửa bên Lịch điện thoại không quay về app. Ai có link thì xem được lịch của bạn, nên đừng gửi link cho người lạ.</p>
-          <button type="button" disabled={busy} onClick={enable} className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2.5 text-sm font-bold text-white shadow disabled:opacity-60">{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarDays size={15} />} Bật link lịch</button>
+          <button type="button" disabled={busy} onClick={enable} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow disabled:opacity-60">{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarDays size={15} />} Bật link lịch</button>
         </div>
       )}
 

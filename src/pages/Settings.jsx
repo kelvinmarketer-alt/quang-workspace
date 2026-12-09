@@ -159,7 +159,7 @@ export default function Settings() {
     <div className="bento space-y-4 p-3 sm:p-5">
       <div role="tablist" aria-label="Mục cài đặt" className={`grid gap-1 rounded-2xl bg-white/70 p-1 shadow-sm sm:flex ${SECS.length > 4 ? "grid-cols-3" : "grid-cols-2"}`}>{/* 23/10: điện thoại = lưới thấy đủ mọi mục (trước cuộn ngang, mục đang mở bị che) */}
         {SECS.map(([k, label, Icon]) => (
-          <button key={k} type="button" role="tab" aria-selected={cur === k} onClick={() => setSec(k)} className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11.5px] font-extrabold leading-tight transition sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px] ${cur === k ? "nav-active bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow" : "text-slate-500 hover:bg-white hover:text-slate-800"}`}>
+          <button key={k} type="button" role="tab" aria-selected={cur === k} onClick={() => setSec(k)} className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11.5px] font-extrabold leading-tight transition sm:shrink-0 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-[13px] ${cur === k ? "nav-active bg-indigo-600 text-white shadow" : "text-slate-500 hover:bg-white hover:text-slate-800"}`}>
             <Icon size={15} className="shrink-0" /> {label}
           </button>
         ))}
@@ -169,7 +169,7 @@ export default function Settings() {
       <Card>
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white"><UserCircle size={22} /></div>
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white"><UserCircle size={22} /></div>
             <div className="min-w-0">
               <div className="truncate text-sm font-bold text-slate-800" title={user?.email || ""}>{user?.email || "—"}</div>
               {/* 01/11: theo trạng thái lưu thật (trước luôn ghi "Đã đồng bộ" kể cả khi lỗi) */}

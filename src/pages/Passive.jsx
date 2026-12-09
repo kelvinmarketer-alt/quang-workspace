@@ -41,7 +41,7 @@ const Field = ({ label, hint, children, id }) => (
   </div>
 );
 const SaveBtn = ({ disabled, onClick, children }) => (
-  <button disabled={disabled} onClick={onClick} className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/30 disabled:opacity-40">{children}</button>
+  <button disabled={disabled} onClick={onClick} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">{children}</button>
 );
 
 function SourceModal({ src, accounts, bankTxs, onSave, onClose }) {
@@ -163,7 +163,7 @@ export default function Passive() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {hasSources && <button onClick={() => setIncModal({})} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"><Plus size={15} /> Ghi tiền về</button>}
-          <button onClick={() => setSrcModal({})} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-3 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm nguồn thu</button>
+          <button onClick={() => setSrcModal({})} className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm nguồn thu</button>
           <button onClick={() => load(true)} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
@@ -176,7 +176,7 @@ export default function Passive() {
             <Sprout size={30} className="mx-auto text-emerald-300" />
             <div className="mt-2 text-sm font-bold text-slate-700">Chưa có nguồn thu thụ động nào</div>
             <div className="mx-auto mt-1 max-w-md text-xs text-slate-500">Thêm từng nguồn (lãi tiết kiệm, phòng cho thuê, app thu phí…), ghi tiền dự kiến, ngày về và chữ khoá. Tiền vào ngân hàng khớp chữ khoá sẽ tự được tính, trễ hẹn thì chuông nhắc.</div>
-            <button onClick={() => setSrcModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm nguồn đầu tiên</button>
+            <button onClick={() => setSrcModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm nguồn đầu tiên</button>
           </div>
         </Card>
       ) : (

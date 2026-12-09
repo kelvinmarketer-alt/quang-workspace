@@ -40,7 +40,7 @@ function QuickAdd({ onAdd, onDetail, focusKey }) {
           placeholder={typeof window !== "undefined" && window.innerWidth < 640 ? "Thêm việc nhanh…" : "Thêm việc… vd: Gửi báo cáo #VĐG mai 9h !cao ~2"} aria-label="Thêm việc nhanh" className="min-w-0 flex-1 resize-none overflow-hidden whitespace-nowrap border-0 bg-transparent py-2 text-[15px] outline-none sm:whitespace-normal" style={{ background: "transparent" }} />
         <kbd className="hidden items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-400 sm:inline-flex"><CornerDownLeft size={11} /> Enter</kbd>
         <button type="button" onClick={() => { onDetail(v ? toTask(p) : {}); setV(""); }} title="Mở form chi tiết" className="hidden h-9 w-9 shrink-0 place-items-center sm:grid rounded-xl text-slate-400 hover:bg-white hover:text-slate-700"><SlidersHorizontal size={16} /></button>
-        <button type="button" onClick={submit} disabled={!p.title} className="shrink-0 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-3.5 py-2 text-sm font-bold text-white disabled:opacity-40">Thêm</button>
+        <button type="button" onClick={submit} disabled={!p.title} className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-bold text-white disabled:opacity-40">Thêm</button>
       </div>
       {p.time && p.title && !v.includes("\n") && (
         <ConflictNotice className="mt-2" tasks={allTasks} date={p.date || todayISO()} time={p.time} dur={DEFAULT_DUR} pickLabel="Thêm lúc"
@@ -172,7 +172,7 @@ function TaskModal({ initial, onClose, onSave }) {
           <textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} rows={2} className="w-full rounded-xl border border-slate-200 px-3 py-2" placeholder="Chi tiết (tuỳ chọn)" />
         </label>
         {err && <div role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-600">{err}</div>}
-        <button onClick={() => { const r = taskFromForm(f); if (r.error) { setErr(r.error); return; } onSave(r.data); onClose(); }} className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 py-2.5 text-sm font-bold text-white shadow-lg shadow-indigo-500/30">{editing ? "Lưu thay đổi" : "Lưu việc"}</button>
+        <button onClick={() => { const r = taskFromForm(f); if (r.error) { setErr(r.error); return; } onSave(r.data); onClose(); }} className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white">{editing ? "Lưu thay đổi" : "Lưu việc"}</button>
       </div>
     </div>
   );
@@ -261,7 +261,7 @@ function TaskBoard() {
             <div className="text-2xl">{filter === "done" ? "📋" : "🎉"}</div>
             <div className="mt-2 text-sm font-bold text-slate-600">{filter === "done" ? "Chưa có việc nào hoàn thành" : filter === "today" ? "Hôm nay không có việc nào" : filter === "upcoming" ? "Không có việc sắp tới" : "Chưa có công việc nào"}</div>
             <div className="mt-1 text-xs text-slate-400">Ghi lại việc cần làm, đặt ngày để được nhắc trong khung Hôm nay và thông báo đẩy.</div>
-            {canW && filter !== "done" && <button onClick={() => setModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm việc</button>}
+            {canW && filter !== "done" && <button onClick={() => setModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Thêm việc</button>}
           </div></Card>
         )}
         {filtered.map((t) => {

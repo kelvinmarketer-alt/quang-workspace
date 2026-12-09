@@ -302,7 +302,7 @@ export default function PeoplePerms() {
       <form onSubmit={add} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3 sm:flex-row">
         <input value={email} onChange={(e) => { setEmail(e.target.value); setAddErr(""); }} type="email" inputMode="email" autoComplete="off" aria-label="Email người mới" aria-invalid={!!addErr} placeholder="Email người mới *" className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-sm ${addErr ? "border-rose-300" : "border-slate-200"}`} />
         <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Tên người mới" placeholder="Tên (tuỳ chọn)" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm sm:w-48" />
-        <button type="submit" disabled={!email.trim()} className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-40"><UserPlus size={15} /> Thêm</button>
+        <button type="submit" disabled={!email.trim()} className="flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40"><UserPlus size={15} /> Thêm</button>
       </form>
       {addErr && <div role="alert" className="mt-1 text-[12px] font-semibold text-rose-600">{addErr}</div>}
       <div className="mt-1 text-[11px] text-slate-400">Người mới chưa có quyền gì — bấm vào tên để cấp từng phần (hoặc chọn mẫu nhanh Kinh doanh / Marketing / Kế toán / Chỉ xem).</div>

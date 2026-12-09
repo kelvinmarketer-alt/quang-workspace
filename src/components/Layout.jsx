@@ -224,7 +224,7 @@ function NavItem({ n, onNavigate, pinned, onTogglePin, mobile, mini, onTip }) {
             ? `group mx-auto flex h-11 w-11 items-center justify-center rounded-2xl transition ${isActive ? "rail-active bg-indigo-400/25 text-white ring-1 ring-indigo-300/40" : "text-slate-400 hover:bg-white/10 hover:text-white"}`
             : `group flex items-center gap-3 rounded-xl px-3 py-2.5 pr-9 text-sm font-semibold transition ${
               isActive
-                ? "nav-active bg-gradient-to-r from-indigo-500 to-sky-500 text-white shadow-lg shadow-indigo-500/25"
+                ? "nav-active bg-indigo-600 text-white"
                 : "text-slate-500 hover:bg-white hover:text-slate-900"
             }`; }
           }
@@ -720,7 +720,7 @@ export default function Layout({ children }) {
               <SearchButton onOpen={() => setPaletteOpen(true)} />
               <ThemeButton />
               <Notifications />
-              <div title={me || undefined} aria-label={me ? `Đang đăng nhập: ${me}` : undefined} className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-sky-500 text-sm font-bold uppercase text-white">
+              <div title={me || undefined} aria-label={me ? `Đang đăng nhập: ${me}` : undefined} className="grid h-9 w-9 place-items-center rounded-full bg-indigo-600 text-sm font-bold uppercase text-white">
                 {(me || "Q").charAt(0)}
               </div>
             </div>
