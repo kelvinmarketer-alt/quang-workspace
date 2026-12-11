@@ -1,4 +1,4 @@
-// 11/12: webhook SePay (TPBank ••8888 + BIDV ••4158) → dòng qws_bank_tx
+// 11/12: webhook SePay (chỉ TPBank ••8888) → dòng qws_bank_tx
 import { describe, it, expect } from "vitest";
 import { keyOk, toRow, vnIso, bankCode } from "../supabase/functions/qws-sepay/logic.js";
 
@@ -19,9 +19,14 @@ describe("qws-sepay", () => {
     expect(JSON.stringify(row.raw)).not.toContain("12345678888");
     expect(account).toEqual({ owner_id: "u1", tail: "8888", bank: "TPB", name: "TPBank ••8888", kind: "main" });
   });
-  it("tiền ra BIDV → số âm; số dư 0 coi như không biết", () => {
-    const { row } = toRow({ ...P, id: 5, gateway: "BIDV", accountNumber: "1234564158", transferType: "out", transferAmount: 50000, accumulated: 0 }, "u1");
-    expect(row).toMatchObject({ bank: "BIDV", account_tail: "4158", amount: -50000, balance: null, msg_id: "sepay:5" });
+  it("tiền ra TPBank → số âm; số dư 0 coi như không biết", () => {
+    const { row } = toRow({ ...P, id: 5, transferType: "out", transferAmount: 50000, accumulated: 0 }, "u1");
+    expect(row).toMatchObject({ bank: "TPB", account_tail: "8888", amount: -50000, balance: null, msg_id: "sepay:5" });
+  });
+  it("11/12 sếp: chỉ TPBank ••8888 — BIDV / TPBank khác bị bỏ qua, không ghi", () => {
+    const a = toRow({ ...P, gateway: "BIDV", accountNumber: "1234564158" }, "u1");
+    expect(a.skip).toBeTruthy(); expect(a.row).toBeUndefined();
+    expect(toRow({ ...P, accountNumber: "1234561111" }, "u1").skip).toBeTruthy();
   });
   it("payload hỏng → báo lỗi, không ghi", () => {
     expect(toRow(null, "u1").error).toBeTruthy();

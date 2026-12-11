@@ -5,6 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // supabase/functions/qws-sepay/logic.js
+var ONLY = { bank: "TPB", tail: "8888" };
 function keyOk(header, key) {
   if (!key) return false;
   const m = /^\s*apikey\s+(.+?)\s*$/i.exec(String(header || ""));
@@ -39,6 +40,7 @@ function toRow(p, owner2) {
   const sent = vnIso(p.transactionDate);
   if (!sent) return { error: "ng\xE0y gi\u1EDD l\u1EA1" };
   const bank = bankCode(p.gateway);
+  if (bank !== ONLY.bank || tail !== ONLY.tail) return { skip: `kh\xF4ng ph\u1EA3i TK t\u1ED5ng (${bank} \u2022\u2022${tail})` };
   const acc = Number(p.accumulated);
   const row = {
     owner_id: owner2,
@@ -79,8 +81,9 @@ Deno.serve(async (req) => {
     return json({ success: false, error: "kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c JSON" }, 400);
   }
   try {
-    const { row, account, error } = toRow(p, await owner());
+    const { row, account, error, skip } = toRow(p, await owner());
     if (error) return json({ success: false, error }, 400);
+    if (skip) return json({ success: true, skipped: skip });
     await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
     const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });
     if (e) throw new Error(e.message);

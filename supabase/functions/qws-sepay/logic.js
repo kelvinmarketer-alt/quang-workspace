@@ -1,5 +1,6 @@
 // 11/12/2026: Webhook SePay → dòng bảng qws_bank_tx (cùng chỗ tin báo Techcombank qua Zalo).
-// Sếp chốt: TPBank ••8888 = tài khoản thống kê thu/chi tổng; gộp cả BIDV ••4158 (khách nạp xu 2bkin Automation).
+// Sếp chốt 11/12: QWS CHỈ dùng 1 tài khoản tổng duy nhất là TPBank ••8888. BIDV (nạp xu 2bkin) và mọi tài khoản khác: bỏ qua.
+export const ONLY = { bank: "TPB", tail: "8888" };
 // Phần thuần (không gọi mạng) để test được: kiểm khoá, đổi payload SePay → dòng bảng.
 
 // SePay "API Key" gửi header: Authorization: Apikey <khoá>
@@ -39,6 +40,7 @@ export function toRow(p, owner) {
   const sent = vnIso(p.transactionDate);
   if (!sent) return { error: "ngày giờ lạ" };
   const bank = bankCode(p.gateway);
+  if (bank !== ONLY.bank || tail !== ONLY.tail) return { skip: `không phải TK tổng (${bank} ••${tail})` };
   const acc = Number(p.accumulated);
   const row = {
     owner_id: owner,

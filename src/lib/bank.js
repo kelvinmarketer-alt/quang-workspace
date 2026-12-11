@@ -10,7 +10,7 @@ export const MOMO = "MOMO";
 export const isMomo = (a) => String(a?.bank || "").toUpperCase() === MOMO;
 export const kindOf = (a) => (isMomo(a) && a.kind !== "member" ? "momo" : a.kind);
 export const tailLabel = (a) => (isMomo(a) ? "MoMo" : `••${a.tail}`);
-// 11/12: TPBank ••8888 + BIDV ••4158 vào qua webhook SePay (hàm qws-sepay) → tên ngân hàng theo mã cột bank
+// 11/12: TPBank ••8888 (tài khoản tổng) vào qua webhook SePay (hàm qws-sepay) → tên ngân hàng theo mã cột bank
 const BANK_NAME = { TCB: "Techcombank", TPB: "TPBank", BIDV: "BIDV", VCB: "Vietcombank", MB: "MB", ACB: "ACB", VPB: "VPBank", CTG: "VietinBank", MOMO: "MoMo" };
 export const bankName = (a) => BANK_NAME[String(a?.bank || "TCB").toUpperCase()] || String(a?.bank);
 export function nextMomoTail(accounts) {

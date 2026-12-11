@@ -1,4 +1,4 @@
-// Edge Function: qws-sepay — nhận webhook SePay (TPBank ••8888 + BIDV ••4158, sếp chốt 11/12/2026) → bảng qws_bank_tx.
+// Edge Function: qws-sepay — nhận webhook SePay (CHỈ TPBank ••8888 = tài khoản tổng duy nhất, sếp chốt 11/12/2026; tài khoản khác bỏ qua) → bảng qws_bank_tx.
 // Trang Quỹ của QWS tự hiện 2 tài khoản này cạnh các tài khoản Techcombank; thống kê thu/chi đọc chung bảng.
 // Cài: tắt "Verify JWT"; secret SEPAY_QWS_KEY (khoá RIÊNG, khác khoá webhook nạp xu 2bkin). QWS_OWNER_ID không bắt buộc
 // (không đặt thì lấy chủ duy nhất của qws_bank_accounts). Webhook SePay: kiểu "API Key", URL .../functions/v1/qws-sepay.
@@ -26,8 +26,9 @@ Deno.serve(async (req) => {
   let p: unknown;
   try { p = await req.json(); } catch { return json({ success: false, error: "không đọc được JSON" }, 400); }
   try {
-    const { row, account, error } = toRow(p, await owner());
+    const { row, account, error, skip } = toRow(p, await owner());
     if (error) return json({ success: false, error }, 400);
+    if (skip) return json({ success: true, skipped: skip }); // trả 200 để SePay không gửi lại
     // Tạo sẵn tên tài khoản lần đầu (đã có thì giữ tên sếp đặt)
     await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
     const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });
