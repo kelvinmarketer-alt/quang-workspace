@@ -83,7 +83,7 @@ function load(uid) {
 }
 
 // Bù field cho state cũ (tránh undefined sau nâng cấp)
-function migrate(s) {
+export function migrate(s) { // export để test
   const base = { tasks: [], family: [], customerList: SEED_CUSTOMERS, projects: SEED_PROJECTS, expenses: SEED_EXPENSES, funds: SEED_FUNDS, fundTx: SEED_FUND_TX, fundSchedules: SEED_FUND_SCHEDULES, spendCats: SEED_SPEND_CATS, settings: { ...SEED_SETTINGS } };
   const merged = { ...base, ...s };
   if (!Array.isArray(merged.customerList)) merged.customerList = [];
