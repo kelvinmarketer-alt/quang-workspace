@@ -711,6 +711,9 @@ export function DataProvider({ children }) {
         setState((s) => ({ ...s, fundSchedules: (s.fundSchedules || []).map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
       deleteFundSchedule: (id) =>
         setState((s) => ({ ...s, fundSchedules: (s.fundSchedules || []).filter((x) => x.id !== id) })),
+      // 11/12/2026: sếp duyệt "sao lưu rồi xoá hết" dữ liệu quỹ cũ (quỹ phân bổ + phiếu quỹ + lịch chuyển). Mảng rỗng = giữ rỗng (migrate không nạp lại mẫu)
+      clearFundsAll: (doneAt) =>
+        setState((s) => ({ ...s, funds: [], fundTx: [], fundSchedules: [], settings: { ...(s.settings || {}), fundResetAt: doneAt || new Date().toISOString() } })),
       // Thực hiện 1 kỳ của lịch (occIso = ngày kỳ đến hạn): tạo phiếu chuyển 2 chiều + đánh dấu lastDone
       runFundSchedule: (id, occIso) =>
         setState((s) => {

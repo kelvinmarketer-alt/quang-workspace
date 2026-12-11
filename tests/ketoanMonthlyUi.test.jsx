@@ -19,9 +19,9 @@ describe("Dòng tiền · Đối soát", () => {
   it("mở tab Đối soát, tick 1 việc → lưu settings.monthClose", async () => {
     const setSettings = vi.fn();
     DATA = makeData({ setSettings, settings: {} });
-    const Funds = (await import("../src/pages/Funds.jsx")).default;
-    await mount(<Funds />);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Đối soát/ })); });
+    // 11/12: chủ dùng trang Quỹ mới (CompanyCash) → mở thẳng phần Đối soát (vẫn giữ trong mã)
+    const FundRecon = (await import("../src/pages/FundRecon.jsx")).default;
+    await mount(<FundRecon />);
     expect(screen.getByText(/Việc chốt sổ/)).toBeTruthy();
     expect(screen.getByText("Số dư quỹ")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByText("Đã đối chiếu tiền về tài khoản ngân hàng")); });
@@ -31,6 +31,7 @@ describe("Dòng tiền · Đối soát", () => {
     expect(arg.monthClose[m].done.bank).toBe(true);
   });
   it("trang Quỹ: mục Theo năm / Lịch sử xổ ra được", async () => {
+    DATA = makeData({ isOwner: false });
     const Funds = (await import("../src/pages/Funds.jsx")).default;
     await mount(<Funds initialTab="funds" />);
     await act(async () => { fireEvent.click(screen.getByText(/Theo năm ·/)); });

@@ -11,7 +11,7 @@ export const isMomo = (a) => String(a?.bank || "").toUpperCase() === MOMO;
 export const kindOf = (a) => (isMomo(a) && a.kind !== "member" ? "momo" : a.kind);
 export const tailLabel = (a) => (isMomo(a) ? "MoMo" : `••${a.tail}`);
 // 11/12: TPBank ••8888 (tài khoản tổng) vào qua webhook SePay (hàm qws-sepay) → tên ngân hàng theo mã cột bank
-const BANK_NAME = { TCB: "Techcombank", TPB: "TPBank", BIDV: "BIDV", VCB: "Vietcombank", MB: "MB", ACB: "ACB", VPB: "VPBank", CTG: "VietinBank", MOMO: "MoMo" };
+const BANK_NAME = { TCB: "Techcombank", TPB: "TPBank", BIDV: "BIDV", VCB: "Vietcombank", MB: "MB", ACB: "ACB", VPB: "VPBank", CTG: "VietinBank", MOMO: "MoMo", SAVE: "Tiết kiệm", FUND: "Quỹ", BANK: "Ngân hàng" };
 export const bankName = (a) => BANK_NAME[String(a?.bank || "TCB").toUpperCase()] || String(a?.bank);
 export function nextMomoTail(accounts) {
   const used = new Set((accounts || []).map((a) => a.tail));
@@ -146,7 +146,7 @@ export function toBankTxRow(it, now = new Date()) {
     ? `img:${it.tail}:${sent_at.slice(0, 16)}:${amount}:${contentKey(content).replace(/ /g, "-")}`
     : `tay:${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return {
-    msg_id, bank: "TCB", account_tail: it.tail, amount, balance: null, content, sent_at,
+    msg_id, bank: it.bank || "TCB", account_tail: it.tail, amount, balance: null, content, sent_at,
     sender_name: it.fromImage ? "Ảnh tải lên" : "Nhập tay",
     cat: amount < 0 && it.cat ? it.cat : null, status: amount < 0 && it.cat ? "done" : "new",
   };
@@ -308,4 +308,37 @@ export function spendRecon(account, txs, tail, since = null) {
     gaps: gaps.filter((g) => Math.abs(g.gap) >= 1).slice(-5).reverse(), // 5 lần lệch gần nhất (mới → cũ)
     points: pts.length,
   };
+}
+
+// 11/12/2026: sếp chốt mọi quỹ / tiết kiệm / ngân hàng / MoMo đều SỬA + XOÁ được (trước chỉ ẩn MoMo). Xoá = xoá tài khoản + toàn bộ giao dịch của nó.
+export async function deleteAccount(tail) {
+  invalidateBankCache();
+  const a = await supabase.from("qws_bank_tx").delete().eq("account_tail", tail);
+  if (a.error) { invalidateBankCache(); throw new Error(a.error.message); }
+  const b = await supabase.from("qws_bank_accounts").delete().eq("tail", tail);
+  invalidateBankCache();
+  if (b.error) throw new Error(b.error.message);
+}
+// Dọn dữ liệu quỹ cũ (sếp duyệt "sao lưu rồi xoá hết" 11/12): xoá mọi tài khoản + giao dịch TRỪ tài khoản tổng TPBank
+export async function clearBankExcept(keepTail) {
+  invalidateBankCache();
+  const a = await supabase.from("qws_bank_tx").delete().neq("account_tail", keepTail);
+  const a2 = a.error ? a : await supabase.from("qws_bank_tx").delete().is("account_tail", null);
+  if (a2.error) { invalidateBankCache(); throw new Error(a2.error.message); }
+  const b = await supabase.from("qws_bank_accounts").delete().neq("tail", keepTail);
+  invalidateBankCache();
+  if (b.error) throw new Error(b.error.message);
+}
+// Loại quỹ theo mã cột bank (cột kind chỉ nhận main/group/member nên loại tự đặt nằm ở bank): ngân hàng / tiết kiệm / MoMo / quỹ
+export const FUND_TYPES = [["bank", "Ngân hàng"], ["save", "Tiết kiệm"], ["momo", "MoMo"], ["fund", "Quỹ"]];
+const TYPE_CODE = { save: "SAVE", momo: MOMO, fund: "FUND" };
+const TYPE_PREFIX = { bank: "nh", save: "tk", momo: "mm", fund: "q" };
+export const typeOf = (a) => { const b = String(a?.bank || "").toUpperCase(); return b === "SAVE" ? "save" : b === MOMO ? "momo" : b === "FUND" ? "fund" : a?.kind === "member" ? "save" : "bank"; };
+export const typeCode = (type, bankName) => TYPE_CODE[type] || String(bankName || "BANK").trim().toUpperCase().slice(0, 12) || "BANK";
+export function nextTail(accounts, type) {
+  const used = new Set((accounts || []).map((a) => a.tail));
+  const p = TYPE_PREFIX[type] || "q";
+  let i = 1;
+  while (used.has(`${p}${i}`)) i++;
+  return `${p}${i}`;
 }

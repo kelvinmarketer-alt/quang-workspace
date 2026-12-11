@@ -1,0 +1,61 @@
+// 11/12: trang Quỹ mới của chủ — Quỹ công ty = TPBank, "Cần anh gán", gán job ghi xuống, dọn dữ liệu cũ, sửa/xoá mọi quỹ
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { makeData } from "./fixture.js";
+
+let DATA = makeData();
+vi.mock("../src/lib/store.jsx", () => ({ useData: () => DATA, DataProvider: ({ children }) => children }));
+vi.mock("../src/lib/auth.jsx", () => ({ useAuth: () => ({ user: { id: "u1", email: "chu@example.com" } }), AuthProvider: ({ children }) => children }));
+const now = new Date().toISOString();
+const BANK = {
+  accounts: [{ tail: "8888", bank: "TPB", name: "TPBank", kind: "main" }, { tail: "2666", bank: "TCB", name: "Techcombank cũ", kind: "main", opening_balance: 1000, opening_at: now }],
+  txs: [
+    { id: 1, msg_id: "sepay:1", bank: "TPB", account_tail: "8888", amount: 3000000, balance: 13000000, content: "KHACH LA CHUYEN TIEN", sent_at: now },
+    { id: 2, msg_id: "sepay:2", bank: "TPB", account_tail: "8888", amount: -200000, balance: 10000000, content: "THANH TOAN QR", sent_at: now },
+  ],
+};
+const setTxCat = vi.fn(async () => {});
+const clearBankExcept = vi.fn(async () => {});
+const deleteAccount = vi.fn(async () => {});
+vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
+vi.mock("../src/components/ConfirmDialog.jsx", async (orig) => ({ ...(await orig()), ask: vi.fn(async () => true) }));
+afterEach(() => { cleanup(); DATA = makeData(); vi.clearAllMocks(); });
+
+async function mount() {
+  const { default: CompanyCash } = await import("../src/components/funds/CompanyCash.jsx");
+  await act(async () => { render(<MemoryRouter><CompanyCash /></MemoryRouter>); });
+  await act(async () => { await new Promise((ok) => setTimeout(ok, 20)); });
+}
+
+describe("Trang Quỹ mới (chủ)", () => {
+  it("hiện số dư TPBank, thu/chi tháng, 2 khoản cần gán; gán job → ghi cat job:<id>", async () => {
+    const clearFundsAll = vi.fn();
+    DATA = makeData({ clearFundsAll, funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
+    await mount();
+    expect(screen.getAllByText("Quỹ công ty").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^1[03]\.000\.000/).length).toBeGreaterThan(0); // số dư theo ngân hàng
+    expect(screen.getAllByText(/Cần anh gán · 2 khoản/).length).toBe(1);
+    const p = DATA.projects[0];
+    const sel = screen.getAllByLabelText("Gán khoản thu vào job")[0];
+    await act(async () => { fireEvent.change(sel, { target: { value: `job:${p.id}` } }); });
+    expect(setTxCat).toHaveBeenCalledWith(1, `job:${p.id}`);
+  });
+  it("dọn dữ liệu cũ: xoá TK ngân hàng trừ TPBank + xoá quỹ trong app", async () => {
+    const clearFundsAll = vi.fn();
+    DATA = makeData({ clearFundsAll, funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [{ id: "t" }], fundSchedules: [] });
+    await mount();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Xoá hết dữ liệu cũ/ })); });
+    expect(clearBankExcept).toHaveBeenCalledWith("8888");
+    expect(clearFundsAll).toHaveBeenCalledTimes(1);
+  });
+  it("đã dọn rồi thì không hiện nút; mọi quỹ có nút Sửa + Xoá", async () => {
+    DATA = makeData({ settings: { fundResetAt: now }, funds: [], fundTx: [], fundSchedules: [] });
+    await mount();
+    expect(screen.queryByRole("button", { name: /Xoá hết dữ liệu cũ/ })).toBeNull();
+    expect(screen.getByLabelText("Sửa Techcombank cũ")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Xoá Techcombank cũ")); });
+    expect(deleteAccount).toHaveBeenCalledWith("2666");
+    expect(screen.getByLabelText("Xoá TPBank")).toBeTruthy();
+  });
+});

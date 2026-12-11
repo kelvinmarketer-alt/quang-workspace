@@ -1,0 +1,96 @@
+// 11/12/2026: Quỹ công ty = tiền thật TPBank ••8888 (giao dịch vào qua webhook SePay → qws_bank_tx). Sếp chốt:
+//  • Tiền VÀO: tự gán theo job (đọc nội dung CK: đã gán tay lần trước → tên khách / tên dự án); không khớp → "Cần gán", sếp gán tay.
+//  • Tiền RA: tự xếp danh mục chi (học từ lần xếp trước); không xếp được → "Cần xếp".
+//  • "Nội bộ" (tự chuyển giữa tài khoản của mình, hoàn tiền) không tính thu / chi.
+// Phân loại lưu ở cột `cat` của qws_bank_tx: "job:<id dự án>" | THU_KHAC | NOI_BO | <tên danh mục chi>. Gợi ý tự động KHÔNG ghi xuống
+// máy chủ, tính lại mỗi lần mở (sếp đổi → lúc đó mới ghi). File thuần, không gọi mạng — có test.
+import { contentKey, vnMonth } from "./bank.js";
+
+export const TOTAL = { bank: "TPB", tail: "8888" }; // tài khoản tổng duy nhất của QWS
+export const THU_KHAC = "Thu khác";
+export const NOI_BO = "Nội bộ";
+export const isJobCat = (c) => typeof c === "string" && c.startsWith("job:");
+export const jobCat = (id) => `job:${id}`;
+
+export const norm = (s) => ` ${String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim()} `;
+
+// Bảng tra đã học: nội dung (3 chữ đầu) → job, từ các khoản sếp đã gán
+export function learnJobs(txs) {
+  const idx = new Map();
+  for (const t of txs || []) if (t.amount > 0 && isJobCat(t.cat)) { const k = contentKey(t.content); if (k && !idx.has(k)) idx.set(k, t.cat.slice(4)); }
+  return idx;
+}
+export function learnCats(txs) {
+  const idx = new Map();
+  for (const t of txs || []) if (t.amount < 0 && t.cat) { const k = contentKey(t.content); if (k && !idx.has(k)) idx.set(k, t.cat); }
+  return idx;
+}
+
+const unpaid = (p) => (p.installments || []).map((i) => (Number(i.amount) || 0) - (Number(i.collected) || 0)).filter((x) => x > 0);
+const keyOk = (k) => k.trim().length >= 4; // bỏ tên quá ngắn dễ khớp nhầm
+
+// Khoản tiền vào → { id, how } nếu chắc chắn; { candidates } nếu có vài job khả dĩ; null nếu không thấy gì
+export function matchJob(t, projects, learned) {
+  if (!(t?.amount > 0)) return null;
+  const k = contentKey(t.content);
+  if (k && learned?.has(k) && (projects || []).some((p) => p.id === learned.get(k))) return { id: learned.get(k), how: "học" };
+  const c = norm(t.content);
+  const has = (n) => { const x = norm(n); return keyOk(x) && c.includes(x); };
+  // Nhận khách theo TÊN KHÁCH (tên job kiểu "Ads tháng 12" quá chung, khớp nhầm khách khác); tên job chỉ để chọn job trong cùng 1 khách
+  const hits = (projects || []).filter((p) => has(p.customerName));
+  if (!hits.length) return null;
+  const custs = new Set(hits.map((p) => p.customerId || p.customerName));
+  if (custs.size > 1) return { candidates: hits.map((p) => p.id) };
+  if (hits.length === 1) return { id: hits[0].id, how: "tên" };
+  const byName = hits.filter((p) => has(p.name));
+  if (byName.length === 1) return { id: byName[0].id, how: "tên job" };
+  const byAmt = hits.filter((p) => unpaid(p).includes(t.amount));
+  if (byAmt.length === 1) return { id: byAmt[0].id, how: "số tiền" };
+  const doing = hits.filter((p) => p.status === "doing");
+  if (doing.length === 1) return { id: doing[0].id, how: "đang làm" };
+  return { candidates: hits.map((p) => p.id) };
+}
+
+// Phân loại 1 giao dịch: kind = job | khac | noibo | chi | can (cần sếp xử lý)
+export function classify(t, ctx) {
+  const dir = t.amount > 0 ? "in" : "out";
+  if (t.cat === NOI_BO) return { dir, kind: "noibo", auto: false };
+  if (dir === "in") {
+    if (isJobCat(t.cat)) return { dir, kind: "job", jobId: t.cat.slice(4), auto: false };
+    if (t.cat === THU_KHAC) return { dir, kind: "khac", auto: false };
+    const m = matchJob(t, ctx.projects, ctx.learnedJobs);
+    if (m?.id) return { dir, kind: "job", jobId: m.id, auto: true, how: m.how };
+    return { dir, kind: "can", candidates: m?.candidates || [] };
+  }
+  if (t.cat) return { dir, kind: "chi", cat: t.cat, auto: false };
+  const k = contentKey(t.content);
+  const g = k && ctx.learnedCats?.get(k);
+  if (g === NOI_BO) return { dir, kind: "noibo", auto: true };
+  if (g) return { dir, kind: "chi", cat: g, auto: true };
+  return { dir, kind: "can" };
+}
+
+export const isTotalTx = (t) => t.account_tail === TOTAL.tail && !String(t.msg_id || "").startsWith("snap:");
+
+// Tổng hợp 1 tháng của tài khoản tổng
+export function monthBook(txs, projects, month) {
+  const mine = (txs || []).filter((t) => isTotalTx(t) && t.amount);
+  const ctx = { projects, learnedJobs: learnJobs(mine), learnedCats: learnCats(mine) };
+  const rows = mine.filter((t) => vnMonth(t.sent_at) === month).map((t) => ({ t, ...classify(t, ctx) }));
+  const sum = (f) => rows.filter(f).reduce((a, r) => a + Math.abs(r.t.amount), 0);
+  const byJob = {}, byCat = {};
+  for (const r of rows) {
+    if (r.kind === "job") byJob[r.jobId] = (byJob[r.jobId] || 0) + r.t.amount;
+    if (r.kind === "chi") byCat[r.cat] = (byCat[r.cat] || 0) - r.t.amount;
+  }
+  // Mọi khoản cần sếp xử lý (cả các tháng trước) — không để sót
+  const pending = mine.map((t) => ({ t, ...classify(t, ctx) })).filter((r) => r.kind === "can").sort((a, b) => new Date(b.t.sent_at) - new Date(a.t.sent_at));
+  return {
+    rows: rows.sort((a, b) => new Date(b.t.sent_at) - new Date(a.t.sent_at)),
+    thu: sum((r) => r.dir === "in" && r.kind !== "noibo"),
+    thuJob: sum((r) => r.kind === "job"),
+    chi: sum((r) => r.dir === "out" && r.kind !== "noibo"),
+    noiBo: sum((r) => r.kind === "noibo"),
+    byJob, byCat, pending,
+  };
+}

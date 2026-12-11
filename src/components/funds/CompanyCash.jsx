@@ -1,0 +1,238 @@
+// 11/12/2026: trang Quỹ làm lại (sếp: "giao diện Quỹ quá khó hiểu"). Quỹ công ty = tiền thật TPBank ••8888 (webhook SePay → qws_bank_tx).
+//  1) Quỹ công ty: số dư + thu / chi / còn lại của tháng; công nợ khách chỉ để tham khảo (không cộng vào quỹ).
+//  2) Cần anh gán: tiền vào chưa khớp job, tiền ra chưa xếp loại (cả tháng trước) → sếp gán để rà soát.
+//  3) Thu theo job · Chi theo loại · danh sách giao dịch (đổi gán được từng dòng).
+//  4) Tài khoản & quỹ khác: ngân hàng / tiết kiệm / MoMo / quỹ — sửa + xoá được hết.
+// Luật phân loại ở src/lib/tpbank.js (có test).
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Landmark, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { Card, formatShort, formatVND } from "../ui.jsx";
+import { ask } from "../ConfirmDialog.jsx";
+import { useData } from "../../lib/store.jsx";
+import { debtToDate } from "../../lib/selectors.js";
+import { vnToday } from "../../lib/vnTime.js";
+import { accountsView, clearBankExcept, daysToCover, loadBankCached, setTxCat, vnMonth } from "../../lib/bank.js";
+import { NOI_BO, THU_KHAC, TOTAL, jobCat, monthBook } from "../../lib/tpbank.js";
+import AccountsManager from "./AccountsManager.jsx";
+import { SpendCatManager } from "./FundModals.jsx";
+
+const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
+const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + d, 1)).toISOString().slice(0, 7); };
+const monthVi = (m) => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
+const signed = (n) => (n > 0 ? "+" : "−") + formatVND(Math.abs(n)).replace(/^-/, "");
+const ST = { doing: 0, paused: 1, done: 2 };
+
+// Ô chọn gán 1 giao dịch: tiền vào → job / Thu khác / Nội bộ; tiền ra → danh mục chi / Nội bộ
+function AssignSelect({ r, projects, jobLabel, cats, onPick, compact }) {
+  const cur = r.t.cat || "";
+  const id = `gan-${r.t.id}`;
+  if (r.dir === "in") {
+    const cand = new Set(r.candidates || []);
+    const sorted = [...projects].sort((a, b) => (cand.has(b.id) - cand.has(a.id)) || ((ST[a.status] ?? 3) - (ST[b.status] ?? 3)) || jobLabel(a.id).localeCompare(jobLabel(b.id), "vi"));
+    return (
+      <select id={id} aria-label="Gán khoản thu vào job" value={cur} onChange={(e) => onPick(r.t, e.target.value)} className={`${compact ? "max-w-40" : "max-w-56"} min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px]`}>
+        <option value="">{r.kind === "job" && r.auto ? `Tự gán: ${jobLabel(r.jobId)}` : "— Chọn job —"}</option>
+        {sorted.map((p) => <option key={p.id} value={jobCat(p.id)}>{cand.has(p.id) ? "★ " : ""}{jobLabel(p.id)}{p.status === "done" ? " (xong)" : ""}</option>)}
+        <option value={THU_KHAC}>Thu khác (không thuộc job)</option>
+        <option value={NOI_BO}>Nội bộ (tự chuyển / hoàn tiền)</option>
+      </select>
+    );
+  }
+  return (
+    <select id={id} aria-label="Xếp loại khoản chi" value={cur} onChange={(e) => onPick(r.t, e.target.value)} className={`${compact ? "max-w-36" : "max-w-48"} min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px]`}>
+      <option value="">{r.kind === "chi" && r.auto ? `Tự xếp: ${r.cat}` : r.kind === "noibo" && r.auto ? "Tự xếp: Nội bộ" : "— Chi cho việc gì —"}</option>
+      {cats.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
+      {cur && cur !== NOI_BO && !cats.some((c) => c.name === cur) && <option value={cur}>{cur}</option>}
+      <option value={NOI_BO}>Nội bộ (chuyển sang TK của mình)</option>
+    </select>
+  );
+}
+
+function Bars({ items, total, tone }) {
+  if (!items.length) return <div className="py-4 text-center text-xs text-slate-400">Chưa có khoản nào trong tháng</div>;
+  return (
+    <div className="space-y-1.5">
+      {items.map(([k, v, muted]) => (
+        <div key={k} className="flex items-center gap-2 text-xs">
+          <span className={`w-32 shrink-0 truncate ${muted ? "italic text-slate-400" : "text-slate-600"}`} title={k}>{k}</span>
+          <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${muted ? "bg-slate-300" : tone}`} style={{ width: `${Math.max(3, (v / (total || 1)) * 100)}%` }} /></span>
+          <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(v)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function CompanyCash() {
+  const { projects = [], spendCats = [], funds = [], fundTx = [], fundSchedules = [], settings, setToast, clearFundsAll, addSpendCat, updateSpendCat, deleteSpendCat } = useData();
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [month, setMonth] = useState(() => vnMonth(new Date().toISOString()));
+  const [filter, setFilter] = useState("all");
+  const [showAllTx, setShowAllTx] = useState(false);
+  const [showAllPend, setShowAllPend] = useState(false);
+  const [catMgr, setCatMgr] = useState(false);
+
+  const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
+  const load = useCallback(async (force = false) => {
+    setBusy(true);
+    try { setData(await loadBankCached(need, { force })); setErr(""); } catch (e) { setErr(e.message || "Không đọc được dữ liệu ngân hàng"); } finally { setBusy(false); }
+  }, [need]);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 60_000); // giao dịch mới vào qua webhook → 1 phút tự cập nhật
+    return () => clearInterval(t);
+  }, [load]);
+
+  const txs = useMemo(() => data?.txs || [], [data]);
+  const views = useMemo(() => accountsView(data?.accounts, txs, month), [data, txs, month]);
+  const total = views.find((a) => a.tail === TOTAL.tail) || null;
+  const others = views.filter((a) => a.tail !== TOTAL.tail);
+  const book = useMemo(() => monthBook(txs, projects, month), [txs, projects, month]);
+  const byId = useMemo(() => Object.fromEntries(projects.map((p) => [p.id, p])), [projects]);
+  const jobLabel = useCallback((id) => { const p = byId[id]; return p ? `${p.customerName || "?"} · ${p.name || "job"}` : "Job đã xoá"; }, [byId]);
+  const debt = useMemo(() => debtToDate(projects, vnToday()), [projects]);
+  const hasTotalTx = txs.some((t) => t.account_tail === TOTAL.tail);
+  const lastTx = txs.find((t) => t.account_tail === TOTAL.tail && t.amount);
+
+  const pick = async (t, cat) => {
+    setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, cat: cat || null } : x)) }));
+    try { await setTxCat(t.id, cat); } catch (e) { setToast?.({ text: "Chưa lưu được: " + e.message }); load(true); }
+  };
+
+  // Dọn dữ liệu quỹ cũ (sếp duyệt 11/12, đã sao lưu ra máy) — hiện tới khi dọn xong
+  const oldBank = (data?.accounts || []).filter((a) => a.tail !== TOTAL.tail);
+  const oldBankTx = txs.filter((t) => t.account_tail !== TOTAL.tail).length;
+  const oldBlob = funds.length + fundTx.length + fundSchedules.length;
+  const showReset = !settings?.fundResetAt && data && (oldBlob > 0 || oldBank.length > 0);
+  const resetOld = async () => {
+    const msg = `Xoá hết dữ liệu quỹ cũ: ${funds.length} quỹ phân bổ, ${fundTx.length} phiếu quỹ, ${fundSchedules.length} lịch chuyển, ${oldBank.length} tài khoản ngân hàng / MoMo / tiết kiệm và ${oldBankTx} giao dịch của chúng? Không hoàn tác được trong app (bản sao lưu 11/12 nằm ở máy Mac).`;
+    if (!(await ask(msg, { danger: true, ok: "Xoá hết dữ liệu cũ" }))) return;
+    try { await clearBankExcept(TOTAL.tail); clearFundsAll(new Date().toISOString()); setToast?.({ text: "Đã xoá dữ liệu quỹ cũ" }); load(true); } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); load(true); }
+  };
+
+  const rows = book.rows.filter((r) => filter === "all" || (filter === "in" ? r.dir === "in" : r.dir === "out"));
+  const pend = showAllPend ? book.pending : book.pending.slice(0, 8);
+  const jobItems = [...Object.entries(book.byJob).map(([id, v]) => [jobLabel(id), v]).sort((a, b) => b[1] - a[1]),
+    ...(book.rows.some((r) => r.kind === "khac") ? [[THU_KHAC, book.rows.filter((r) => r.kind === "khac").reduce((a, r) => a + r.t.amount, 0)]] : []),
+    ...(book.rows.some((r) => r.kind === "can" && r.dir === "in") ? [["Chưa gán job", book.rows.filter((r) => r.kind === "can" && r.dir === "in").reduce((a, r) => a + r.t.amount, 0), true]] : [])];
+  const catItems = [...Object.entries(book.byCat).sort((a, b) => b[1] - a[1]),
+    ...(book.rows.some((r) => r.kind === "can" && r.dir === "out") ? [["Chưa xếp loại", book.rows.filter((r) => r.kind === "can" && r.dir === "out").reduce((a, r) => a - r.t.amount, 0), true]] : [])];
+  const net = book.thu - book.chi;
+  const curM = vnMonth(new Date().toISOString());
+
+  if (!data && !err) return <Card><div className="flex items-center gap-2 py-6 text-sm text-slate-400"><RefreshCw size={15} className="animate-spin" /> Đang tải quỹ công ty…</div></Card>;
+
+  return (
+    <div className="space-y-4">
+      {showReset && (
+        <div className="mx-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:mx-0">
+          <div className="text-sm font-extrabold text-rose-800">Dữ liệu quỹ kiểu cũ vẫn còn</div>
+          <div className="mt-0.5 text-xs text-rose-700">{funds.length} quỹ phân bổ · {fundTx.length} phiếu quỹ · {oldBank.length} tài khoản (ngân hàng, MoMo, tiết kiệm) · {oldBankTx} giao dịch. Đã sao lưu ra máy ngày 11/12. Xoá để bắt đầu lại theo cách mới.</div>
+          <button onClick={resetOld} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"><Trash2 size={13} /> Xoá hết dữ liệu cũ</button>
+        </div>
+      )}
+      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
+
+      {/* 1. Quỹ công ty */}
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Landmark size={16} className="text-indigo-600" /> Quỹ công ty</div>
+            <div className="text-[11px] text-slate-400">{total?.name || "TPBank"} ••{TOTAL.tail} · tự ghi từ ngân hàng{lastTx ? ` · giao dịch mới nhất ${timeVN(lastTx.sent_at)}` : ""}</div>
+            <div className="mt-2 text-3xl font-extrabold tabular-nums text-slate-900">{total?.balance != null ? formatVND(total.balance) : "—"}</div>
+            <div className="text-[11px] text-slate-400">{total?.balance != null ? `Số dư theo ngân hàng lúc ${timeVN(total.balanceAt)}` : "Chưa có số dư — hiện khi TPBank báo giao dịch đầu tiên"}</div>
+          </div>
+          <div className="flex items-center gap-1">
+            <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
+            <span className="min-w-24 text-center text-xs font-bold text-slate-700">{monthVi(month)}</span>
+            <button onClick={() => setMonth(shiftM(month, 1))} disabled={month >= curM} aria-label="Tháng sau" title="Tháng sau" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ChevronRight size={16} /></button>
+            <button onClick={() => load(true)} disabled={busy} aria-label="Tải lại" title="Tải lại" className="ml-1 rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="rounded-xl bg-emerald-50 p-2.5"><div className="text-[10px] font-bold uppercase text-emerald-700">Thu vào</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-emerald-700">{formatShort(book.thu)}</div></div>
+          <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Chi ra</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(book.chi)}</div></div>
+          <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Còn lại</div><div className={`mt-0.5 text-base font-extrabold tabular-nums ${net < 0 ? "text-rose-700" : "text-slate-900"}`}>{net < 0 ? "−" : ""}{formatShort(Math.abs(net))}</div></div>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+          {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
+          <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
+        </div>
+        {!hasTotalTx && <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa nhận giao dịch nào từ TPBank ••{TOTAL.tail}. Cần xong 3 bước nối SePay (hàm qws-sepay, khoá, webhook) thì tiền vào / ra mới tự ghi ở đây.</div>}
+      </Card>
+
+      {/* 2. Cần anh gán */}
+      {book.pending.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/40">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-extrabold text-amber-900">Cần anh gán · {book.pending.length} khoản</div>
+              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán.</div>
+            </div>
+          </div>
+          <div className="mt-2 divide-y divide-amber-100">
+            {pend.map((r) => (
+              <div key={r.t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
+                <div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div><div className="text-[11px] text-slate-500">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div></div>
+                <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
+                <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
+                  {(r.candidates || []).slice(0, 2).map((id) => <button key={id} onClick={() => pick(r.t, jobCat(id))} className="max-w-44 truncate rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán vào job này">✓ {jobLabel(id)}</button>)}
+                  <AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} />
+                </div>
+              </div>
+            ))}
+          </div>
+          {book.pending.length > 8 && <button onClick={() => setShowAllPend((v) => !v)} className="mt-1 w-full rounded-xl bg-white/70 py-2 text-[12px] font-bold text-amber-800 hover:bg-white">{showAllPend ? "Thu gọn" : `Xem thêm ${book.pending.length - 8} khoản`}</button>}
+        </Card>
+      )}
+
+      {/* 3. Thu theo job / Chi theo loại */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Thu theo job</div><div className="text-[11px] text-slate-400">{monthVi(month)} · {formatShort(book.thu)}</div></div>
+          <Bars items={jobItems} total={book.thu} tone="bg-emerald-400" />
+        </Card>
+        <Card>
+          <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Chi theo loại</div><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div>
+          <Bars items={catItems} total={book.chi} tone="bg-rose-400" />
+        </Card>
+      </div>
+
+      {/* 4. Giao dịch tháng */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-extrabold text-slate-900">Giao dịch {monthVi(month).toLowerCase()} <span className="text-slate-400">({book.rows.length})</span></div>
+          <div className="flex gap-1">
+            {[["all", "Tất cả"], ["in", "Thu"], ["out", "Chi"]].map(([k, l]) => <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${filter === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>{l}</button>)}
+          </div>
+        </div>
+        <div className="mt-2 divide-y divide-slate-50">
+          {rows.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}.</div>}
+          {(showAllTx ? rows : rows.slice(0, 15)).map((r) => {
+            const label = r.kind === "job" ? jobLabel(r.jobId) : r.kind === "khac" ? THU_KHAC : r.kind === "noibo" ? "Nội bộ" : r.kind === "chi" ? r.cat : r.dir === "in" ? "Chưa gán job" : "Chưa xếp loại";
+            return (
+              <div key={r.t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}</div>
+                </div>
+                <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
+                <div className="flex w-full justify-end sm:w-auto"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact /></div>
+              </div>
+            );
+          })}
+          {rows.length > 15 && <button onClick={() => setShowAllTx((v) => !v)} className="mt-1 w-full rounded-xl bg-slate-50 py-2 text-[12px] font-bold text-slate-600 hover:bg-slate-100">{showAllTx ? "Thu gọn" : `Xem thêm ${rows.length - 15} giao dịch`}</button>}
+        </div>
+      </Card>
+
+      {/* 5. Tài khoản & quỹ khác */}
+      <AccountsManager total={total} others={others} accounts={data?.accounts || []} onChanged={() => load(true)} setToast={setToast} />
+
+      {catMgr && <SpendCatManager cats={spendCats} onAdd={addSpendCat} onUpdate={updateSpendCat} onDelete={deleteSpendCat} onClose={() => setCatMgr(false)} />}
+    </div>
+  );
+}
