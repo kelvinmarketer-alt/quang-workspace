@@ -4,8 +4,9 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGri
 import { Gem, Sprout, Wallet, TrendingUp, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
-import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, fundSpends, collectedInRange } from "../lib/selectors.js";
-import { vnDaysAgo, vnToday } from "../lib/vnTime.js";
+import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, collectedInRange, debtToDate } from "../lib/selectors.js";
+import { Fold } from "../components/Fold.jsx";
+import { vnToday } from "../lib/vnTime.js";
 import { fmtDateVI } from "../lib/format.js";
 import { vnPeriod, vnPrevPeriod, addDaysISO } from "../lib/ketoanMonthly.js";
 import Expenses from "./Expenses.jsx";
@@ -547,43 +548,34 @@ function DebtPanel() {
 
 // Tab Chi phí = khoản chi cố định / định kỳ + (17/11) thống kê chi từ quỹ ngay bên dưới.
 // 90 ngày không có khoản chi nào từ quỹ → ẩn phần dưới (trống); /quy-thong-ke vẫn mở được và cuộn tới phần này.
-function ExpensesAll({ focus }) {
-  const { fundTx, isOwner } = useData();
-  const hasSpend = useMemo(() => { const from = vnDaysAgo(90); return fundSpends(fundTx || []).some((t) => t.date >= from); }, [fundTx]);
-  useEffect(() => { if (focus) setTimeout(() => document.getElementById("chi-tu-quy")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }, [focus]);
-  return (
-    <div className="space-y-6">
-      <Expenses />
-      {(hasSpend || focus || isOwner) && <section id="chi-tu-quy" className="scroll-mt-20 space-y-3">
-        {/* 09/12: gồm cả tiền ra ngân hàng (chủ) — trước chỉ phiếu chi quỹ nên biểu đồ danh mục trống */}
-        <div className="flex items-center gap-2 px-1"><PiggyBank size={17} className="text-slate-400" /><h3 className="text-base font-extrabold text-slate-800">Chi tiêu theo danh mục</h3><span className="text-[12px] text-slate-400">{isOwner ? "chi từ quỹ + tiền ra ngân hàng" : "tiền chi ra từ các quỹ, theo hạng mục"}</span></div>
-        <Suspense fallback={<div className="py-10 text-center text-sm text-slate-400">Đang tải…</div>}><FundStats /></Suspense>
-      </section>}
-    </div>
-  );
-}
+// 11/12: ExpensesAll (Chi phí + biểu đồ chi theo danh mục) bỏ — Chi phí cố định gập trong tab Thu chi, chi theo loại xem ở Quỹ TPBank
 
 // 01/11: thêm "Dòng tiền" = trang Quỹ cũ (đã ẩn khỏi menu) — /quy, /quy-thong-ke mở thẳng tab này
-const TABS = [["report", "Thu nhập", BarChart3], ["debt", "Công nợ", HandCoins], ["expenses", "Chi phí", CreditCard], ["cash", "Quỹ", PiggyBank]];
+// 11/12/2026 sếp chốt Kế toán còn 3 tab: Thu nhập (gộp Công nợ) · Thu chi (Quỹ TPBank + Chi phí cố định) · Tài sản. Tab cũ / link cũ quy về tab mới.
+const TABS = [["report", "Thu nhập", BarChart3], ["cash", "Thu chi", PiggyBank]];
+const TAB_ALIAS = { debt: "report", expenses: "cash" };
+const tabOf = (v) => TAB_ALIAS[v] || v;
 const Funds = lazy(() => import("./Funds.jsx"));
 const Assets = lazy(() => import("./Assets.jsx"));
-const FundStats = lazy(() => import("./FundStats.jsx")); // 17/11 sếp duyệt: "Chi tiêu" (chi từ quỹ) chuyển từ Dòng tiền sang tab Chi phí — xem tiền chi ra 1 chỗ // 17/11 sếp duyệt gộp: trang Tài sản → tab cuối Kế toán (chỉ chủ); /tai-san mở thẳng tab này
 const ASSET_TAB = ["assets", "Tài sản", Gem];
 const Passive = lazy(() => import("./Passive.jsx")); // 02/12: Thu nhập thụ động (chỉ chủ)
 const PASSIVE_TAB = ["passive", "Thụ động", Sprout];
 const OWNER_TABS = ["assets", "passive"];
 
-const ktTabLS = () => { try { const v = localStorage.getItem("qws_kt_tab"); return TABS.some(([k]) => k === v) || OWNER_TABS.includes(v) ? v : "report"; } catch { return "report"; } };
+const ktTabLS = () => { try { const v = tabOf(localStorage.getItem("qws_kt_tab")); return TABS.some(([k]) => k === v) || OWNER_TABS.includes(v) ? v : "report"; } catch { return "report"; } };
 export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
-  const { isOwner, settings } = useData();
+  const { isOwner, settings, projects, expenses } = useData();
+  const debtNow = useMemo(() => debtToDate(projects || [], vnToday()), [projects]);
   const tabs = isOwner ? [...TABS, ASSET_TAB, ...(featOn(settings, "passive") ? [PASSIVE_TAB] : [])] : TABS; // 09/12: tắt "Thu nhập thụ động" ở Cài đặt → ẩn tab
   // Route chỉ định tab (vd /chi-phi) → theo route; /ke-toan → mở lại tab đã xem lần trước (nhớ localStorage)
-  const [tab, setTab0] = useState(() => initialTab || ktTabLS());
+  const [tab, setTab0] = useState(() => tabOf(initialTab) || ktTabLS());
   const setTab = (v) => { setTab0(v); try { localStorage.setItem("qws_kt_tab", v); } catch {} };
   // Mở từ link khác (vd /ke-toan → /chi-phi) khi trang đang mở sẵn → chuyển đúng tab
-  useEffect(() => { setTab0(initialTab || ktTabLS()); }, [initialTab]);
+  useEffect(() => { setTab0(tabOf(initialTab) || ktTabLS()); }, [initialTab]);
+  // Mở từ link Công nợ cũ → cuộn tới mục Công nợ trong tab Thu nhập
+  useEffect(() => { if (initialTab === "debt") setTimeout(() => document.getElementById("cong-no")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }, [initialTab]);
   // 02/12: chuông bấm "thu nhập thụ động chưa về" khi đang ở Kế toán → chuyển tab ngay
-  useEffect(() => { const h = (e) => setTab0(e.detail); window.addEventListener("qws-kt-tab", h); return () => window.removeEventListener("qws-kt-tab", h); }, []);
+  useEffect(() => { const h = (e) => setTab0(tabOf(e.detail)); window.addEventListener("qws-kt-tab", h); return () => window.removeEventListener("qws-kt-tab", h); }, []);
   const cur = (OWNER_TABS.includes(tab) && !isOwner) || (OWNER_TABS.includes(tab) && !tabs.some(([k]) => k === tab)) ? "report" : tab;
   return (
     <div className="bento space-y-4 p-3 sm:p-5">
@@ -596,7 +588,15 @@ export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
           ))}
         </div>
       </div>
-      {cur === "report" ? <KetoanReport /> : cur === "debt" ? <DebtPanel /> : cur === "passive" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Passive /></Suspense> : cur === "assets" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Assets /></Suspense> : cur === "cash" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Funds initialTab={fundsTab} /></Suspense> : <ExpensesAll focus={initialTab === "expenses" && spendFocus} />}
+      {cur === "report" ? <>
+        <KetoanReport />
+        {/* 11/12: Công nợ gộp vào Thu nhập (phần thu nhập khách chưa trả, cùng các job) */}
+        <section id="cong-no" className="scroll-mt-20"><Fold ns="qws_kt_fold" id="debt" icon={HandCoins} title="Công nợ" summary={debtNow > 0 ? `khách còn nợ ${formatShort(debtNow)}` : "không ai nợ"} def={debtNow > 0} force={initialTab === "debt"}><DebtPanel /></Fold></section>
+      </> : cur === "passive" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Passive /></Suspense> : cur === "assets" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Assets /></Suspense> : <>
+        {/* 11/12: Chi phí gộp vào Thu chi — tiền ra thật đã ở Quỹ TPBank; còn danh sách chi phí cố định (gói AI, app…) gập bên dưới */}
+        <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Funds initialTab={fundsTab} /></Suspense>
+        <Fold ns="qws_kt_fold" id="fixed" icon={CreditCard} title="Chi phí cố định" summary={`${(expenses || []).filter((e) => e.active !== false && !e.endDate).length} khoản đang chạy`} force={initialTab === "expenses" && !spendFocus}><Expenses /></Fold>
+      </>}
     </div>
   );
 }

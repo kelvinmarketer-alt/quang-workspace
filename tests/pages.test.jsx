@@ -59,12 +59,15 @@ describe("mở từng trang không lỗi", () => {
   }
 });
 
-describe("Kế toán: bấm qua 4 tab", () => {
-  it("Thu nhập → Công nợ → Chi phí → Quỹ (09/12: tab Dòng tiền đổi tên Quỹ)", async () => {
+describe("Kế toán: 3 tab (11/12 gộp Công nợ vào Thu nhập, Chi phí vào Thu chi)", () => {
+  it("Thu nhập (+ mục Công nợ) → Thu chi (+ mục Chi phí cố định) → Tài sản → Thu nhập", async () => {
     const K = (await import("../src/pages/Ketoan.jsx")).default;
     const { errors } = await mount(<K />, "/ke-toan");
-    for (const t of ["Công nợ", "Chi phí", "Quỹ", "Thu nhập"]) {
+    expect(screen.queryByRole("button", { name: /^Chi phí$/ })).toBeNull();
+    await safely(() => fireEvent.click(screen.getAllByRole("button", { name: /^Công nợ/ })[0]));
+    for (const t of ["Thu chi", "Tài sản", "Thu nhập"]) {
       await safely(() => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${t}$`) })[0]));
+      if (t === "Thu chi") await safely(() => fireEvent.click(screen.getAllByRole("button", { name: /^Chi phí cố định/ })[0]));
     }
     expect(errors).toEqual([]);
   });

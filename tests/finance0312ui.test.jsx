@@ -106,7 +106,8 @@ describe("Kế toán · phiếu thu thiếu id", () => {
     const K = (await import("../src/pages/Ketoan.jsx")).default;
     await mount(<K initialTab="report" />);
     for (const b of screen.getAllByText(/^(Tháng|Th) \d+\/\d{4}$/)) await act(async () => { fireEvent.click(b); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Công nợ/ })); });
+    // 11/12: Công nợ là mục trong tab Thu nhập, khách còn nợ → mở sẵn
+    expect(screen.getByRole("button", { name: /^Công nợ/ }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getAllByText("Lương X").length).toBeGreaterThan(0);
     expect(err.mock.calls.some((c) => /same key|"key" prop/i.test(String(c[0])))).toBe(false);
   });
