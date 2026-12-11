@@ -10,7 +10,6 @@ import { vnToday } from "../lib/vnTime.js";
 import { fmtDateVI } from "../lib/format.js";
 import { vnPeriod, vnPrevPeriod, addDaysISO } from "../lib/ketoanMonthly.js";
 import Expenses from "./Expenses.jsx";
-import { AnswerCard } from "../components/ReportKit.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
@@ -45,8 +44,8 @@ function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
             <FitMoney value={value} />
           </div>
           {/* 01/11: kỳ trước chưa có số (app bắt đầu ghi từ 2026) → ghi rõ, không hiện "mới · kỳ trước 0" */}
-          {compare && (prev ? <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Delta cur={value} prev={prev} /><span className="text-[11px] text-slate-400">kỳ trước {formatShort(prev)}</span></div>
-            : <div className="mt-1 text-[11px] text-slate-400">kỳ trước chưa có số</div>)}
+          {/* 11/12: kỳ trước chưa có số → để trống (trước ghi "kỳ trước chưa có số" ở cả 4 thẻ) */}
+          {compare && prev ? <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><Delta cur={value} prev={prev} /><span className="text-[11px] text-slate-400">kỳ trước {formatShort(prev)}</span></div> : null}
         </div>
         <div className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white sm:h-11 sm:w-11 ${TONES[tone]}`}><Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" /></div>
       </div>
@@ -60,7 +59,7 @@ function Waterfall({ rev, gp, op, opN, net, prevNet }) {
     // 13/11: dự án đã thành Lương (doanh thu = LN gộp) → chỉ còn Thu nhập → chi vận hành → lãi ròng
     ...(Math.round(rev - gp) !== 0 ? [
       { l: "Doanh thu", v: rev, left: 0, w: rev, c: "from-indigo-400 to-indigo-600", t: "text-slate-800" },
-      { l: "− Chi phí job (tiền chạy QC, CTV…)", v: -(rev - gp), left: gp, w: rev - gp, c: "from-amber-300 to-amber-500", t: "text-amber-600" },
+      { l: "− Chi phí job", v: -(rev - gp), left: gp, w: rev - gp, c: "from-amber-300 to-amber-500", t: "text-amber-600" },
       { l: "= Lợi nhuận gộp", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" },
     ] : [{ l: "Thu nhập (lương)", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" }]),
     { l: `− Chi vận hành (${opN} khoản)`, v: -op, left: Math.max(0, net), w: op, c: "from-rose-300 to-rose-500", t: "text-rose-500" },
@@ -161,10 +160,7 @@ function KetoanReport() {
         </div>
       </Card>
 
-      <AnswerCard eyebrow={`Kế toán · ${fmtDateVI(from)} → ${fmtDateVI(to)}`}
-        title={cur.grossProfit ? `Lãi ròng ${formatShort(netProfit)} trên ${formatShort(cur.grossProfit)} thu nhập` : "Chưa có phiếu thu trong kỳ này"}
-        desc={cur.grossProfit ? [`Mỗi 100 đồng thu nhập giữ lại ${Math.round((netProfit / cur.grossProfit) * 100)} đồng`, compare && prevNet ? `lãi ròng ${netProfit >= prevNet ? "tăng" : "giảm"} ${Math.abs(Math.round(((netProfit - prevNet) / Math.abs(prevNet)) * 100))}% so kỳ trước` : null, cur.debt > 0 ? `còn ${formatShort(cur.debt)} chưa thu` : "đã thu đủ"].filter(Boolean).join(" · ") : null}
-        live={`${list.length} đợt thu`} />
+      {/* 11/12 (sếp: "gọn, ít chữ"): bỏ ô câu tóm tắt — trùng 4 thẻ số + thác lãi ròng bên dưới */}
 
       {/* Thẻ chỉ số chính (có so sánh) */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -179,19 +175,19 @@ function KetoanReport() {
       <Waterfall rev={cur.revenue} gp={cur.grossProfit} op={opCost.total} opN={opCost.items.length} net={netProfit} prevNet={compare ? prevNet : null} />
 
       {/* Chỉ số phụ */}
-      {(cur.discount || cur.serviceFee || cur.spend) ? <div className="card grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-4 sm:p-5">
+      {(cur.discount || cur.serviceFee || cur.spend) ? <Fold ns="qws_kt_fold" id="adsMoney" icon={CreditCard} title="Tiền quảng cáo khách" summary={`chạy ${formatShort(cur.spend)} · phí ${formatShort(cur.serviceFee)}`}><div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         {[["Số tiền nhận", cur.received], ["Chiết khấu nền tảng", cur.discount], ["Phí chạy (ADS)", cur.serviceFee], ["Tiền chạy thực tế", cur.spend]].map(([l, v]) => (
           <div key={l} className="min-w-0">
             <div className="truncate text-[11px] font-semibold uppercase text-slate-400">{l}</div>
             <div className="break-words text-base font-extrabold text-slate-800">{formatVND(v)}</div>
           </div>
         ))}
-      </div> : null}
+      </div></Fold> : null}
 
       {/* Biểu đồ theo tháng trong kỳ */}
       {series.length > 0 && (
         <Card>
-          <SectionTitle action={<span className="text-xs font-bold text-slate-400">Thu nhập theo tháng</span>}>Diễn biến trong kỳ</SectionTitle>
+          <SectionTitle>Thu nhập theo tháng</SectionTitle>
           {/* 01/11: điện thoại — biểu đồ vừa khung (trước phải kéo ngang mới thấy hết tháng) */}
           <div>
            <div className="h-56">

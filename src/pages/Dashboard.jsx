@@ -7,7 +7,7 @@ import HealthStripGhost, { hsRemembered } from "../components/health/HealthStrip
 const HealthStrip = lazy(() => import("../components/health/HealthStrip.jsx")); // 20/11: dải Sức khoẻ (chỉ chủ, đã nhập chỉ số mới hiện)
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase.js";
-import { ArrowUpRight, ChevronDown, HandCoins, ListChecks, CalendarDays, Repeat, Activity, Coins, Loader2, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, ChevronDown, HandCoins, ListChecks, CalendarDays, Repeat, Activity, Coins, Loader2, SlidersHorizontal, Info } from "lucide-react";
 import { Badge, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
@@ -48,7 +48,7 @@ function Spark({ data, color = "#6366f1" }) {
   );
 }
 
-function Kpi({ label, value, delta, deltaGood = true, sub, spark, color }) {
+function Kpi({ label, value, delta, deltaGood = true, sub, spark, color, bar }) {
   const up = delta != null && delta >= 0, good = delta == null ? null : up === deltaGood;
   return (
     <div className="card flex min-w-0 flex-col gap-1 p-4 lg:col-span-2">
@@ -56,6 +56,10 @@ function Kpi({ label, value, delta, deltaGood = true, sub, spark, color }) {
       <div className="truncate text-xl font-extrabold tabular-nums text-slate-900 xl:text-2xl" title={typeof value === "number" ? formatVND(value) : undefined}>{typeof value === "number" ? formatShort(value) : value}</div>
       <div className={`truncate text-[12px] font-bold ${good == null ? "text-slate-400" : good ? "text-emerald-600" : "text-rose-500"}`}>{delta != null ? `${up ? "▲" : "▼"} ${Math.abs(Math.round(delta))}% ` : ""}<span className="font-medium text-slate-400">{sub}</span></div>
       {spark && <Spark data={spark} color={color} />}
+      {bar && <div className="relative mt-2 h-1.5 rounded-full bg-slate-100" role="img" aria-label={`Đạt ${Math.round(bar.pct)}% mục tiêu, năm đã qua ${Math.round(bar.mark)}%`} title={`Năm đã qua ${Math.round(bar.mark)}%`}>
+        <i className={`block h-full rounded-full ${bar.pct >= bar.mark ? "bg-emerald-500" : "bg-amber-400"}`} style={{ width: `${Math.min(100, Math.max(0, bar.pct))}%` }} />
+        <i className="absolute -top-1 h-3.5 w-0.5 rounded bg-slate-400" style={{ left: `${Math.min(100, Math.max(0, bar.mark))}%` }} />
+      </div>}
     </div>
   );
 }
@@ -73,6 +77,7 @@ export default function Dashboard() {
   const [more, setMore] = useState(false);
   const [phoneMore, setPhoneMore] = useState(false);
   const [phoneRest, setPhoneRest] = useState(false);
+  const [legend, setLegend] = useState(false); // 11/12: chú thích 4 vạch gập sau nút ⓘ (sếp: "ít chữ")
   const today = todayISO(), now = new Date(), curY = now.getFullYear(), curM = now.getMonth() + 1;
   const years = useMemo(() => { const ys = projectYears(projects); return ys.length ? ys : [curY]; }, [projects, curY]);
   // 01/11: mặc định NĂM NAY (trước lấy năm mới nhất có đợt → có đợt ghi trước sang năm sau là mở năm trống)
@@ -120,7 +125,6 @@ export default function Dashboard() {
   }, [myEmail]);
   const repUnsent = reportStatus(rows, settings.reportLog || {}).unsent; // cùng cách đếm với Trung tâm báo cáo
   const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0, renewN = T.has("ketoan") ? T.renewals.length : 0;
-  const headline = [isOwner && attention.length ? `${attention.length} thương hiệu cần chú ý` : null, recvN ? `${recvN} khoản cần thu` : null, taskN ? `${taskN} việc ${T.overdueCount ? `(${T.overdueCount} quá hạn)` : "hôm nay"}` : null].filter(Boolean).map((x) => x.replace(/ /g, "\u00a0")).join(", ") || "Hôm nay không có gì gấp";
   const urgent = [
     ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Việc ${dueText(t.date, today)}` : "Việc hôm nay" })) : []),
     ...(T.has("customers") ? T.receivables.slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${dueText(x.date, today)}` })) : []),
@@ -169,21 +173,22 @@ export default function Dashboard() {
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-indigo-50 via-transparent to-transparent" />
         <div className="relative">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Việc của hôm nay</span>
-            <button onClick={() => setMore((v) => !v)} aria-expanded={more} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Xem chi tiết hôm nay"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
+            {/* 11/12 (sếp: "gọn, ít chữ"): bỏ câu tóm tắt — trùng 4 ô số + danh sách việc gấp bên dưới */}
+            <h2 className="text-[15px] font-extrabold text-slate-800">Việc của hôm nay</h2>
+            <button onClick={() => setMore((v) => !v)} aria-expanded={more} aria-label={more ? "Thu gọn chi tiết hôm nay" : "Xem chi tiết hôm nay"} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Chi tiết"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
           </div>
-          <h2 className={`mt-1 text-xl font-extrabold tracking-tight text-slate-900 sm:text-[22px] ${repWait ? "max-sm:min-h-14" : ""}`}>{headline}</h2>
           <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
             {/* 03/12: ô chỉ là liên kết khi có quyền vào trang đích (tài khoản phụ bấm vào trang không được cấp → bị đẩy về trang đầu) */}
-            <MiniTile to={can("customers") && "/khach-hang"} icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN ? `${recvN} khoản` : "không có nợ tới hạn"} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
+            <MiniTile to={can("customers") && "/khach-hang"} icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN > 1 ? `${recvN} khoản` : ""} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
             {tasksOn(settings, tasks)
-              ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : "hôm nay"} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
-              : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện" value={week7} sub="7 ngày tới" />}
-            <MiniTile to={can("ketoan") && "/chi-phi"} icon={Repeat} label="Sắp gia hạn" value={renewN} sub="7 ngày tới" />
+              ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : ""} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
+              : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện 7 ngày" value={week7} />}
+            <MiniTile to={can("ketoan") && "/chi-phi"} icon={Repeat} label="Gia hạn 7 ngày" value={renewN} />
             {isOwner
-              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={rep.loading && !rep.data?.at ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={rep.data?.errors?.length ? "chưa lấy được số kênh — mở Báo cáo, Làm mới" : `${health.length} thương hiệu đang chạy`} tone={attention.length ? "text-rose-600" : "text-emerald-600"} />
-              : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} sub="đang quản lý" />}
+              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={rep.loading && !rep.data?.at ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={rep.data?.errors?.length ? "chưa lấy được số kênh" : `/ ${health.length} thương hiệu`} tone={attention.length ? "text-rose-600" : "text-emerald-600"} />
+              : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}
           </div>
+          {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
           {urgent.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgent.map((u) => (
             <Link key={u.k} to={u.to} className="flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-slate-100 hover:ring-indigo-200">
               <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="truncate text-[13px] font-semibold text-slate-800">{u.title}</div><div className="truncate text-[11.5px] text-slate-400">{u.sub}</div></div>
@@ -214,7 +219,7 @@ export default function Dashboard() {
           {!upcoming.length && <div className="text-[13px] text-slate-400">Không có sự kiện 30 ngày tới.</div>}</div>
         {/* 01/11: điện thoại thu gọn — chỉ 2 sự kiện gần nhất, cảnh báo / thu tiền bấm mới mở (Tổng quan trước dài ~4 màn) */}
         <button type="button" onClick={() => setPhoneMore((v) => !v)} aria-expanded={phoneMore} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
-          {phoneMore ? "Thu gọn" : `Xem thêm${upcoming.length > 2 ? ` ${upcoming.length - 2} sự kiện,` : ""} cảnh báo & thu tiền`} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
+          {phoneMore ? "Thu gọn" : "Xem thêm"} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
         </button>
         <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={isOwner} uid={isOwner ? ownerId : null} miss={miss} /></div>
       </div>
@@ -225,21 +230,22 @@ export default function Dashboard() {
         {/* 13/11: dự án đã thành Lương → doanh thu = LN gộp; gộp thành Thu nhập năm + Thu nhập tháng gần nhất (so tháng trước) */}
         <Kpi label={`Thu nhập ${year === curY ? `T1–T${curM}` : year}`} value={tot.gp} delta={pctOf(tot.gp, prevTot.gp)} sub={`so ${year - 1}`} spark={shown.filter((m) => !(year === curY && m.month === curM)).map((m) => m.grossProfit)} /* 09/12: bỏ tháng đang chạy khỏi đường nhỏ (trước tụt về 0) */ color="#10b981" />
         {(() => { const last = shown[shown.length - 1], before = shown[shown.length - 2]; const running = year === curY && last?.month === curM; // tháng đang chạy dở → không so % với cả tháng trước (dễ hiểu nhầm là giảm)
-          return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `tới hôm nay · ${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : "chưa có tháng trước"} color="#6366f1" />; })()}
+          return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : ""} color="#6366f1" />; })()}
         {/* 09/12: "Công nợ tới hạn" trùng ô "Cần thu" ở Việc hôm nay → chủ đã đặt mục tiêu năm thì ô này là TIẾN ĐỘ NĂM (gộp khối Tiến độ năm) */}
         {isOwner && yp.hasTarget
-          ? <Kpi label={`Tiến độ năm ${curY}`} value={`${Math.round(yp.revenuePct)}%`} sub={`/ ${formatShort(yp.target)} · năm đã qua ${Math.round(yp.timePct)}%`} delta={null} />
-          : <Kpi label="Công nợ tới hạn" value={debt} sub={notDue > 0 ? `+ ${formatShort(notDue)} chưa tới hạn` : debt > 0 ? "chưa thu" : "không có nợ"} />}
+          ? <Kpi label={`Tiến độ năm ${curY}`} value={`${Math.round(yp.revenuePct)}%`} sub={`mục tiêu ${formatShort(yp.target)}`} delta={null} bar={{ pct: yp.revenuePct, mark: yp.timePct }} />
+          : <Kpi label="Công nợ tới hạn" value={debt} sub={notDue > 0 ? `+ ${formatShort(notDue)} chưa tới hạn` : ""} />}
         {isOwner
-          ? <Kpi label="Chi quảng cáo 30 ngày" value={adsErr ? "?" : adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? "chưa lấy được số quảng cáo" : "so 30 ngày trước"} />
-          : <Kpi label="Khách hàng" value={String(customerList.length)} sub="đang quản lý" />}
+          ? <Kpi label="Quảng cáo 30 ngày" value={adsErr ? "?" : adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? "chưa lấy được số" : "so kỳ trước"} />
+          : <Kpi label="Khách hàng" value={String(customerList.length)} />}
       </div>
     ),
     // Sức khoẻ thương hiệu (chủ) / Top khách (tài khoản phụ)
     health: (c) => (
       <div key="health" className={`card p-4 ${mdPair ? "" : "md:col-span-2"} lg:col-span-8 ${c}`}>
         {isOwner ? <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="ml-1.5 text-[12px] font-semibold text-slate-400">5 / {health.length} · xấu nhất trước</span> : null}</h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="text-[12px] font-semibold text-slate-400">5/{health.length}</span> : null}
+            <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
           {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")} — kênh lỗi đang để xám, đừng đọc là “đạt”.</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
@@ -248,10 +254,10 @@ export default function Dashboard() {
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="truncate text-[13px] font-bold text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
               {/* 01/11: chữ thay màu — ai khó phân biệt xanh / đỏ vẫn đọc được kênh nào đang dưới chỉ tiêu */}
-              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return <span className={`truncate text-[11px] font-semibold ${bad.length ? "text-rose-600" : "text-slate-400"}`}>{bad.length ? `Dưới chỉ tiêu: ${bad.join(", ")}` : "Không kênh nào dưới chỉ tiêu"}</span>; })()}
+              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="truncate text-[11px] font-semibold text-rose-600">Dưới chỉ tiêu: {bad.join(", ")}</span> : null; })()}
             </button>))}
             {!health.length && <div className="col-span-full text-[13px] text-slate-400">{rep.loading ? "Đang lấy số các kênh…" : "Chưa có thương hiệu đang chạy."}</div>}</div>
-          <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />đạt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />dưới chỉ tiêu</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span></div>
+          {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />đạt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />dưới chỉ tiêu</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
         </> : <>
           <h3 className="mb-3 text-[15px] font-extrabold text-slate-800">Top khách hàng</h3>
           <div className="space-y-2">{topCust.map(({ c: cu, v }) => (
@@ -325,7 +331,7 @@ function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }
   const body = <>
     <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} />{label}</span>
     <span className={`text-xl font-extrabold tabular-nums ${tone}`}>{value}</span>
-    <span className="truncate text-[11.5px] text-slate-400">{sub}</span>
+    {sub ? <span className="truncate text-[11.5px] text-slate-400">{sub}</span> : null}
   </>;
   // to = false → không có quyền vào trang đích: hiện số, không bấm được
   if (!to) return <div className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100">{body}</div>;
