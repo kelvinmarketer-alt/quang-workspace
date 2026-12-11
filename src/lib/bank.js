@@ -10,6 +10,9 @@ export const MOMO = "MOMO";
 export const isMomo = (a) => String(a?.bank || "").toUpperCase() === MOMO;
 export const kindOf = (a) => (isMomo(a) && a.kind !== "member" ? "momo" : a.kind);
 export const tailLabel = (a) => (isMomo(a) ? "MoMo" : `••${a.tail}`);
+// 11/12: TPBank ••8888 + BIDV ••4158 vào qua webhook SePay (hàm qws-sepay) → tên ngân hàng theo mã cột bank
+const BANK_NAME = { TCB: "Techcombank", TPB: "TPBank", BIDV: "BIDV", VCB: "Vietcombank", MB: "MB", ACB: "ACB", VPB: "VPBank", CTG: "VietinBank", MOMO: "MoMo" };
+export const bankName = (a) => BANK_NAME[String(a?.bank || "TCB").toUpperCase()] || String(a?.bank);
 export function nextMomoTail(accounts) {
   const used = new Set((accounts || []).map((a) => a.tail));
   let i = 1;
@@ -47,7 +50,7 @@ export function accountsView(accounts, txs, month, internal = new Set()) {
   for (const a of accounts || []) if (!a.hidden) map.set(a.tail, { ...a, txs: [] });
   for (const t of txs || []) {
     if (!t.account_tail) continue;
-    if (!map.has(t.account_tail)) map.set(t.account_tail, { tail: t.account_tail, name: `Tài khoản ••${t.account_tail}`, kind: "main", sort: 99, unknown: true, txs: [] });
+    if (!map.has(t.account_tail)) map.set(t.account_tail, { tail: t.account_tail, bank: t.bank, name: `Tài khoản ••${t.account_tail}`, kind: "main", sort: 99, unknown: true, txs: [] });
     map.get(t.account_tail).txs.push(t);
   }
   return [...map.values()].map((a) => {
@@ -156,7 +159,7 @@ export const toSnapRow = (tail, balance, at, how = "ảnh", bank = "TCB") => ({ 
 
 // ---- đọc / ghi Supabase ----
 // 02/12: đọc theo trang 1000 dòng (trước cắt cứng 1000 dòng → tháng cũ / nhiều giao dịch bị thiếu); trần 6000 dòng
-const TX_COLS = "id,msg_id,account_tail,amount,balance,content,sent_at,cat,note,status,fund_tx_id";
+const TX_COLS = "id,msg_id,bank,account_tail,amount,balance,content,sent_at,cat,note,status,fund_tx_id";
 async function loadTxSince(since, max = 6000) {
   const out = [];
   for (let from = 0; from < max; from += 1000) {

@@ -1,0 +1,92 @@
+// BẢN GỘP TỰ SINH từ supabase/functions/qws-sepay (scripts/bundle-functions.sh) — đừng sửa tay
+
+// supabase/functions/qws-sepay/index.ts
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+// supabase/functions/qws-sepay/logic.js
+function keyOk(header, key) {
+  if (!key) return false;
+  const m = /^\s*apikey\s+(.+?)\s*$/i.exec(String(header || ""));
+  if (!m) return false;
+  const a = m[1], b = String(key);
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+var BANK = { tpbank: "TPB", bidv: "BIDV", techcombank: "TCB", vietcombank: "VCB", mbbank: "MB", acb: "ACB", vpbank: "VPB", vietinbank: "CTG" };
+var bankCode = (g) => BANK[String(g || "").toLowerCase().replace(/[^a-z]/g, "")] || String(g || "SEPAY").toUpperCase().slice(0, 12);
+var tailOf = (acc) => {
+  const d = String(acc || "").replace(/\D/g, "");
+  return d.length >= 4 ? d.slice(-4) : null;
+};
+var mask = (acc) => acc ? `\u2022\u2022${tailOf(acc) || ""}` : acc;
+function vnIso(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(s || ""));
+  if (!m) return null;
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || "00"}+07:00`;
+}
+function toRow(p, owner2) {
+  if (!p || typeof p !== "object") return { error: "payload r\u1ED7ng" };
+  if (p.id == null) return { error: "thi\u1EBFu id" };
+  const tail = tailOf(p.accountNumber);
+  if (!tail) return { error: "thi\u1EBFu s\u1ED1 t\xE0i kho\u1EA3n" };
+  const amt = Math.round(Number(p.transferAmount));
+  if (!Number.isFinite(amt) || amt <= 0) return { error: "s\u1ED1 ti\u1EC1n kh\xF4ng h\u1EE3p l\u1EC7" };
+  const type = String(p.transferType || "").toLowerCase();
+  if (type !== "in" && type !== "out") return { error: "transferType l\u1EA1" };
+  const sent = vnIso(p.transactionDate);
+  if (!sent) return { error: "ng\xE0y gi\u1EDD l\u1EA1" };
+  const bank = bankCode(p.gateway);
+  const acc = Number(p.accumulated);
+  const row = {
+    owner_id: owner2,
+    msg_id: `sepay:${p.id}`,
+    bank,
+    account_tail: tail,
+    amount: type === "in" ? amt : -amt,
+    balance: Number.isFinite(acc) && acc > 0 ? Math.round(acc) : null,
+    // SePay để 0 khi ngân hàng không báo số dư
+    content: String(p.content || p.description || "").slice(0, 500) || null,
+    sender_name: null,
+    sent_at: sent,
+    raw: { ...p, accountNumber: mask(p.accountNumber), subAccount: p.subAccount ? mask(p.subAccount) : p.subAccount, src: "sepay" }
+  };
+  const account = { owner_id: owner2, tail, bank, name: `${p.gateway || bank} \u2022\u2022${tail}`, kind: "main" };
+  return { row, account };
+}
+
+// supabase/functions/qws-sepay/index.ts
+var supa = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
+var json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+var ownerCache = Deno.env.get("QWS_OWNER_ID") || null;
+async function owner() {
+  if (ownerCache) return ownerCache;
+  const { data, error } = await supa.from("qws_bank_accounts").select("owner_id").limit(200);
+  if (error) throw new Error(error.message);
+  const ids = [...new Set((data || []).map((r) => r.owner_id))];
+  if (ids.length !== 1) throw new Error("kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c ch\u1EE7 t\xE0i kho\u1EA3n \u2014 \u0111\u1EB7t secret QWS_OWNER_ID");
+  return ownerCache = ids[0];
+}
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json({ success: false, error: "ch\u1EC9 nh\u1EADn POST" }, 405);
+  if (!keyOk(req.headers.get("authorization"), Deno.env.get("SEPAY_QWS_KEY"))) return json({ success: false, error: "sai kho\xE1" }, 401);
+  let p;
+  try {
+    p = await req.json();
+  } catch {
+    return json({ success: false, error: "kh\xF4ng \u0111\u1ECDc \u0111\u01B0\u1EE3c JSON" }, 400);
+  }
+  try {
+    const { row, account, error } = toRow(p, await owner());
+    if (error) return json({ success: false, error }, 400);
+    await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
+    const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });
+    if (e) throw new Error(e.message);
+    return json({ success: true });
+  } catch (e) {
+    console.error("qws-sepay", e.message);
+    return json({ success: false, error: "m\xE1y ch\u1EE7 l\u1ED7i" }, 500);
+  }
+});

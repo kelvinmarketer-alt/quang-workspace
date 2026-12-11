@@ -3,7 +3,7 @@
 # (trang quản trị chỉ có index.ts; dán bản gộp ở supabase/functions/_deploy/<tên>.ts). Chạy lại mỗi lần sửa hàm.
 set -e
 cd "$(dirname "$0")/.."
-for fn in qws-proxy qws-meta-ads qws-health-remind; do
+for fn in qws-proxy qws-meta-ads qws-health-remind qws-sepay; do
   npx esbuild "supabase/functions/$fn/index.ts" --bundle --format=esm --platform=neutral --target=es2022 \
     --external:'npm:*' --external:'jsr:*' --legal-comments=none --log-level=warning \
     --banner:js="// BẢN GỘP TỰ SINH từ supabase/functions/$fn (scripts/bundle-functions.sh) — đừng sửa tay" \

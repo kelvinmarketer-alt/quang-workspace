@@ -8,7 +8,7 @@ import { useInvestTotal, useUsdVnd } from "../lib/coinShared.js";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { fmtUsd } from "../lib/format.js";
 import { vnMonth, vnToday } from "../lib/vnTime.js";
-import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo } from "../lib/bank.js";
+import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo, bankName } from "../lib/bank.js";
 import { diffPatch, pctParts, toAmount } from "../lib/financeUtil.js";
 
 // TÀI SẢN (13/11/2026, sếp: "báo cáo tổng quan tài sản, tôi nhập vào và cộng cả tiền đầu tư → ra tổng tài sản").
@@ -244,7 +244,7 @@ export default function Assets() {
           <div className="space-y-1.5">
             {funds.map((f) => (
               <div key={f.tail} className="flex items-baseline gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{f.name}<span className="ml-1.5 text-[11px] font-normal text-slate-400">{isMomo(f) ? "MoMo" : `Techcombank ••${f.tail}`}</span></span>
+                <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{f.name}<span className="ml-1.5 text-[11px] font-normal text-slate-400">{isMomo(f) ? "MoMo" : `${bankName(f)} ••${f.tail}`}</span></span>
                 <span className="shrink-0 tabular-nums font-bold text-slate-800">{formatVND(Math.round(f.balance))}</span>
               </div>
             ))}

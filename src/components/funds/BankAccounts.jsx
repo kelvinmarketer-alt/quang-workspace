@@ -211,7 +211,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
     <section className="space-y-3" aria-label="Quỹ ngân hàng">
       <div className="flex flex-wrap items-end justify-between gap-2 px-3 sm:px-0">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Techcombank &amp; MoMo</h2>
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900"><Landmark size={17} className="text-rose-600" /> Quỹ cá nhân · Ngân hàng &amp; MoMo</h2>
           <div className="mt-0.5 text-xs text-slate-500">Tổng các quỹ cá nhân (tự cộng vào Tài sản): <b className="text-slate-900">{formatVND(total)}</b>{momoTotal > 0 && <> · trong đó MoMo {formatShort(momoTotal)}</>}{memberTotal > 0 && <> · quỹ thành viên {formatShort(memberTotal)}</>}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
