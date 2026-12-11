@@ -43,7 +43,8 @@ export function WaterTank({ ml, goal, height = 230, width = 118 }) {
       {marks.map((m) => <div key={m} className="sk-mark" style={{ bottom: `calc(${(m / goal) * 100}% - 6px)` }}><b>{vn(m / 1000, 1)}</b><i /></div>)}
       {drop ? <><span key={"d" + drop} className="sk-drop" style={{ "--fall": `${Math.max(10, surface - 18)}px` }} /><span key={"s" + drop} className="sk-splash" style={{ top: Math.max(4, surface - 8) }} /></> : null}
       <div className="sk-gloss" />
-      <div className="absolute inset-x-0 bottom-2 z-[2] text-center text-[13px] font-extrabold text-white" style={{ textShadow: "0 1px 3px rgb(0 0 0 / .45)" }}>{Math.round(pct * 100)}%</div>
+      {/* 12/12: chữ % nằm trên viên nền xanh đậm — bể cạn (nền sáng) chữ trắng không còn chìm */}
+      <div className="absolute inset-x-0 bottom-2 z-[2] text-center"><span className="rounded-full px-2 py-0.5 text-[13px] font-extrabold text-white" style={{ background: "rgb(3 105 161 / .82)" }}>{Math.round(pct * 100)}%</span></div>
     </div>
   );
 }

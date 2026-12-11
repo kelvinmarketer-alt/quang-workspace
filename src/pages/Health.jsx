@@ -78,7 +78,7 @@ function Today({ cfg, days, todayKey, go }) {
               <div className="mt-1.5 text-[13px] text-slate-600">{drunk >= goal ? <b className="text-emerald-600">Đầy bể rồi! Đủ nước hôm nay 🎉</b> : <>Còn <b className="text-slate-900">{goal - drunk} ml</b> · khoảng {Math.ceil((goal - drunk) / glass)} ly nữa</>}</div>
               {ago != null && <div className="text-[12px] text-slate-400">Lần cuối {ago < 60 ? `${ago} phút` : `${Math.floor(ago / 60)} giờ ${ago % 60} phút`} trước</div>}
               <div className="mt-2.5"><CupRow count={Math.floor(drunk / glass)} total={Math.ceil(goal / glass)} /></div>
-              <button onClick={() => addWater(glass)} className="mt-auto flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-extrabold text-white shadow-lg shadow-sky-500/30 transition active:scale-[.97]" style={{ background: "linear-gradient(135deg,#38bdf8,#0284c7)" }}><Plus size={20} /> Uống 1 ly</button>
+              <button onClick={() => addWater(glass)} className="mt-auto flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-extrabold text-white shadow-lg shadow-sky-500/30 transition active:scale-[.97]" style={{ background: "linear-gradient(135deg,#0369a1,#075985)" }} /* 12/12: nền đậm hơn — chữ trắng trước 2,1:1 */><Plus size={20} /> Uống 1 ly</button>
               <div className="mt-2 grid grid-cols-3 gap-1.5">{[100, 350, 500, 250].filter((m) => m !== glass).slice(0, 3).map((m) => <button key={m} onClick={() => addWater(m)} className={btnGhost + " px-1 text-[12.5px]"}>+{m}</button>)}</div>
             </div>
           </div>

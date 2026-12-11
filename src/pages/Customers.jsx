@@ -296,7 +296,7 @@ export default function Customers() {
         {/* DESKTOP: chips lọc */}
         <div className="mt-3 hidden flex-wrap gap-1 sm:flex">
           {[["all", "Đang hợp tác", counts.active], ["off", "Off", counts.off]].map(([v, l, n]) => (
-            <button key={v} onClick={() => setTypeF(v)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${typeF === v ? (v === "off" ? "bg-rose-500 text-white" : "bg-indigo-500 text-white") : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>{l} {n > 0 && <span className="opacity-70">{n}</span>}</button>
+            <button key={v} onClick={() => setTypeF(v)} className={`rounded-lg px-3 py-1.5 text-sm font-bold ${typeF === v ? (v === "off" ? "bg-rose-500 text-white" : "bg-indigo-500 text-white") : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>{l} {n > 0 && <span className="opacity-90">{n}</span>}</button>
           ))}
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sắp xếp" className="ml-auto rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold text-slate-600">
             <option value="recent">Thu gần đây</option>
