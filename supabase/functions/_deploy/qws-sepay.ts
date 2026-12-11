@@ -61,19 +61,60 @@ function toRow(p, owner2) {
 
 // supabase/functions/qws-sepay/index.ts
 var supa = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
-var json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+var cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS" };
+var json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
 var ownerCache = Deno.env.get("QWS_OWNER_ID") || null;
 async function owner() {
   if (ownerCache) return ownerCache;
   const { data, error } = await supa.from("qws_bank_accounts").select("owner_id").limit(200);
   if (error) throw new Error(error.message);
   const ids = [...new Set((data || []).map((r) => r.owner_id))];
-  if (ids.length !== 1) throw new Error("kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c ch\u1EE7 t\xE0i kho\u1EA3n \u2014 \u0111\u1EB7t secret QWS_OWNER_ID");
-  return ownerCache = ids[0];
+  if (ids.length === 1) return ownerCache = ids[0];
+  const email = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (ids.length === 0 && email) {
+    const { data: us } = await supa.auth.admin.listUsers({ page: 1, perPage: 200 });
+    const id = us?.users?.find((u) => (u.email || "").toLowerCase() === email)?.id;
+    if (id) return ownerCache = id;
+  }
+  throw new Error("kh\xF4ng x\xE1c \u0111\u1ECBnh \u0111\u01B0\u1EE3c ch\u1EE7 t\xE0i kho\u1EA3n \u2014 \u0111\u1EB7t secret QWS_OWNER_ID");
+}
+var keyCache = null;
+async function hookKey() {
+  const env = Deno.env.get("SEPAY_QWS_KEY");
+  if (env) return env;
+  if (keyCache && Date.now() - keyCache.at < 6e4) return keyCache.v;
+  const { data } = await supa.from("qws_ads_kv").select("v").eq("k", "sepay_qws_key").maybeSingle();
+  keyCache = { v: data?.v || "", at: Date.now() };
+  return keyCache.v;
+}
+async function ownerKey(req) {
+  const token = (req.headers.get("authorization") || "").replace(/^bearer\s+/i, "");
+  const { data: u } = await supa.auth.getUser(token);
+  if (!u?.user) return json({ error: "Ch\u01B0a \u0111\u0103ng nh\u1EADp" }, 401);
+  if (u.user.id !== await owner()) return json({ error: "Ch\u1EC9 ch\u1EE7 workspace l\u1EA5y \u0111\u01B0\u1EE3c kho\xE1 SePay" }, 403);
+  const body = await req.json().catch(() => ({}));
+  if (body?.mode !== "key") return json({ error: "mode l\u1EA1" }, 400);
+  let key = await hookKey();
+  if (!Deno.env.get("SEPAY_QWS_KEY") && (!key || body.rotate)) {
+    key = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+    const { error } = await supa.from("qws_ads_kv").upsert({ k: "sepay_qws_key", v: key, updated_at: (/* @__PURE__ */ new Date()).toISOString() });
+    if (error) return json({ error: error.message }, 500);
+    keyCache = { v: key, at: Date.now() };
+  }
+  return json({ key, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/qws-sepay` });
 }
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ success: false, error: "ch\u1EC9 nh\u1EADn POST" }, 405);
-  if (!keyOk(req.headers.get("authorization"), Deno.env.get("SEPAY_QWS_KEY"))) return json({ success: false, error: "sai kho\xE1" }, 401);
+  if (/^\s*bearer\s/i.test(req.headers.get("authorization") || "")) {
+    try {
+      return await ownerKey(req);
+    } catch (e) {
+      console.error("qws-sepay key", e.message);
+      return json({ error: "m\xE1y ch\u1EE7 l\u1ED7i" }, 500);
+    }
+  }
+  if (!keyOk(req.headers.get("authorization"), await hookKey())) return json({ success: false, error: "sai kho\xE1" }, 401);
   let p;
   try {
     p = await req.json();

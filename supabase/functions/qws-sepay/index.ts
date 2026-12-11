@@ -1,14 +1,16 @@
 // Edge Function: qws-sepay — nhận webhook SePay (CHỈ TPBank ••8888 = tài khoản tổng duy nhất, sếp chốt 11/12/2026; tài khoản khác bỏ qua) → bảng qws_bank_tx.
 // Trang Quỹ của QWS tự hiện 2 tài khoản này cạnh các tài khoản Techcombank; thống kê thu/chi đọc chung bảng.
-// Cài: tắt "Verify JWT"; secret SEPAY_QWS_KEY (khoá RIÊNG, khác khoá webhook nạp xu 2bkin). QWS_OWNER_ID không bắt buộc
-// (không đặt thì lấy chủ duy nhất của qws_bank_accounts). Webhook SePay: kiểu "API Key", URL .../functions/v1/qws-sepay.
+// Cài: tắt "Verify JWT". Khoá webhook: secret SEPAY_QWS_KEY nếu có, KHÔNG thì máy chủ tự tạo + giữ ở qws_ads_kv "sepay_qws_key"
+// (12/12: chủ bấm "Lấy thông tin nối SePay" ở Kế toán → Thu chi → hiện URL + khoá để dán vào SePay, khỏi tạo secret tay).
+// Chủ: QWS_OWNER_ID → chủ duy nhất của qws_bank_accounts → tài khoản OWNER_EMAIL. Webhook SePay: kiểu "API Key", URL .../functions/v1/qws-sepay.
 // Gửi lại cùng giao dịch không ghi trùng (msg_id = sepay:<id>, unique owner_id+msg_id).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { keyOk, toRow } from "./logic.js";
 
 const supa = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, x-client-info, apikey, content-type", "access-control-allow-methods": "POST, OPTIONS" };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
 
 let ownerCache: string | null = Deno.env.get("QWS_OWNER_ID") || null;
 async function owner(): Promise<string> {
@@ -16,13 +18,52 @@ async function owner(): Promise<string> {
   const { data, error } = await supa.from("qws_bank_accounts").select("owner_id").limit(200);
   if (error) throw new Error(error.message);
   const ids = [...new Set((data || []).map((r: { owner_id: string }) => r.owner_id))];
-  if (ids.length !== 1) throw new Error("không xác định được chủ tài khoản — đặt secret QWS_OWNER_ID");
-  return (ownerCache = ids[0]);
+  if (ids.length === 1) return (ownerCache = ids[0]);
+  const email = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (ids.length === 0 && email) {
+    const { data: us } = await supa.auth.admin.listUsers({ page: 1, perPage: 200 });
+    const id = us?.users?.find((u: { email?: string }) => (u.email || "").toLowerCase() === email)?.id;
+    if (id) return (ownerCache = id);
+  }
+  throw new Error("không xác định được chủ tài khoản — đặt secret QWS_OWNER_ID");
+}
+
+// Khoá webhook: secret (nếu sếp đã đặt) hoặc khoá máy chủ tự tạo trong qws_ads_kv (bảng chỉ service role đọc được)
+let keyCache: { v: string; at: number } | null = null;
+async function hookKey(): Promise<string> {
+  const env = Deno.env.get("SEPAY_QWS_KEY");
+  if (env) return env;
+  if (keyCache && Date.now() - keyCache.at < 60_000) return keyCache.v;
+  const { data } = await supa.from("qws_ads_kv").select("v").eq("k", "sepay_qws_key").maybeSingle();
+  keyCache = { v: data?.v || "", at: Date.now() };
+  return keyCache.v;
+}
+
+// Chủ (đăng nhập QWS) lấy URL + khoá để dán vào SePay; chưa có khoá thì tạo
+async function ownerKey(req: Request) {
+  const token = (req.headers.get("authorization") || "").replace(/^bearer\s+/i, "");
+  const { data: u } = await supa.auth.getUser(token);
+  if (!u?.user) return json({ error: "Chưa đăng nhập" }, 401);
+  if (u.user.id !== (await owner())) return json({ error: "Chỉ chủ workspace lấy được khoá SePay" }, 403);
+  const body = await req.json().catch(() => ({}));
+  if (body?.mode !== "key") return json({ error: "mode lạ" }, 400);
+  let key = await hookKey();
+  if (!Deno.env.get("SEPAY_QWS_KEY") && (!key || body.rotate)) {
+    key = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
+    const { error } = await supa.from("qws_ads_kv").upsert({ k: "sepay_qws_key", v: key, updated_at: new Date().toISOString() });
+    if (error) return json({ error: error.message }, 500);
+    keyCache = { v: key, at: Date.now() };
+  }
+  return json({ key, url: `${Deno.env.get("SUPABASE_URL")}/functions/v1/qws-sepay` });
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ success: false, error: "chỉ nhận POST" }, 405);
-  if (!keyOk(req.headers.get("authorization"), Deno.env.get("SEPAY_QWS_KEY"))) return json({ success: false, error: "sai khoá" }, 401);
+  if (/^\s*bearer\s/i.test(req.headers.get("authorization") || "")) {
+    try { return await ownerKey(req); } catch (e) { console.error("qws-sepay key", (e as Error).message); return json({ error: "máy chủ lỗi" }, 500); }
+  }
+  if (!keyOk(req.headers.get("authorization"), await hookKey())) return json({ success: false, error: "sai khoá" }, 401);
   let p: unknown;
   try { p = await req.json(); } catch { return json({ success: false, error: "không đọc được JSON" }, 400); }
   try {

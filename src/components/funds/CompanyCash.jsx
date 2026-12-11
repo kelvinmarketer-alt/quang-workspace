@@ -15,6 +15,7 @@ import { accountsView, clearBankExcept, daysToCover, loadBankCached, setTxCat, v
 import { NOI_BO, THU_KHAC, TOTAL, jobCat, monthBook } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import { SpendCatManager } from "./FundModals.jsx";
+import SePayConnect from "./SePayConnect.jsx";
 
 const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + d, 1)).toISOString().slice(0, 7); };
@@ -160,7 +161,7 @@ export default function CompanyCash() {
           {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
         </div>
-        {!hasTotalTx && <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa nhận giao dịch nào từ TPBank ••{TOTAL.tail}. Cần xong 3 bước nối SePay (hàm qws-sepay, khoá, webhook) thì tiền vào / ra mới tự ghi ở đây.</div>}
+        {!hasTotalTx && <SePayConnect tail={TOTAL.tail} setToast={setToast} />}
       </Card>
 
       {/* 2. Cần anh gán */}
