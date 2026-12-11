@@ -54,7 +54,7 @@ describe("lịch: nhập CSV / kiểm sự kiện", () => {
 });
 
 describe("báo cáo: cache, chi QC, đếm chung", () => {
-  it("bản có lỗi chỉ còn mới 2 phút; bản tốt 20 phút", () => {
+  it("bản có lỗi chỉ còn mới vài phút; bản tốt lâu hơn", () => {
     const now = 1_000_000_000;
     expect(isFresh({ key: "k", at: now - 5 * 60000 }, "k", now)).toBe(true);
     expect(isFresh({ key: "k", at: now - 5 * 60000, errors: ["Quảng cáo: x"] }, "k", now)).toBe(false);
@@ -109,5 +109,34 @@ describe("thực thu trong kỳ (theo ngày thu)", () => {
     ];
     expect(collectedInRange(inst, "2026-11-01", "2026-11-30")).toBe(11);
     expect(collectedInRange(inst, "2026-10-01", "2026-10-31")).toBe(4);
+  });
+});
+
+describe("12/12 báo cáo nhanh hơn: lỗi nhóm nào chỉ tải lại nhóm đó", () => {
+  it("ghép: nhóm lỗi giữ số cũ, nhóm tải được lấy số mới, nhóm không tải giữ cũ", async () => {
+    const { mergeReport } = await import("../src/lib/reports.js");
+    const old = { ads: [{ id: "a-cu" }], web: [{ domain: "cu.vn" }], pages: [{ id: "p-cu" }] };
+    expect(mergeReport(old, { ads: [], web: [{ domain: "moi.vn" }], pages: [{ id: "p-moi" }], errors: ["Quảng cáo: x"], failed: ["ads"] }))
+      .toEqual({ ads: [{ id: "a-cu" }], web: [{ domain: "moi.vn" }], pages: [{ id: "p-moi" }] });
+    expect(mergeReport(old, { web: [{ domain: "moi.vn" }], errors: [], failed: [] }))
+      .toEqual({ ads: [{ id: "a-cu" }], web: [{ domain: "moi.vn" }], pages: [{ id: "p-cu" }] });
+    expect(mergeReport(null, { ads: [], errors: ["Quảng cáo: x"], failed: ["ads"] })).toEqual({ ads: [], web: [], pages: [] });
+  });
+  it("bản tốt còn mới 60 phút; bản lỗi 5 phút", () => {
+    const now = 2_000_000_000;
+    expect(isFresh({ key: "k", at: now - 50 * 60000 }, "k", now)).toBe(true);
+    expect(isFresh({ key: "k", at: now - 61 * 60000 }, "k", now)).toBe(false);
+    expect(isFresh({ key: "k", at: now - 61 * 60000, errAt: now - 4 * 60000, errors: ["Website: x"] }, "k", now)).toBe(true);
+    expect(isFresh({ key: "k", at: now, errAt: now - 6 * 60000, errors: ["Website: x"] }, "k", now)).toBe(false);
+  });
+  it("cảnh báo nhớ vào máy theo tài khoản, < 5 phút là còn mới", async () => {
+    const R = await import("../src/lib/reports.js");
+    R.rememberAlerts("u9", [{ key: "x" }]);
+    expect(R.alertsFresh("u9")).toBe(true);
+    expect(R.alertsFresh("u9", Date.now() + 6 * 60000)).toBe(false);
+    expect(JSON.parse(localStorage.getItem("qws-alerts-v1:u9")).list).toEqual([{ key: "x" }]);
+    R.dropSessionCaches();
+    expect(R.peekAlerts("u9")).toBeNull();
+    expect(localStorage.getItem("qws-alerts-v1:u9")).toBeNull();
   });
 });

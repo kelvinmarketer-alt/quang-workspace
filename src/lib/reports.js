@@ -36,7 +36,7 @@ export const siteKey = (domain) => String(domain || "").replace(/^www\./, "").sp
 // 01/12: nhớ trong máy (localStorage, theo tài khoản chủ) thay vì chỉ trong tab — mở tab mới / mở lại app hiện ngay số lần trước
 // (≤36 giờ) rồi tự tải số mới phía sau; số còn mới (<20 phút) thì không tải lại. Trước đây mỗi lần mở app chờ ~6 giây.
 // 02/12: lần tải có kênh lỗi chỉ coi là "còn mới" 2 phút (trước nhớ cả 20 phút → mất mạng 1 lần là 20 phút không thử lại).
-const TTL = 20 * 60000, ERR_TTL = 2 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
+const TTL = 60 * 60000, ERR_TTL = 5 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
 let MEM = null;
 const lsKey = (uid) => `${CK}:${uid}`;
 export const isFresh = (c, key, now = Date.now()) => !!c && c.key === key && now - (c.errAt || c.at) < (c.errors?.length ? ERR_TTL : TTL);
@@ -63,9 +63,13 @@ async function pool(list, n, fn) {
   return out;
 }
 
-async function loadAll(P, settings, adsResults) {
-  const errors = [];
-  const ads = (async () => {
+// 12/12: nhóm kênh — lỗi nhóm nào thì lần sau CHỈ tải lại nhóm đó (trước tải lại cả Meta + Google + Fanpage)
+const GROUPS = { ads: "Quảng cáo", web: "Website", pages: "Fanpage" };
+async function loadAll(P, settings, adsResults, only = null) {
+  const errors = [], failed = [];
+  const want = (g) => !only || only.includes(g);
+  const fail = (g) => (e) => { errors.push(`${GROUPS[g]}: ${e.message}`); failed.push(g); return []; };
+  const ads = !want("ads") ? null : (async () => {
     const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body: { since: P.since, until: P.until, compare: true } });
     if (error || data?.error) throw new Error(error?.message || data.error);
     const accounts = (data.accounts || []).filter((a) => !a.error);
@@ -74,8 +78,8 @@ async function loadAll(P, settings, adsResults) {
     return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust || null,
       spend: a.totals?.spend || 0, results: a.totals?.results || 0, prevSpend: a.prev?.spend ?? null, prevResults: a.prev?.results ?? null,
       verdict: v.get(a.id)?.verdict || null }));
-  })().catch((e) => { errors.push("Quảng cáo: " + e.message); return []; });
-  const web = (async () => {
+  })().catch(fail("ads"));
+  const web = !want("web") ? null : (async () => {
     const { props, conn } = await listGoogleProps();
     const { sites } = buildSites(props, conn, { hidden: settings.webHidden || [], gaOverride: settings.webGa || {} });
     const R = rangesOf({ since: P.since, until: P.until });
@@ -85,8 +89,8 @@ async function loadAll(P, settings, adsResults) {
       position: x.gsc?.cur.position ?? null, users: x.ga?.cur.activeUsers ?? null, prevUsers: x.ga?.prev.activeUsers ?? null, conv: x.ga?.cur.keyEvents ?? null,
       daily: (x.gsc?.daily || []).map((d) => [d.date, d.clicks]), verdict: x.verdict?.key || "na",
       hasGsc: !!s.gsc, hasGa: !!s.ga, gscFirst: x.fresh?.gsc?.first ?? null, gscLast: x.fresh?.gsc?.last ?? null, gaFirst: x.fresh?.ga?.first ?? null, gaLast: x.fresh?.ga?.last ?? null }; });
-  })().catch((e) => { errors.push("Website: " + e.message); return []; });
-  const pages = (async () => {
+  })().catch(fail("web"));
+  const pages = !want("pages") ? null : (async () => {
     const { pages: list } = await listPages();
     const shown = list.filter((p) => p.enabled !== false && !(settings.fbHidden || []).includes(p.page_id));
     const R = fbRanges({ since: P.since, until: P.until });
@@ -94,23 +98,49 @@ async function loadAll(P, settings, adsResults) {
     return shown.map((p, i) => { const x = sums[i] || {}; return { id: p.page_id, name: p.name,
       reach: x.cur?.reach ?? null, prevReach: x.prev?.reach ?? null, messages: x.cur?.messages ?? null, prevMessages: x.prev?.messages ?? null,
       engagement: x.cur?.engagement ?? null, verdict: x.verdict?.key || "na", first: x.first ?? null, last: x.last ?? null }; });
-  })().catch((e) => { errors.push("Fanpage: " + e.message); return []; });
+  })().catch(fail("pages"));
   const [a, w, p] = await Promise.all([ads, web, pages]);
-  return { ads: a, web: w, pages: p, errors };
+  const out = { errors, failed };
+  if (a) out.ads = a;
+  if (w) out.web = w;
+  if (p) out.pages = p;
+  return out;
+}
+
+// Ghép kết quả mới vào bản cũ: nhóm tải được → số mới; nhóm lỗi → giữ số cũ (nếu có)
+export function mergeReport(old, fresh) {
+  const v = {};
+  for (const g of Object.keys(GROUPS)) v[g] = fresh.failed.includes(g) || !(g in fresh) ? (old?.[g] || []) : fresh[g];
+  return v;
 }
 
 export function dropReportCache() {
   MEM = null;
   try { Object.keys(localStorage).filter((k) => k.startsWith(CK + ":")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ }
 }
+const AK = "qws-alerts-v1";
+const dropAlertStore = () => { try { Object.keys(localStorage).filter((k) => k.startsWith(AK + ":")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ } };
 
 // 03/12: danh sách cảnh báo quảng cáo 48 giờ (Tổng quan → Thông báo) nhớ trong tab THEO TÀI KHOẢN — trước là 1 biến chung
 // của cả tab: đăng xuất rồi đăng nhập tài khoản khác vẫn thấy cảnh báo của người trước cho tới khi tải xong.
 let ALERTS = null; // { uid, list }
-export const peekAlerts = (uid) => (uid && ALERTS && ALERTS.uid === uid ? ALERTS.list : null);
-export const rememberAlerts = (uid, list) => { if (uid) ALERTS = { uid, list }; };
-// Quên mọi số đang nhớ trong RAM của tab (số kênh + cảnh báo) — gọi khi đăng xuất / đổi tài khoản
-export function dropSessionCaches() { MEM = null; ALERTS = null; }
+// 12/12: nhớ thêm vào máy (localStorage) theo tài khoản → mở lại app hiện ngay, không chờ 4–5 giây; < 5 phút thì không tải lại
+const ALERT_TTL = 5 * 60000;
+const readAlerts = (uid) => {
+  if (!uid) return null;
+  if (ALERTS && ALERTS.uid === uid) return ALERTS;
+  try { const c = JSON.parse(localStorage.getItem(`${AK}:${uid}`) || "null"); if (c && c.uid === uid && Array.isArray(c.list) && Date.now() - c.at < STALE) return (ALERTS = c); } catch { /* bỏ qua */ }
+  return null;
+};
+export const peekAlerts = (uid) => readAlerts(uid)?.list || null;
+export const alertsFresh = (uid, now = Date.now()) => { const c = readAlerts(uid); return !!c && !!c.at && now - c.at < ALERT_TTL; };
+export const rememberAlerts = (uid, list) => {
+  if (!uid) return;
+  ALERTS = { uid, list, at: Date.now() };
+  try { localStorage.setItem(`${AK}:${uid}`, JSON.stringify(ALERTS)); } catch { /* đầy bộ nhớ → chỉ giữ trong RAM */ }
+};
+// Quên mọi số đang nhớ của tab (số kênh trong RAM + cảnh báo cả trong máy) — gọi khi đăng xuất / đổi tài khoản
+export function dropSessionCaches() { MEM = null; ALERTS = null; dropAlertStore(); }
 try {
   supabase.auth.onAuthStateChange((ev, s) => {
     const uid = s?.user?.id || null;
@@ -134,17 +164,17 @@ export function useReportData(days = 30) {
     if (!uid) return;
     const c = readAny(uid);
     if (!force && isFresh(c, key)) { setSt({ data: c, loading: false }); return; }
-    // số cũ (kỳ trước / quá 20 phút) vẫn hiện trong lúc tải số mới
+    // số cũ (kỳ trước / quá 60 phút) vẫn hiện trong lúc tải số mới
     setSt((s) => ({ data: s.data || c, loading: true }));
-    // 01/11: kênh nào lỗi (mất mạng, đứt giữa chừng) thì KHÔNG nhớ — lần mở sau lấy lại, không giữ kết quả rỗng
-    loadAll(P, settings, adsResults).then((d) => {
-      const v = { key, uid, at: Date.now(), ...d };
+    // 12/12: bản cùng kỳ, còn trong 60 phút, chỉ vài nhóm lỗi → CHỈ tải lại nhóm lỗi, giữ nguyên số nhóm đã có
+    const only = !force && c && c.key === key && c.failed?.length && Date.now() - c.at < TTL ? c.failed : null;
+    loadAll(P, settings, adsResults, only).then((d) => {
       const old = readAny(uid);
-      if (!d.errors?.length) writeCache(v);
-      else if (old) { // lỗi tạm → giữ số cũ, báo lỗi; chỉ nhớ trong RAM 2 phút rồi thử lại
-        const keep = { ...old, key, errors: d.errors, errAt: Date.now() };
-        MEM = keep; setSt({ data: keep, loading: false }); return;
-      } else MEM = v; // không có số cũ: nhớ bản lỗi 2 phút (ERR_TTL) để không gọi dồn
+      const merged = mergeReport(old, d);
+      const v = d.errors.length
+        ? { ...merged, key, uid, at: only ? c.at : Date.now(), errors: d.errors, failed: d.failed, errAt: Date.now() } // lỗi tạm → giữ số cũ nhóm lỗi, 5 phút sau thử lại riêng nhóm đó
+        : { ...merged, key, uid, at: only ? c.at : Date.now(), errors: [], failed: [] };
+      writeCache(v);
       setSt({ data: v, loading: false });
     }).catch((e) => setSt((s) => ({ ...s, loading: false, data: s.data || { errors: [e.message] } })));
   }, [uid, key]); // eslint-disable-line react-hooks/exhaustive-deps

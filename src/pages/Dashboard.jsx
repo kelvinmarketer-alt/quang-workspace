@@ -16,7 +16,7 @@ import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtT
 import { MONTHS_VI, fmtDateVI, todayISO, dueText } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
-import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus, peekAlerts, rememberAlerts } from "../lib/reports.js";
+import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus, peekAlerts, rememberAlerts, alertsFresh } from "../lib/reports.js";
 import { vnToday } from "../lib/vnTime.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
@@ -349,6 +349,7 @@ function Feed({ rows, recent, isOwner, uid, miss = [] }) {
     let on = true;
     setAlertErr(false);
     setAlerts(peekAlerts(uid)); // 03/12: đổi tài khoản → không giữ danh sách của người trước
+    if (!tries && alertsFresh(uid)) return undefined; // 12/12: vừa tải < 5 phút → dùng luôn, không gọi máy chủ (mỗi lần 4–5 giây)
     // 02/12: tải lỗi → báo lỗi + nút Thử lại (trước lỗi bị nuốt thành "Không có cảnh báo")
     supabase.functions.invoke("qws-meta-ads", { body: { mode: "alerts_list" } })
       .then(({ data, error }) => { if (error || data?.error) throw new Error(error?.message || data.error); return data?.alerts || []; })
