@@ -13,7 +13,7 @@ const KBD_HINT = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.tes
 import { lunarInfo } from "../lib/lunar.js";
 import { useData } from "../lib/store.jsx";
 import { useSyncStatus } from "../lib/storeSignals.jsx";
-import { tasksOn } from "../lib/features.js";
+import { featOn, tasksOn } from "../lib/features.js";
 import { useTheme, useSkin, SKINS } from "../lib/theme.js";
 import { useAuth } from "../lib/auth.jsx";
 import { generateCalendarEvents } from "../lib/events.js";
@@ -379,7 +379,7 @@ function Notifications() {
   // 03/12: mặc định mảng rỗng ổn định — thành viên / dữ liệu tải dở (tasks, family chưa có) trước làm chuông văng lỗi .filter
   const { tasks = NONE, family = NONE, perms = NONE, isOwner, ownerId, customerList = NONE, projects = NONE, settings = NOSET, passive } = useData();
   const canTasks = perms.includes("tasks"); // nhắc việc/lịch dẫn tới /cong-viec, /lich — không có quyền thì không hiện (bấm vào sẽ bị chặn)
-  const officeOk = useOfficeAccess(isOwner);
+  const officeOk = useOfficeAccess(isOwner) && featOn(settings, OFFICE_URL); // 11/12: tắt Văn phòng AI ở Tính năng → chuông bỏ luôn tab + chấm tím của văn phòng
   const office = useOfficeNotifications(officeOk, !!isOwner);
   const [open, setOpen] = useState(false);
   // 01/11: tách 2 tab — "Của tôi" (nhắc việc + đo lường của QWS) và "Văn phòng AI" (tin của đội AI), trước trộn chung, số 15 toàn tin AI

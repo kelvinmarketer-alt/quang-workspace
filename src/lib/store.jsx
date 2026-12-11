@@ -97,6 +97,12 @@ function migrate(s) {
   if (Array.isArray(merged.funds) && merged.funds.length > 0 && !merged.funds.some((f) => f.role === "company")) {
     merged.funds = [{ id: "fund-company", name: "Quỹ công ty", color: "indigo", percent: 0, role: "company", note: "Lợi nhuận gộp — nguồn phân bổ hằng tháng" }, ...merged.funds];
   }
+  // 11/12/2026 sếp: bỏ tab Thu nhập thụ động + ẩn Văn phòng AI (chạy 1 lần; bật lại được ở Cài đặt → Tính năng)
+  if (merged.settings && !merged.settings.featInit1112) {
+    const off = new Set(merged.settings.featOff || []);
+    off.add("passive"); off.add("/van-phong/");
+    merged.settings = { ...merged.settings, featOff: [...off], featInit1112: true };
+  }
   // Danh mục chi tiêu: lần đầu (chưa có key) → nạp bộ mẫu; đã có → giữ nguyên
   if (!Array.isArray(merged.spendCats)) merged.spendCats = s.spendCats === undefined ? SEED_SPEND_CATS : [];
   if (!Array.isArray(merged.vault)) merged.vault = [];
