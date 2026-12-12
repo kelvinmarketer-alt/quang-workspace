@@ -51,6 +51,12 @@ const TYPE_KEYS = Object.keys(TYPES);
 const maskVal = (v) => (v ? "•".repeat(Math.min(String(v).length, 12)) : "");
 const tail = (v) => { const s = String(v || "").replace(/\s/g, ""); return s.length > 4 ? "•••• " + s.slice(-4) : s; };
 
+// 12/12: thẻ / TK thanh toán đang gắn để trả tiền ở đâu (nền tảng + tài khoản/kênh) — đổi thẻ, khoá thẻ, hết hạn thì biết phải sửa những chỗ nào
+export const USE_TYPES = ["card", "bank"];
+export const PLACE_SUGGEST = ["Facebook Ads", "Google Ads", "TikTok Ads", "Zalo Ads", "Shopee", "Lazada", "TikTok Shop", "ChatGPT", "Claude", "Gemini", "Canva", "CapCut", "ElevenLabs", "Google Workspace", "Google One", "YouTube Premium", "Apple / iCloud", "Netflix", "Spotify", "Cloudflare", "Supabase", "GitHub", "Hosting / tên miền", "Grab", "Be", "Momo"];
+export const usesOf = (item) => (Array.isArray(item?.uses) ? item.uses.filter((u) => (u?.place || "").trim()) : []);
+export const usesText = (item) => usesOf(item).map((u) => (u.detail ? `${u.place} (${u.detail})` : u.place)).join(", ");
+
 // Ghép văn bản để copy 1 mục — 01/11: KHÔNG kèm trường bí mật (mật khẩu, 2FA, số thẻ, CVV); copy từng trường ở phần mở rộng
 // 03/12: phím Esc đóng popup — form đã gõ dở thì hỏi trước (giống bấm ra ngoài), không mất nội dung vì lỡ tay
 export function useEscGuard(rootRef, onClose) {
@@ -76,6 +82,7 @@ function itemToText(item) {
   const t = TYPES[item.type] || TYPES.app;
   const lines = [`${t.emoji} ${item.title || t.label}`];
   for (const [k, lbl, secret] of t.fields) if (item[k]) lines.push(`${lbl}: ${secret ? (k === "number" ? tail(item[k]) : "(ẩn)") : item[k]}`);
+  if (usesOf(item).length) lines.push(`Đang dùng ở: ${usesText(item)}`);
   if (item.note) lines.push(`Ghi chú: ${item.note}`);
   return lines.join("\n");
 }
@@ -139,6 +146,7 @@ function VaultCard({ item, canW, onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const t = TYPES[item.type] || TYPES.app;
+  const uses = usesOf(item);
   const sub =
     item.type === "app" ? (item.username || item.url || "")
     : item.type === "card" ? [item.bank, tail(item.number)].filter(Boolean).join(" · ")
@@ -154,6 +162,12 @@ function VaultCard({ item, canW, onEdit, onDelete }) {
         <div className="min-w-0 flex-1">
           <div className="truncate font-extrabold text-slate-800">{item.title || t.label}</div>
           {sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}
+          {USE_TYPES.includes(item.type) && (uses.length ? (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {uses.slice(0, 3).map((u, i) => <span key={i} className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700">{u.place}</span>)}
+              {uses.length > 3 && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">+{uses.length - 3}</span>}
+            </div>
+          ) : <div className="mt-0.5 text-[10px] font-semibold text-amber-600">Chưa ghi đang dùng ở đâu</div>)}
         </div>
         <button onClick={copyAll} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${copied ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600 hover:bg-indigo-100 hover:text-indigo-700"}`} title="Copy thông tin (không gồm mật khẩu, CVV, số thẻ đầy đủ) — copy từng trường ở phần mở rộng">
           <span className="inline-flex items-center gap-1">{copied ? <Check size={12} /> : <Copy size={12} />}{copied ? "Đã copy" : "Copy"}</span>
@@ -164,6 +178,16 @@ function VaultCard({ item, canW, onEdit, onDelete }) {
           {t.fields.filter(([k]) => item[k]).map(([k, lbl, secret]) => (
             <FieldRow key={k} label={lbl} value={item[k]} secret={secret} />
           ))}
+          {uses.length > 0 && (
+            <div className="border-t border-slate-50 py-2">
+              <div className="mb-1.5 text-[11px] font-semibold text-slate-400">Đang dùng để thanh toán ở {uses.length} nơi</div>
+              <ul className="space-y-1">
+                {uses.map((u, i) => (
+                  <li key={i} className="flex items-baseline gap-2 text-[13px]"><span className="font-bold text-slate-700">{u.place}</span>{u.detail && <span className="min-w-0 truncate text-slate-500">{u.detail}</span>}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {item.note && <FieldRow label="Ghi chú" value={item.note} secret={false} />}
           <div className="mt-2 flex items-center gap-2">
             <button onClick={copyAll} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2 text-[12px] font-bold text-white hover:bg-slate-700">
@@ -331,11 +355,38 @@ function VaultAiModal({ onClose, onAdd }) {
   );
 }
 
+// Danh sách "Đang dùng ở": mỗi dòng = nền tảng (gợi ý sẵn, gõ tự do được) + tài khoản / kênh cụ thể
+function UsesEditor({ value, onChange }) {
+  const rows = Array.isArray(value) ? value : [];
+  const upd = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <div className="mb-3 text-sm">
+      <span className="mb-1 block font-semibold text-slate-600">Đang dùng để thanh toán ở</span>
+      <span className="mb-2 block text-[11px] text-slate-400">VD: Facebook Ads — TKQC VĐG 1. Đổi hoặc khoá thẻ thì biết phải sửa những chỗ nào.</span>
+      <datalist id="vault-place-list">{PLACE_SUGGEST.map((p) => <option key={p} value={p} />)}</datalist>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input id={`vault-use-place-${i}`} list="vault-place-list" value={r.place || ""} onChange={(e) => upd(i, { place: e.target.value })} placeholder="Nền tảng" className={`${inputCls} min-w-0 flex-1`} />
+            <input id={`vault-use-detail-${i}`} value={r.detail || ""} onChange={(e) => upd(i, { detail: e.target.value })} placeholder="Tài khoản / kênh" className={`${inputCls} min-w-0 flex-1`} />
+            <button type="button" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><X size={15} /></button>
+          </div>
+        ))}
+      </div>
+      <button type="button" onClick={() => onChange([...rows, { place: "", detail: "" }])} className="mt-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-indigo-300 px-2.5 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50"><Plus size={13} /> Thêm nơi đang dùng</button>
+    </div>
+  );
+}
+
 function VaultModal({ initial, onClose, onSave }) {
   const [f, setF] = useState({ type: "app", title: "", note: "", ...initial });
   const t = TYPES[f.type] || TYPES.app;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const save = () => { if ((f.title || "").trim()) { onSave({ ...f, title: f.title.trim() }); onClose(); } };
+  const save = () => {
+    if (!(f.title || "").trim()) return;
+    const uses = (f.uses || []).map((u) => ({ place: (u.place || "").trim(), detail: (u.detail || "").trim() })).filter((u) => u.place);
+    onSave({ ...f, title: f.title.trim(), uses }); onClose();
+  };
   const root = useRef(null); useEscGuard(root, onClose);
   return (
     <div ref={root} className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
@@ -363,6 +414,7 @@ function VaultModal({ initial, onClose, onSave }) {
             <SecretInput secret={secret} value={f[k] || ""} onChange={set(k)} className={inputCls} autoComplete={secret ? "new-password" : "off"} />
           </label>
         ))}
+        {USE_TYPES.includes(f.type) && <UsesEditor value={f.uses} onChange={(uses) => setF({ ...f, uses })} />}
         <label className="mb-4 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Ghi chú</span><textarea value={f.note || ""} onChange={set("note")} rows={2} className={inputCls} /></label>
         <button onClick={save} className={`w-full rounded-xl bg-gradient-to-r ${t.grad} py-2.5 text-sm font-bold text-white shadow-lg`}>Lưu</button>
       </div>
@@ -543,7 +595,7 @@ export default function Vault() {
   const list = useMemo(() => {
     const lq = q.trim().toLowerCase();
     // Tìm theo tên / tài khoản / ngân hàng / ghi chú — không dò trong mật khẩu, CVV, số thẻ (01/11)
-    const text = (v) => [v.title, v.username, v.url, v.holder, v.bank, v.branch, v.note, v.type === "bank" ? v.number : ""].join(" ").toLowerCase();
+    const text = (v) => [v.title, v.username, v.url, v.holder, v.bank, v.branch, v.note, v.type === "bank" ? v.number : "", usesText(v)].join(" ").toLowerCase();
     return vault.filter((v) => (tab === "all" || v.type === tab) && (!lq || text(v).includes(lq)));
   }, [vault, tab, q]);
 
@@ -603,7 +655,7 @@ export default function Vault() {
       {/* Tìm kiếm */}
       <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
         <Search size={16} className="text-slate-400" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên, tài khoản, ngân hàng…" className="w-full text-sm text-slate-700 outline-none placeholder:text-slate-400" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên, tài khoản, ngân hàng, nơi dùng thẻ (Facebook Ads…)" className="w-full text-sm text-slate-700 outline-none placeholder:text-slate-400" />
         {q && <button aria-label="Đóng" title="Đóng" onClick={() => setQ("")} className="text-slate-400 hover:text-slate-600"><X size={15} /></button>}
       </div>
 
