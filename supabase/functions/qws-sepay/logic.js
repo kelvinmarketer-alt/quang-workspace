@@ -40,13 +40,15 @@ export function toRow(p, owner) {
   const sent = vnIso(p.transactionDate);
   if (!sent) return { error: "ngày giờ lạ" };
   const bank = bankCode(p.gateway);
-  if (bank !== ONLY.bank || tail !== ONLY.tail) return { skip: `không phải TK tổng (${bank} ••${tail})` };
+  // 12/12: TPBank qua SePay có thể báo số TK gốc ở accountNumber và số đẹp/tài khoản phụ ở subAccount → khớp ••8888 ở 1 trong 2
+  const sub = tailOf(p.subAccount);
+  if (bank !== ONLY.bank || (tail !== ONLY.tail && sub !== ONLY.tail)) return { skip: `không phải TK tổng (${bank} ••${tail}${sub ? ` / phụ ••${sub}` : ""})` };
   const acc = Number(p.accumulated);
   const row = {
     owner_id: owner,
     msg_id: `sepay:${p.id}`,
     bank,
-    account_tail: tail,
+    account_tail: ONLY.tail,
     amount: type === "in" ? amt : -amt,
     balance: Number.isFinite(acc) && acc > 0 ? Math.round(acc) : null, // SePay để 0 khi ngân hàng không báo số dư
     content: String(p.content || p.description || "").slice(0, 500) || null,
@@ -54,6 +56,6 @@ export function toRow(p, owner) {
     sent_at: sent,
     raw: { ...p, accountNumber: mask(p.accountNumber), subAccount: p.subAccount ? mask(p.subAccount) : p.subAccount, src: "sepay" },
   };
-  const account = { owner_id: owner, tail, bank, name: `${p.gateway || bank} ••${tail}`, kind: "main" };
+  const account = { owner_id: owner, tail: ONLY.tail, bank, name: `${p.gateway || bank} ••${ONLY.tail}`, kind: "main" };
   return { row, account };
 }

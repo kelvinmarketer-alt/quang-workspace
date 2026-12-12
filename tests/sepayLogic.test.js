@@ -40,4 +40,11 @@ describe("qws-sepay", () => {
     expect(vnIso("2026-01-02 03:04")).toBe("2026-01-02T03:04:00+07:00");
     expect(bankCode("Techcombank")).toBe("TCB");
   });
+  it("12/12: ••8888 nằm ở subAccount (TK phụ/số đẹp) vẫn nhận, ghi đuôi 8888", () => {
+    const r = toRow({ ...P, id: 77, accountNumber: "0001234567", subAccount: "TKP8888" }, "u1");
+    expect(r.skip).toBeFalsy();
+    expect(r.row.account_tail).toBe("8888");
+    expect(r.account.tail).toBe("8888");
+    expect(toRow({ ...P, accountNumber: "0001234567", subAccount: "TKP1111" }, "u1").skip).toBeTruthy();
+  });
 });

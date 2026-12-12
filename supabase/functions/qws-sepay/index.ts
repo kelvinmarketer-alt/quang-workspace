@@ -68,12 +68,13 @@ Deno.serve(async (req) => {
   try { p = await req.json(); } catch { return json({ success: false, error: "không đọc được JSON" }, 400); }
   try {
     const { row, account, error, skip } = toRow(p, await owner());
-    if (error) return json({ success: false, error }, 400);
-    if (skip) return json({ success: true, skipped: skip }); // trả 200 để SePay không gửi lại
+    if (error) { console.log("qws-sepay payload lỗi:", error); return json({ success: false, error }, 400); }
+    if (skip) { console.log("qws-sepay bỏ qua:", skip, "gateway=", (p as { gateway?: string })?.gateway); return json({ success: true, skipped: skip }); } // trả 200 để SePay không gửi lại
     // Tạo sẵn tên tài khoản lần đầu (đã có thì giữ tên sếp đặt)
     await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
     const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });
     if (e) throw new Error(e.message);
+    console.log("qws-sepay ghi:", row.msg_id, row.amount);
     return json({ success: true });
   } catch (e) {
     console.error("qws-sepay", (e as Error).message);
