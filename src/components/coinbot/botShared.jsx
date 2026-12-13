@@ -122,7 +122,7 @@ export function TradeWhy({ t, lv, wide = false }) {
   );
 }
 // Thẻ lệnh Demo đang mở. SW3/D: không có TP cố định — chốt 20% ở +0,75R (B+), phần còn lại chạy tới khi chạm SL dời theo đỉnh/đáy 20 nến H4
-export function OpenCard({ t, lv }) {
+export function OpenCard({ t, lv, onOpen }) { // 13/12: onOpen → bấm "Luật lệnh" mở popup đủ luật vào · dời SL · chốt lời
   const [why, setWhy] = useState(false);
   const pos = Math.min(1, Math.max(0, (t.last - t.curSl) / (t.tp - t.curSl))), toTp = ((t.tp - t.last) / t.last) * 100 * t.side, toSl = ((t.last - t.curSl) / t.last) * 100 * t.side;
   return (
@@ -138,7 +138,8 @@ export function OpenCard({ t, lv }) {
         <div className="mt-1 rounded-lg bg-indigo-50/70 px-2 py-1 text-[11px] leading-snug text-slate-600"><b>{t.part ? `${restPct(t)}% còn lại` : `Sau khi chốt ${partPct(t)}%`}:</b> không đặt mức chốt lời cố định — giữ tới khi chạm cắt lỗ. Cắt lỗ tự dời theo {nb} 20 nến H4{lvl != null && isFinite(lvl) ? <> (hiện <b className="tabular-nums">{px(lvl)}</b>{(lvl - t.curSl) * t.side > 0 ? "" : ` — chỉ dời khi mốc này ${t.side === 1 ? "lên trên" : "xuống dưới"} ${px(t.curSl)}`})</> : ""}, chỉ dời theo hướng có lợi.</div>
       ); })()}
       <div className="mt-1 flex items-start gap-2 text-[11px] text-slate-400"><span className="min-w-0">Mở {dt(t.entryAt)} · vị thế {usd(t.notional, 0)} ({fmtNum(t.lev, 1, 1)}x vốn) · rủi ro {usd(t.riskUsd)}{t.score ? ` · ${t.score.variant}` : ""}</span>
-        <button onClick={() => setWhy((v) => !v)} aria-expanded={why} className="ml-auto flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold text-indigo-500 hover:bg-indigo-50">Vì sao? <ChevronDown size={12} className={why ? "rotate-180" : ""} /></button></div>
+        {onOpen ? <button onClick={() => onOpen(t)} className="ml-auto flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold text-indigo-500 hover:bg-indigo-50">Luật lệnh ›</button>
+          : <button onClick={() => setWhy((v) => !v)} aria-expanded={why} className="ml-auto flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 font-bold text-indigo-500 hover:bg-indigo-50">Vì sao? <ChevronDown size={12} className={why ? "rotate-180" : ""} /></button>}</div>
       {why && <div className="mt-1.5"><TradeWhy t={t} lv={lv} /></div>}
     </div>
   );

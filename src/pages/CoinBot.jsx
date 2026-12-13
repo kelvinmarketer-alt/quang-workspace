@@ -14,10 +14,11 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { onTabKey } from "../lib/tabKeys.js";
 import { viReason } from "../lib/glossary.js";
 import { BotChart } from "../components/coinbot/BotChart.jsx";
-import { EDIT_TFS, FollowNote, Num, OpenCard, SignalFunnel, Title, TradeWhy, ago, confirmLiveFollow, dt, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
+import { EDIT_TFS, FollowNote, Num, OpenCard, SignalFunnel, Title, ago, confirmLiveFollow, dt, hm, pct, px, rr, setupName, side, tone, tpLbl, usd, useLive, useLiveFollow } from "../components/coinbot/botShared.jsx";
 // 03/12: Demo tải nhanh hơn — phần chỉ cần khi bấm (tab Lịch sử / Thống kê / Tối ưu, biểu đồ vốn recharts, form cài đặt) tách file tải lười
 const BotEquity = lazy(() => import("../components/coinbot/BotEquity.jsx"));
-import { MarketWhy } from "../components/coinbot/TradeWhyModal.jsx";
+import TradeWhyModal, { MarketWhy } from "../components/coinbot/TradeWhyModal.jsx";
+import TradeRules from "../components/coinbot/TradeRules.jsx";
 const BotHistoryTab = lazy(() => import("../components/coinbot/BotHistoryTab.jsx"));
 const BotStatsTab = lazy(() => import("../components/coinbot/BotStatsTab.jsx"));
 const BotOptTab = lazy(() => import("../components/coinbot/BotOptTab.jsx"));
@@ -117,6 +118,7 @@ export default function CoinBot({ active: visible = true }) {
     saveWithLog({ ...session, cfg: { ...(session.cfg || {}), offStreams: next }, createdAt: Date.now() }, `${on ? "Bật lại" : "Tắt khung"} ${lbl}`, ans.text);
   };
   const [focus, setFocus] = useState(null);
+  const [openPick, setOpenPick] = useState(null); // 13/12: bấm "Luật lệnh" ở thẻ lệnh đang mở → popup đủ luật
   const [sel, setSel] = useState({ coin: "BTC", tf: "15m" });
   const [toast, setToast] = useState(null);
   const running = useRef(false), lastRun = useRef(0), hits = useRef(new Map()), prevSt = useRef(null), debounce = useRef(null);
@@ -427,15 +429,16 @@ export default function CoinBot({ active: visible = true }) {
           <div className="px-3 pt-1 text-[11px] text-slate-400 sm:hidden">{sel.coin} {TFS[sel.tf]?.label} · ▲▼ vào lệnh · ● thoát (xanh lãi, đỏ lỗ)</div>
           <BotChart coin={sel.coin} tf={sel.tf} startAt={session.startAt} rawAt={res.at} trades={chartTrades} pending={chartPending} live={live} ver={ver} focus={focus && focus.coin === sel.coin && focus.tf === sel.tf ? focus : null} trail={raw?.sw3Levels} />
           {focus && <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-100 bg-indigo-50/50 px-3 py-2 text-[12px]">{side(focus.side)}<b>{focus.coin} {TFS[focus.tf].label}</b><span className="text-slate-500">{setupName(focus.setup)}</span><span className="tabular-nums">vào {px(focus.entry)} · cắt lỗ {px(focus.sl)} · {tpLbl(focus)} {px(focus.tp)}</span><span className={`font-extrabold ${tone(focus.r ?? focus.uR)}`}>{focus.exitAt ? `${viReason(focus.reason)} ${rr(focus.r)}` : `đang mở ${rr(focus.uR)}`}</span><button onClick={() => setFocus(null)} className="ml-auto text-[11px] font-bold text-indigo-600">Bỏ chọn</button>{histScroll.current > 0 && <button onClick={backToHistory} className="rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-indigo-600 ring-1 ring-indigo-100">← Về lịch sử</button>}</div>}
-          {focus && focus.setup === "SW3" && <div className="border-t border-slate-100 bg-indigo-50/30 px-3 py-2"><TradeWhy t={focus} lv={focus.exitAt ? null : raw?.sw3Levels?.[focus.coin]} wide /><div className="mt-2"><MarketWhy t={focus} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} /></div></div>}
+          {focus && focus.setup === "SW3" && <div className="border-t border-slate-100 bg-indigo-50/30 px-3 py-2"><TradeRules t={focus} lv={focus.exitAt ? null : raw?.sw3Levels?.[focus.coin]} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} /><div className="mt-2"><MarketWhy t={focus} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} /></div></div>}
         </Card>
 
         {open.length > 0 && (
           <Card className="!p-3">
             <Title right={active && status === "live" ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá realtime</span> : null}>Lệnh đang mở ({open.length})</Title>
-            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{open.map((t) => <OpenCard key={t.id} t={t} lv={raw?.sw3Levels?.[t.coin]} />)}</div>
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{open.map((t) => <OpenCard key={t.id} t={t} lv={raw?.sw3Levels?.[t.coin]} onOpen={setOpenPick} />)}</div>
           </Card>
         )}
+        {openPick && (() => { const t = open.find((x) => x.id === openPick.id) || openPick; return <TradeWhyModal t={t} lv={t.exitAt ? null : raw?.sw3Levels?.[t.coin]} klFrom={session?.startAt ? session.startAt - 700 * 14400000 : undefined} onClose={() => setOpenPick(null)} onChart={() => { setOpenPick(null); showOnChart(t); }} />; })()}
 
         {res.pending?.length > 0 && active && (
           <Card className="!p-3">

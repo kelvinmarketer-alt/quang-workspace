@@ -7,6 +7,7 @@ import { TFS, loadKlines, symOf } from "../../lib/paperBot.js";
 import { marketWhy } from "../../lib/tradeMarket.js";
 import { fmtNum } from "../../lib/format.js";
 import { viReason } from "../../lib/glossary.js";
+import TradeRules from "./TradeRules.jsx";
 import { TradeWhy, exitWhyText, dt, px, rr, setupName, side, tone, tpLbl, usd } from "./botShared.jsx";
 
 const H4 = TFS["4h"].ms;
@@ -69,7 +70,8 @@ export default function TradeWhyModal({ t, lv, klFrom, onClose, onChart, demo, l
             <span>{t.exitAt ? <>{viReason(t.reason)} @ <b className="text-slate-700">{px(t.exit)}</b> · {dt(t.exitAt)}</> : `đang mở · giá ${px(t.last)}`}</span>
           </div>
           {live && demo && <div className="rounded-lg bg-indigo-50/70 px-2.5 py-1.5 text-[11.5px] leading-snug text-indigo-900"><b>Demo cùng tín hiệu:</b> vào {px(demo.entry)}{demo.exitAt ? <> → {viReason(demo.reason)} @ {px(demo.exit)} ({rr(demo.r)})</> : " · Demo vẫn đang giữ lệnh"} · bot thật vào {px(t.entry)}{t.entry > 0 && demo.entry > 0 ? ` (lệch ${fmtNum(Math.abs(((t.entry - demo.entry) / demo.entry) * 100), 2, 2)}% ${(t.entry - demo.entry) * t.side > 0 ? "— giá xấu hơn" : "— giá tốt hơn hoặc bằng"})` : ""}.</div>}
-          {t.why3 ? <TradeWhy t={t} lv={lv} wide />
+          {t.setup === "SW3" && Number.isFinite(t.entry) ? <TradeRules t={t} lv={lv} klFrom={klFrom} /> /* 13/12 sếp duyệt: đủ luật vào · dời SL · chốt lời */
+            : t.why3 ? <TradeWhy t={t} lv={lv} wide />
             : t.exitAt ? <div className="rounded-lg bg-white/70 px-2.5 py-2 text-[11.5px] leading-snug text-slate-600 ring-1 ring-slate-100"><b className="text-slate-800">Vì sao đóng lệnh</b><p className="mt-1"><b>{viReason(t.reason)}</b> @ {px(t.exit)} · {dt(t.exitAt)}<br />{exitWhyText(t)}</p>{live && <p className="mt-1 text-slate-400">Chưa có chi tiết "vì sao vào" — máy này chưa có kết quả Demo đã lưu (mở tab Demo tự động một lần để có).</p>}</div> : null}
           {t.status !== "skip" && t.status !== "reject" && <MarketWhy t={t} klFrom={klFrom} />}
           {t.lesson && <div className="rounded-lg bg-rose-50 px-2.5 py-2 text-[11.5px] leading-snug text-rose-800"><b>Rút kinh nghiệm:</b> {t.lesson}</div>}
