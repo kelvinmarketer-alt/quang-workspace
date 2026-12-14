@@ -1,8 +1,8 @@
 import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, RefreshCw, Rewind, Search, Settings as SettingsIcon, ShieldAlert, Sparkles, Target, TrendingDown, TrendingUp, X } from "lucide-react";
 import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
-import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, htfContext, symbolExists } from "../lib/ta.js";
+import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, FIRST_BARS, keepHistory, htfContext, symbolExists } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
-import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow } from "../components/CoinCharts.jsx";
+import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow, useOlderHistory } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
@@ -118,7 +118,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       for (const m of order) {
         try {
           const [ltf, htf, t] = await Promise.all([
-            fetchKlines(base, TF[tf].api, 300, { market: m }),
+            fetchKlines(base, TF[tf].api, FIRST_BARS, { market: m }),
             fetchKlines(base, TF[tf].htf, 200, { market: m }).catch(() => []),
             fetchTicker24(base, m).catch(() => null),
           ]);
@@ -127,7 +127,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       }
       if (!got) throw new Error(fx ? `Sàn MT5 (IC Markets) không có mã ${base}` : `Không có cặp ${base}/USDT trên Binance Futures lẫn Spot`);
       if (keyRef.current !== k) return; // đã đổi coin/khung → bỏ kết quả cũ
-      setData({ key: k, ltf: got.ltf, htf: got.htf, market: got.market, rev: Date.now() }); // rev: lượt tải REST mới → phân tích lại
+      setData((d) => ({ key: k, ltf: d.key === k && d.market === got.market ? keepHistory(d.ltf, got.ltf) : got.ltf, htf: got.htf, market: got.market, rev: Date.now() })); // 14/12: làm mới giữ nến cũ đã tải thêm // rev: lượt tải REST mới → phân tích lại
       if (got.t) setTick({ sym: base, market: got.market, ...got.t });
       setErr("");
     } catch (e) { if (keyRef.current === k && !silent) { setErr(e.message || String(e)); setData({ key: k, ltf: [], htf: [], market: "" }); } }
@@ -148,6 +148,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   });
   // 02/12: phân tích (EMA, cấu trúc, tín hiệu…) chỉ chạy lại khi ĐÓNG/MỞ nến mới hoặc tải REST mới — không chạy theo từng nhịp giá WebSocket (~1 lần/giây)
   const ltfRef = useRef(data.ltf); ltfRef.current = data.ltf;
+  const loadOlder = useOlderHistory(data.key, sym, TF[tf].api, data.key === key ? data.market : "", data.ltf, (o, k) => setData((d) => (d.key === k ? { ...d, ltf: [...o, ...d.ltf] } : d)));
   const lastBarT = data.ltf.length ? data.ltf[data.ltf.length - 1].time : 0;
   const taKey = `${data.key}|${data.rev || 0}|${data.ltf.length}|${lastBarT}`;
   const ta = useMemo(() => (ltfRef.current.length > 30 ? analyze(ltfRef.current) : null), [taKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -579,7 +580,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
           ) : (
             <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
-              <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} />
+              <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} />
               <LayerFold legend={<>
                   {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
                   {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}

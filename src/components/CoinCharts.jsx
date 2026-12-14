@@ -2,13 +2,13 @@
 // - Nhãn bên phải bật/tắt TỪNG cái, mỗi cái 3 mức: có nhãn trục giá → chỉ đường → ẩn (nhớ trên máy này).
 // - Lưới: mỗi ô coin + khung riêng, tự tải nến mỗi phút; ô đang chọn điều khiển AI / chỉ báo bên dưới.
 // - Rê chuột ở 1 ô → các ô CÙNG COIN hiện vạch giá đó (đồng bộ qua bus trong module, không vẽ lại React).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers, PriceScaleMode } from "lightweight-charts";
 import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal } from "lucide-react";
 import { DrawLayer, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, TOOLS, HINT, COLORS, MAX_PER_COIN } from "../lib/chartDraw.js";
 import { DrawIcon } from "./DrawIcons.jsx";
 import { ask } from "./ConfirmDialog.jsx";
-import { CHART_TF as TF, fetchKlines, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
+import { CHART_TF as TF, fetchKlines, fetchOlder, keepHistory, FIRST_BARS, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
 import TfPicker from "./TfPicker.jsx";
 import { useChartPrefs, savePrefs, heikinAshi, STYLES } from "../lib/chartPrefs.js";
 import { fmtNum } from "../lib/format.js";
@@ -178,8 +178,9 @@ function usePhone() {
   useEffect(() => { const m = window.matchMedia?.(q); if (!m) return undefined; const f = () => setOn(m.matches); m.addEventListener?.("change", f); return () => m.removeEventListener?.("change", f); }, []);
   return on;
 }
-export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, precision, fitKey, tags, compact, syncKey, draw, flow, className = "h-[300px] w-full sm:h-[420px]", wrapClass = "relative w-full", follow = false, resizeKey, panDefault = false }) {
+export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, precision, fitKey, tags, compact, syncKey, draw, flow, className = "h-[300px] w-full sm:h-[420px]", wrapClass = "relative w-full", follow = false, resizeKey, panDefault = false, onOlder }) {
   const box = useRef(null), api = useRef(null), fitted = useRef("");
+  const olderRef = useRef(onOlder); olderRef.current = onOlder;
   const phone = usePhone();
   const hKey = resizeKey ? `qws_chart_h_${resizeKey}_${phone ? "m" : "d"}` : null;
   const [hUser, setHUser] = useState(() => (hKey ? lsNum(hKey) : null));
@@ -266,6 +267,8 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - (compactRef.current ? 90 : 120)), to: n + 6 });
     };
     const axisDbl = (e) => { const r = el.getBoundingClientRect(); if (onAxis(e.clientX - r.left)) a.refit(); };
+    const onRange = (r) => { if (r && r.from < 20 && candlesRef.current.length) olderRef.current?.(); }; // 14/12: kéo gần mép trái → tải thêm nến cũ
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     el.addEventListener("dblclick", axisDbl);
     // pend = hình đang vẽ dở { d, stage (số điểm đã chốt), brush }
     const finish = (d) => {
@@ -366,7 +369,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     return () => {
       el.removeEventListener("pointerdown", down, true); el.removeEventListener("dblclick", dbl, true); el.removeEventListener("dblclick", axisDbl);
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("keydown", key);
-      HOVER.delete(onHover); chart.unsubscribeCrosshairMove(onMove); chart.remove(); api.current = null;
+      HOVER.delete(onHover); chart.unsubscribeCrosshairMove(onMove); chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); chart.remove(); api.current = null;
     };
   }, []);
 
@@ -401,6 +404,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     // Kiểu nến: Heikin Ashi chỉ đổi cách VẼ; "Đường" giữ chuỗi nến nhưng tô trong suốt (mốc, đường giá, hình vẽ vẫn bám chuỗi nến)
     const bars = prefs.style === "ha" ? heikinAshi(candles) : candles, isLine = prefs.style === "line", clear = "rgba(0,0,0,0)";
     a.candle.applyOptions(isLine ? { upColor: clear, downColor: clear, wickUpColor: clear, wickDownColor: clear } : { upColor: "#10b981", downColor: "#f43f5e", wickUpColor: "#10b981", wickDownColor: "#f43f5e" });
+    const ts0 = a.chart.timeScale(), r0 = ts0.getVisibleLogicalRange(), pf = a.prevFirst; // 14/12: vừa ghép nến cũ vào đầu → giữ nguyên chỗ đang xem
     a.candle.setData(bars.map(({ time, open, high, low, close }) => ({ time: T(time), open, high, low, close })));
     a.cl.applyOptions({ visible: isLine }); a.cl.setData(isLine ? candles.map((c) => ({ time: T(c.time), value: c.close })) : []);
     a.vol.setData(candles.map((c) => ({ time: T(c.time), value: c.volume, color: (flow?.delta ? (c.buy || 0) >= (c.sell || 0) : c.close >= c.open) ? `rgba(16,185,129,${flow?.delta ? 0.6 : 0.35})` : `rgba(244,63,94,${flow?.delta ? 0.6 : 0.35})` })));
@@ -413,7 +417,10 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
       ...(marks || []), ...(flow?.marks || []),
     ].filter((x) => x.time >= first && x.time <= last).map((x) => ({ ...x, time: T(x.time) })).sort((x, y) => x.time - y.time);
     a.markers.setMarkers(m);
-    if (fitted.current !== fitKey) { // đổi coin/khung → zoom ~120 nến gần nhất
+    a.prevFirst = first;
+    const added = fitted.current === fitKey && pf != null && first < pf ? candles.findIndex((c) => c.time >= pf) : -1;
+    if (added > 0 && r0) ts0.setVisibleLogicalRange({ from: r0.from + added, to: r0.to + added });
+    else if (fitted.current !== fitKey) { // đổi coin/khung → zoom ~120 nến gần nhất
       fitted.current = fitKey;
       a.chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, candles.length - (compact ? 90 : 120)), to: candles.length + 6 });
     } else if (follow) { // tua lại nến: đang xem sát mép phải → cuộn theo nến mới (đang kéo xem nến cũ thì để yên)
@@ -603,6 +610,25 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
   );
 }
 
+// 14/12: tải thêm nến cũ khi kéo sang trái — mỗi lần 1000 nến, hết lịch sử sàn thì dừng. add(older) = ghép vào đầu chuỗi nến
+export function useOlderHistory(key, sym, interval, market, candles, add) {
+  const st = useRef({ key: "", busy: false, done: false });
+  const cRef = useRef(candles); cRef.current = candles;
+  const addRef = useRef(add); addRef.current = add;
+  return useCallback(async () => {
+    const s = st.current;
+    if (s.key !== key) Object.assign(s, { key, busy: false, done: false });
+    const c = cRef.current;
+    if (s.busy || s.done || !market || !c.length) return;
+    s.busy = true;
+    try {
+      const older = await fetchOlder(sym, interval, c[0].time, { market });
+      if (st.current.key !== key) return;
+      if (older.length) addRef.current(older, key); else s.done = true;
+    } catch { s.done = true; } finally { if (s.key === key) s.busy = false; }
+  }, [key, sym, interval, market]);
+}
+
 // ---- Lưới nhiều biểu đồ ----
 export const LAYOUTS = [1, 2, 4, 6];
 const COIN_CELLS = [["BTC", "1w"], ["BTC", "1d"], ["BTC", "4h"], ["BTC", "1h"], ["ETH", "4h"], ["SOL", "4h"]].map(([sym, tf]) => ({ sym, tf }));
@@ -633,8 +659,8 @@ function useCells(sym, tf, mkt, active) {
       try {
         for (const m of mkt === "mt5" ? ["mt5"] : [mkt, mkt === "futures" ? "spot" : "futures"]) {
           try {
-            const c = await fetchKlines(sym, TF[tf].api, 300, { market: m });
-            if (!off) setSt({ key: k, candles: c, market: m, err: "", loading: false, rev: Date.now() });
+            const c = await fetchKlines(sym, TF[tf].api, FIRST_BARS, { market: m });
+            if (!off) setSt((s) => ({ key: k, candles: s.key === k && s.market === m ? keepHistory(s.candles, c) : c, market: m, err: "", loading: false, rev: Date.now() }));
             return;
           } catch (e) { if (!e.badSymbol) throw e; }
         }
@@ -648,7 +674,8 @@ function useCells(sym, tf, mkt, active) {
   }, [sym, tf, mkt]);
   // Nến đang chạy realtime (WebSocket chung theo mã+khung), lưới nhiều ô → 2 giây/lần cho nhẹ máy
   useLiveKline(sym, TF[tf].api, st.market, active && st.key === `${sym}-${tf}-${mkt}` && !!st.market, (bar) => setSt((s) => ({ ...s, candles: mergeBar(s.candles, bar) })), 2000);
-  return st;
+  const older = useOlderHistory(st.key, sym, TF[tf].api, st.market, st.candles, (o, k) => setSt((s) => (s.key === k ? { ...s, candles: [...o, ...s.candles] } : s)));
+  return { ...st, older };
 }
 
 const EMPTY = [], NOFLOW = {};
@@ -683,7 +710,7 @@ function GridCell({ onEma, i, cell, mkt, watch, tags, compact, focused, selected
           <div className={`flex items-center justify-center gap-1.5 rounded-lg bg-rose-50 text-[12px] font-semibold text-rose-600 ${height}`}><AlertTriangle size={14} /> {st.err}</div>
         ) : (<>
           {st.loading && !st.candles.length && <div className="absolute inset-0 z-10 flex items-center justify-center gap-1.5 text-[12px] font-bold text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
-          <CandleChart onEma={onEma} candles={st.candles} e20={ta?.series.e20 || EMPTY} e50={ta?.series.e50 || EMPTY} events={ta?.series.events || EMPTY} marks={extra?.marks || EMPTY} lines={lines} precision={st.market === "mt5" ? fxDigits(sym) ?? precisionOf(price) : precisionOf(price)} fitKey={st.key} tags={tags} compact={compact} syncKey={sym} draw={draw} flow={flow} className={`w-full ${height}`} resizeKey={rk} />
+          <CandleChart onEma={onEma} candles={st.candles} e20={ta?.series.e20 || EMPTY} e50={ta?.series.e50 || EMPTY} events={ta?.series.events || EMPTY} marks={extra?.marks || EMPTY} lines={lines} precision={st.market === "mt5" ? fxDigits(sym) ?? precisionOf(price) : precisionOf(price)} fitKey={st.key} tags={tags} compact={compact} syncKey={sym} draw={draw} flow={flow} className={`w-full ${height}`} resizeKey={rk} onOlder={st.older} />
         </>)}
       </div>
     </div>

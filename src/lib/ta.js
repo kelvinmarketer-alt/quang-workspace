@@ -81,6 +81,20 @@ export async function fetchKlines(symbol, interval, limit = 300, opts = {}) {
   });
 }
 
+// 14/12 (sếp: chart hiện ít nến, cần cả lịch sử): kéo sang trái → tải thêm nến CŨ hơn nến đầu (1000 nến/lần, tới hết lịch sử của sàn)
+export const FIRST_BARS = 1000; // lần tải đầu (Spot tối đa 1000/lần)
+export async function fetchOlder(symbol, interval, firstTime, opts = {}) {
+  if (AGG[interval]) return []; // khung 3/6/12 tháng đã tải đủ lịch sử từ đầu
+  const got = await fetchKlines(symbol, interval, FIRST_BARS, { ...opts, endTime: firstTime * 1000 - 1 });
+  return got.filter((b) => b.time < firstTime);
+}
+// Làm mới REST mỗi phút: giữ phần nến cũ đã tải thêm (không cắt về 1000 nến)
+export function keepHistory(prev, fresh) {
+  if (!prev?.length || !fresh?.length) return fresh;
+  const f0 = fresh[0].time, older = prev.filter((b) => b.time < f0);
+  return older.length ? [...older, ...fresh] : fresh;
+}
+
 // Giá 24h (lastPrice, priceChangePercent, quoteVolume) — cùng định dạng ở Futures & Spot
 export async function fetchTicker24(symbol, market) {
   if (market === "mt5") return (await import("./mt5Source.js")).fxTicker(String(symbol).toUpperCase());
