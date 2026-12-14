@@ -1,6 +1,6 @@
 // 11/11: Lãi theo tháng của 1 khách + Đối soát cuối tháng (Dòng tiền).
 // CHỈ ĐỌC số — dùng lại công thức trong selectors.js để khớp Kế toán. Không đổi cách tính quỹ.
-import { installmentMetrics, projectMetrics, grossProfitToDate, expensesInRange, fundSpends } from "./selectors.js";
+import { installmentMetrics, projectMetrics, grossProfitToDate, fundSpends } from "./selectors.js";
 import { vnToday } from "./vnTime.js";
 
 const n = (v) => Number(v) || 0;
@@ -87,13 +87,12 @@ export function fundBalanceAt(fundTx, fundId, date) {
 }
 // Quỹ công ty tới ngày `date` = LN gộp − chi vận hành + phiếu quỹ (KHÔNG trừ công nợ chưa thu — giống trang Quỹ)
 export function companyBalanceAt({ projects, expenses, fundTx, companyId }, date) {
-  return grossProfitToDate(projects, date) - expensesInRange(expenses, "2000-01-01", date).total + fundBalanceAt(fundTx, companyId, date);
+  return grossProfitToDate(projects, date) + fundBalanceAt(fundTx, companyId, date); // 14/12: bỏ chi phí vận hành
 }
 
 export const CLOSE_CHECKS = [
   ["receipts", "Đã nhập đủ phiếu thu của tháng"],
   ["bank", "Đã đối chiếu tiền về tài khoản ngân hàng"],
-  ["opex", "Đã nhập đủ chi phí vận hành"],
   ["spends", "Đã ghi đủ khoản chi từ các quỹ"],
   ["alloc", "Đã phân bổ lãi ra các quỹ"],
   ["debt", "Đã nhắc khách còn nợ"],
@@ -127,7 +126,7 @@ export function monthRecon({ projects = [], expenses = [], funds = [], fundTx = 
       if (m.debt > 0) { debt += m.debt; debtCount += 1; }
     }
   }
-  const opex = expensesInRange(expenses, from, to).total;
+  const opex = 0; // 14/12: sếp bỏ mục chi phí vận hành → không tính vào lãi / tiền ra
 
   const txs = (fundTx || []).filter((x) => inMonth(x.date));
   const outFundByXfer = {};

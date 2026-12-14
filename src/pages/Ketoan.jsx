@@ -1,15 +1,14 @@
 import { Fragment, lazy, Suspense, useMemo, useState, useEffect } from "react";
 import { featOn } from "../lib/features.js";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import { Gem, Sprout, Wallet, TrendingUp, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
+import { Gem, Sprout, Wallet, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
-import { installmentsInRange, sumInstallments, monthlySeriesInRange, expensesInRange, allInstallments, collectedInRange, debtToDate } from "../lib/selectors.js";
+import { installmentsInRange, sumInstallments, monthlySeriesInRange, allInstallments, collectedInRange, debtToDate } from "../lib/selectors.js";
 import { Fold } from "../components/Fold.jsx";
 import { vnToday } from "../lib/vnTime.js";
 import { fmtDateVI } from "../lib/format.js";
 import { vnPeriod, vnPrevPeriod, addDaysISO } from "../lib/ketoanMonthly.js";
-import Expenses from "./Expenses.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 
 const CAT_TONE = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
@@ -53,21 +52,16 @@ function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
   );
 }
 
-function Waterfall({ rev, gp, op, opN, net, prevNet }) {
-  const max = Math.max(rev, gp, op, 1); // chi vận hành > thu nhập (lỗ) → thang theo số lớn nhất, thanh không tràn khung
+function Waterfall({ rev, gp }) {
+  const max = Math.max(rev, gp, 1);
   const rows = [
-    // 13/11: dự án đã thành Lương (doanh thu = LN gộp) → chỉ còn Thu nhập → chi vận hành → lãi ròng
-    ...(Math.round(rev - gp) !== 0 ? [
-      { l: "Doanh thu", v: rev, left: 0, w: rev, c: "from-indigo-400 to-indigo-600", t: "text-slate-800" },
-      { l: "− Chi phí job", v: -(rev - gp), left: gp, w: rev - gp, c: "from-amber-300 to-amber-500", t: "text-amber-600" },
-      { l: "= Lợi nhuận gộp", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" },
-    ] : [{ l: "Thu nhập (lương)", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600" }]),
-    { l: `− Chi vận hành (${opN} khoản)`, v: -op, left: Math.max(0, net), w: op, c: "from-rose-300 to-rose-500", t: "text-rose-500" },
-    { l: "= Lợi nhuận ròng", v: net, left: 0, w: Math.max(0, net), c: "from-indigo-500 to-indigo-600", t: "text-indigo-600", end: true },
+    { l: "Doanh thu", v: rev, left: 0, w: rev, c: "from-indigo-400 to-indigo-600", t: "text-slate-800" },
+    { l: "− Chi phí job", v: -(rev - gp), left: gp, w: rev - gp, c: "from-amber-300 to-amber-500", t: "text-amber-600" },
+    { l: "= Lợi nhuận gộp", v: gp, left: 0, w: gp, c: "from-emerald-300 to-emerald-500", t: "text-emerald-600", end: true },
   ];
   return (
     <Card>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Từ thu nhập đến lãi ròng</h3>{prevNet ? <span className="text-[12px] text-slate-400">lãi ròng kỳ trước {formatShort(prevNet)}</span> : null}</div>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-[15px] font-extrabold text-slate-800">Từ doanh thu đến lợi nhuận gộp</h3></div>
       <div className="space-y-2 overflow-x-auto">
         {rows.map((r) => { const left = Math.min(100, Math.max(0, (r.left / max) * 100)), width = Math.min(100 - left, Math.max(0.8, (r.w / max) * 100)); return (
           <div key={r.l} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_7.5rem]">
@@ -82,7 +76,7 @@ function Waterfall({ rev, gp, op, opN, net, prevNet }) {
 }
 
 function KetoanReport() {
-  const { projects, expenses } = useData();
+  const { projects } = useData();
   const today = todayISO();
   // Kỳ báo cáo — nhớ localStorage. Mặc định GIỮ "Năm nay": báo cáo này dạng năm (biểu đồ + nhóm theo tháng)
   const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem("qws_kt_period") || "{}") || {}; } catch { return {}; } }, []);
@@ -116,10 +110,6 @@ function KetoanReport() {
   const toggleMonth = (m) => setOpenMonths((prev) => { const n = new Set(prev); n.has(m) ? n.delete(m) : n.add(m); return n; });
   const prevSum = useMemo(() => sumInstallments(installmentsInRange(projects, prev.from, prev.to)), [projects, prev.from, prev.to]);
   const series = useMemo(() => monthlySeriesInRange(projects, from, to).map((m) => ({ name: "Th" + m.key.slice(5), dt: m.revenue, ln: m.grossProfit })), [projects, from, to]);
-  const opCost = useMemo(() => expensesInRange(expenses, from, to), [expenses, from, to]);
-  const prevOpCost = useMemo(() => expensesInRange(expenses, prev.from, prev.to).total, [expenses, prev.from, prev.to]);
-  const netProfit = cur.grossProfit - opCost.total;
-  const prevNet = prevSum.grossProfit - prevOpCost;
   // 02/12: Thực thu = tiền thu THẬT có ngày thu trong kỳ (payments[].date), không phải "Đã thu" của các đợt ghi ngày trong kỳ
   const allInst = useMemo(() => allInstallments(projects), [projects]);
   const cashIn = useMemo(() => collectedInRange(allInst, from, to), [allInst, from, to]);
@@ -163,16 +153,15 @@ function KetoanReport() {
       {/* 11/12 (sếp: "gọn, ít chữ"): bỏ ô câu tóm tắt — trùng 4 thẻ số + thác lãi ròng bên dưới */}
 
       {/* Thẻ chỉ số chính (có so sánh) */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         {/* 13/11: gộp Doanh thu + LN gộp (đã bằng nhau) thành Thu nhập; thêm Lãi ròng sau chi vận hành */}
         <CompareCard icon={Wallet} label="Thu nhập" value={cur.grossProfit} prev={prevSum.grossProfit} tone="emerald" compare={compare} />
-        <CompareCard icon={TrendingUp} label="Lãi ròng" value={netProfit} prev={prevNet} tone="indigo" compare={compare} />
         <CompareCard icon={HandCoins} label="Thực thu trong kỳ" value={cashIn} prev={prevCashIn} tone="sky" compare={compare} />
         <CompareCard icon={Receipt} label="Công nợ" value={cur.debt} prev={prevSum.debt} tone="rose" compare={compare} />
       </div>
 
-      {/* Thác lợi nhuận: Doanh thu → chi phí job → LN gộp → chi vận hành → LN ròng (thanh mọc theo thứ tự) */}
-      <Waterfall rev={cur.revenue} gp={cur.grossProfit} op={opCost.total} opN={opCost.items.length} net={netProfit} prevNet={compare ? prevNet : null} />
+      {/* 14/12: bỏ chi phí vận hành (sếp: mục không cần nữa) → thác chỉ còn Doanh thu → chi phí job → LN gộp, và chỉ hiện khi có chi phí job */}
+      {Math.round(cur.revenue - cur.grossProfit) !== 0 && <Waterfall rev={cur.revenue} gp={cur.grossProfit} />}
 
       {/* Chỉ số phụ */}
       {(cur.discount || cur.serviceFee || cur.spend) ? <Fold ns="qws_kt_fold" id="adsMoney" icon={CreditCard} title="Tiền quảng cáo khách" summary={`chạy ${formatShort(cur.spend)} · phí ${formatShort(cur.serviceFee)}`}><div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
@@ -559,8 +548,8 @@ const PASSIVE_TAB = ["passive", "Thụ động", Sprout];
 const OWNER_TABS = ["assets", "passive"];
 
 const ktTabLS = () => { try { const v = tabOf(localStorage.getItem("qws_kt_tab")); return TABS.some(([k]) => k === v) || OWNER_TABS.includes(v) ? v : "report"; } catch { return "report"; } };
-export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
-  const { isOwner, settings, projects, expenses } = useData();
+export default function Ketoan({ initialTab, fundsTab }) {
+  const { isOwner, settings, projects } = useData();
   const debtNow = useMemo(() => debtToDate(projects || [], vnToday()), [projects]);
   const tabs = isOwner ? [...TABS, ASSET_TAB, ...(featOn(settings, "passive") ? [PASSIVE_TAB] : [])] : TABS; // 09/12: tắt "Thu nhập thụ động" ở Cài đặt → ẩn tab
   // Route chỉ định tab (vd /chi-phi) → theo route; /ke-toan → mở lại tab đã xem lần trước (nhớ localStorage)
@@ -589,9 +578,8 @@ export default function Ketoan({ initialTab, fundsTab, spendFocus }) {
         {/* 11/12: Công nợ gộp vào Thu nhập (phần thu nhập khách chưa trả, cùng các job) */}
         <section id="cong-no" className="scroll-mt-20"><Fold ns="qws_kt_fold" id="debt" icon={HandCoins} title="Công nợ" summary={debtNow > 0 ? `khách còn nợ ${formatShort(debtNow)}` : "không ai nợ"} def={debtNow > 0} force={initialTab === "debt"}><DebtPanel /></Fold></section>
       </> : cur === "passive" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Passive /></Suspense> : cur === "assets" ? <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Assets /></Suspense> : <>
-        {/* 11/12: Chi phí gộp vào Thu chi — tiền ra thật đã ở Quỹ TPBank; còn danh sách chi phí cố định (gói AI, app…) gập bên dưới */}
+        {/* 14/12: bỏ mục "Chi phí cố định/vận hành" (sếp: không cần nữa) — tiền ra thật nằm ở Quỹ TPBank */}
         <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400">Đang tải…</div>}><Funds initialTab={fundsTab} /></Suspense>
-        <Fold ns="qws_kt_fold" id="fixed" icon={CreditCard} title="Chi phí cố định" summary={`${(expenses || []).filter((e) => e.active !== false && !e.endDate).length} khoản đang chạy`} force={initialTab === "expenses" && !spendFocus}><Expenses /></Fold>
       </>}
     </div>
   );

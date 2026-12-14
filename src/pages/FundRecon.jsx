@@ -144,7 +144,6 @@ export default function FundRecon() {
           <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase text-rose-600"><ArrowUpFromLine size={13} /> Tiền ra</div>
           <div className="mt-1 text-lg font-extrabold text-slate-900 sm:text-2xl">{formatShort(r.moneyOut.total)}</div>
           <div className="mt-1 space-y-0.5 text-[11px] text-slate-400">
-            <div className="flex justify-between gap-2"><span>Chi vận hành</span><b className="text-slate-600">{formatShort(r.moneyOut.opex)}</b></div>
             <div className="flex justify-between gap-2"><span>Chi từ quỹ</span><b className="text-slate-600">{formatShort(r.moneyOut.spends)}</b></div>
           </div>
         </div>

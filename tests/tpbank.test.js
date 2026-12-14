@@ -1,6 +1,6 @@
 // 11/12: Quỹ công ty = TPBank ••8888 — tiền vào tự gán job, tiền ra tự xếp loại, chưa được thì vào "Cần anh gán"
 import { describe, it, expect } from "vitest";
-import { matchJob, classify, monthBook, learnJobs, learnCats, NOI_BO, THU_KHAC } from "../src/lib/tpbank.js";
+import { matchJob, classify, monthBook, projectReceipts, learnJobs, learnCats, NOI_BO, THU_KHAC } from "../src/lib/tpbank.js";
 
 const P = [
   { id: "p1", customerId: "c1", customerName: "Nhậu Phi Trường", name: "Ads tháng 12", status: "doing", installments: [{ amount: 8000000, collected: 0 }] },
@@ -60,5 +60,23 @@ describe("Quỹ công ty TPBank", () => {
     expect(b.pending.map((r) => r.t.id).sort()).toEqual([2, 3, 6]);
     expect(b.pending.at(-1).t.id).toBe(6); // khoản cũ nhất (tháng 11) nằm cuối
     expect(b.rows).toHaveLength(5);
+  });
+
+  // 14/12: tiền sếp đã nhận ghi ở dự án nhưng SePay chưa báo vẫn phải hiện ở Thu theo job
+  it("lần thu ghi ở dự án (chưa có tiền về TPBank) vẫn tính vào thu tháng, gắn đúng job", () => {
+    const PJ = [{ id: "p9", customerName: "Khách Z", name: "Ads Z", installments: [{ id: "i1", amount: 5000000, payments: [{ id: "a", date: "2026-12-08", amount: 2000000, note: "tiền mặt" }, { id: "b", date: "2026-11-30", amount: 900000 }] }] }];
+    expect(projectReceipts(PJ, "2026-12")).toHaveLength(1);
+    const b = monthBook([T(1, 3000000, "AI DO CHUYEN")], PJ, "2026-12");
+    expect(b.thu).toBe(5000000);
+    expect(b.byJob).toEqual({ p9: 2000000 });
+    expect(b.fromProject).toBe(2000000);
+    expect(b.rows.find((r) => r.fromProject)).toMatchObject({ kind: "job", jobId: "p9", dir: "in" });
+  });
+  it("lần thu ở dự án đã có khoản tiền vào cùng số tiền từ ngân hàng → không cộng đôi", () => {
+    const PJ = [{ id: "p9", customerName: "Khách Z", name: "Ads Z", installments: [{ id: "i1", amount: 5000000, payments: [{ id: "a", date: "2026-12-08", amount: 2000000 }] }] }];
+    const b = monthBook([T(1, 2000000, "KHACH Z CK", "2026-12-09T10:00:00+07:00")], PJ, "2026-12");
+    expect(b.thu).toBe(2000000);
+    expect(b.fromProject).toBe(0);
+    expect(b.rows).toHaveLength(1);
   });
 });

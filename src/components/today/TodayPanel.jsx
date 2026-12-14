@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { Circle,ListChecks, CalendarHeart, HandCoins, Repeat, PiggyBank, ChevronRight, Sun } from "lucide-react";
+import { Circle,ListChecks, CalendarHeart, HandCoins, PiggyBank, ChevronRight, Sun } from "lucide-react";
 import { Card, Badge, formatVND, formatShort } from "../ui.jsx";
 import { useData } from "../../lib/store.jsx";
 import { allInstallments } from "../../lib/selectors.js";
@@ -9,34 +9,9 @@ import { todayISO, fmtDateVI, dueText } from "../../lib/format.js";
 
 const DAY = 86400000;
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const addDays = (iso, k) => isoOf(new Date(new Date(iso + "T00:00:00").getTime() + k * DAY));
 const dm = (iso) => { const [, m, d] = (iso || "").split("-"); return d ? `${Number(d)}/${Number(m)}` : ""; };
 const n = (v) => Number(v) || 0;
 const MAX = 4; // số dòng tối đa mỗi khối
-
-// Kỳ thu KẾ TIẾP của 1 khoản chi định kỳ trong [fromIso, toIso].
-// Cùng quy tắc với expenseCharges() trong lib/selectors.js (hàm đó không export): bỏ khoản tắt,
-// không tính trước ngày bắt đầu / sau "gia hạn đến" (endDate); monthly neo ngày gốc, yearly neo ngày/tháng gốc.
-function nextExpenseCharge(ex, fromIso, toIso) {
-  if (ex.active === false || !ex.date) return null;
-  const rec = ex.recurring || "monthly";
-  if (rec === "once") return null; // chỉ quan tâm khoản ĐỊNH KỲ
-  const from = new Date(fromIso + "T00:00:00");
-  const to = new Date(toIso + "T23:59:59");
-  const start = new Date(ex.date + "T00:00:00");
-  const end = ex.endDate ? new Date(ex.endDate + "T23:59:59") : null;
-  const ok = (d) => d >= from && d <= to && d >= start && (!end || d <= end);
-  if (rec === "yearly") {
-    for (let y = from.getFullYear() - 1; y <= to.getFullYear() + 1; y++) {
-      const d = new Date(y, start.getMonth(), start.getDate());
-      if (ok(d)) return isoOf(d);
-    }
-    return null;
-  }
-  let d = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  while (d < from) d = new Date(d.getFullYear(), d.getMonth() + 1, start.getDate());
-  return ok(d) ? isoOf(d) : null;
-}
 
 // Lịch chuyển quỹ: kỳ thứ k + các kỳ ĐÃ đến hạn chưa xử lý.
 // Cùng quy tắc với occAt()/pendingOccs() trong pages/Funds.jsx (không export).
@@ -94,10 +69,9 @@ const EV_TONE = { family: "rose", birthday: "pink", anniversary: "violet", remin
 
 // Số liệu "Hôm nay" dùng chung (Tổng quan dạng ô 31/10 dùng lại, không tính 2 lần ở 2 nơi)
 export function useToday() {
-  const { tasks, family, projects, expenses, fundSchedules, funds, perms } = useData();
+  const { tasks, family, projects, fundSchedules, funds, perms } = useData();
   const has = (f) => (perms || []).includes(f);
   const today = todayISO();
-  const in7 = addDays(today, 7);
 
   // 1) VIỆC: quá hạn + hôm nay, chưa xong (cùng quy tắc "overdue" của Tasks.jsx: date < today && status !== done)
   const dueTasks = useMemo(() => (tasks || [])
@@ -117,39 +91,25 @@ export function useToday() {
     .sort((a, b) => a.date.localeCompare(b.date)), [projects, today]);
   const receivableTotal = receivables.reduce((a, x) => a + n(x.debt), 0);
 
-  // 4) SẮP GIA HẠN: khoản chi định kỳ có kỳ thu kế tiếp hoặc ngày "gia hạn đến" trong 7 ngày tới
-  const renewals = useMemo(() => {
-    const out = [];
-    for (const ex of expenses || []) {
-      if (ex.active === false) continue;
-      const next = nextExpenseCharge(ex, today, in7);
-      const ending = ex.endDate && ex.endDate >= today && ex.endDate <= in7 ? ex.endDate : null;
-      if (!next && !ending) continue;
-      out.push({ ex, next, ending, sortKey: [next, ending].filter(Boolean).sort()[0] });
-    }
-    return out.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-  }, [expenses, today, in7]);
-
   // 5) QUỸ: lịch chuyển quỹ định kỳ đã đến hạn mà chưa xử lý (chỉ là lịch chuyển, KHÔNG cộng công nợ chưa thu vào quỹ)
   const fundDue = useMemo(() => (fundSchedules || [])
     .map((sc) => ({ sc, occs: fundPendingOccs(sc, today) }))
     .filter((d) => d.occs.length > 0)
     .sort((a, b) => a.occs[0].localeCompare(b.occs[0])), [fundSchedules, today]);
   const fundName = (id) => (funds || []).find((f) => f.id === id)?.name || "—";
-  return { has, today, dueTasks, overdueCount, events, receivables, receivableTotal, renewals, fundDue, fundName };
+  return { has, today, dueTasks, overdueCount, events, receivables, receivableTotal, fundDue, fundName };
 }
 
 export default function TodayPanel() {
   const { canEdit, toggleTask } = useData();
-  const { has, today, dueTasks, overdueCount, events, receivables, receivableTotal, renewals, fundDue, fundName } = useToday();
+  const { has, today, dueTasks, overdueCount, events, receivables, receivableTotal, fundDue, fundName } = useToday();
 
   const canToggle = typeof toggleTask === "function" && canEdit && canEdit("tasks");
   const showTasks = has("tasks") && dueTasks.length > 0;
   const showEvents = has("tasks") && events.length > 0;
   const showRecv = has("customers") && receivables.length > 0;
-  const showRenew = has("ketoan") && renewals.length > 0;
   const showFund = has("ketoan") && fundDue.length > 0;
-  const nothing = !showTasks && !showEvents && !showRecv && !showRenew && !showFund;
+  const nothing = !showTasks && !showEvents && !showRecv && !showFund;
 
   const whenLabel = (d) => (d === 0 ? "Hôm nay" : d === 1 ? "Ngày mai" : `${d} ngày nữa`);
 
@@ -204,19 +164,6 @@ export default function TodayPanel() {
                   sub={`${x.projectName}${x.label ? " · " + x.label : ""} · ${dueText(x.date, today)}`}
                   subTone={x.date < today ? "text-rose-400" : "text-slate-400"}
                   right={<div className="shrink-0 text-right text-[13px] font-extrabold text-rose-600">{formatVND(x.debt)}</div>}
-                />
-              ))}
-            </Block>
-          )}
-
-          {showRenew && (
-            <Block icon={Repeat} tone="violet" title="Sắp gia hạn (7 ngày)" count={renewals.length} to="/chi-phi" extra={renewals.length - MAX}>
-              {renewals.slice(0, MAX).map(({ ex, next, ending }) => (
-                <Row key={ex.id}
-                  title={ex.name || "Chi phí"}
-                  sub={[next && `Thu ${next === today ? "hôm nay" : dm(next)}`, ending && `Hết hạn ${dm(ending)}`].filter(Boolean).join(" · ")}
-                  subTone={ending ? "text-rose-400" : "text-slate-400"}
-                  right={<div className="shrink-0 text-right text-[13px] font-extrabold text-slate-700">{formatShort(ex.amount)}</div>}
                 />
               ))}
             </Block>

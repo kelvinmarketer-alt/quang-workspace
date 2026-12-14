@@ -72,11 +72,37 @@ export function classify(t, ctx) {
 
 export const isTotalTx = (t) => t.account_tail === TOTAL.tail && !String(t.msg_id || "").startsWith("snap:");
 
+// 14/12: tiền sếp ĐÃ NHẬN ghi ở dự án (lần thu của đợt: payments[]) trong tháng — dù SePay chưa báo về vẫn phải hiện ở Thu theo job.
+// Lần thu nào đã có khoản tiền vào cùng số tiền (± 10 ngày) từ ngân hàng thì coi là cùng 1 khoản → chỉ tính bản ngân hàng, không cộng đôi.
+export function projectReceipts(projects, month) {
+  const out = [];
+  for (const p of projects || []) for (const inst of p.installments || []) {
+    for (const pay of Array.isArray(inst.payments) ? inst.payments : []) {
+      const amount = Number(pay?.amount) || 0, date = String(pay?.date || "").slice(0, 10);
+      if (amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && date.slice(0, 7) === month) out.push({ id: `pj:${p.id}:${inst.id || ""}:${pay.id || date + amount}`, jobId: p.id, amount, date, note: String(pay.note || "") });
+    }
+  }
+  return out;
+}
+const MATCH_DAYS = 10;
+function unmatchedReceipts(receipts, mine) {
+  const used = new Set();
+  return receipts.filter((r) => {
+    const at = Date.parse(`${r.date}T12:00:00+07:00`);
+    const hit = mine.find((t) => !used.has(t.id) && t.amount === r.amount && Math.abs(Date.parse(t.sent_at) - at) <= MATCH_DAYS * 86400_000);
+    if (hit) { used.add(hit.id); return false; }
+    return true;
+  });
+}
+
 // Tổng hợp 1 tháng của tài khoản tổng
 export function monthBook(txs, projects, month) {
   const mine = (txs || []).filter((t) => isTotalTx(t) && t.amount);
   const ctx = { projects, learnedJobs: learnJobs(mine), learnedCats: learnCats(mine) };
   const rows = mine.filter((t) => vnMonth(t.sent_at) === month).map((t) => ({ t, ...classify(t, ctx) }));
+  const projRows = unmatchedReceipts(projectReceipts(projects, month), mine.filter((t) => t.amount > 0 && t.cat !== NOI_BO))
+    .map((r) => ({ t: { id: r.id, account_tail: TOTAL.tail, msg_id: r.id, amount: r.amount, content: `Thu từ dự án${r.note ? " · " + r.note : ""}`, sent_at: `${r.date}T12:00:00+07:00`, cat: jobCat(r.jobId), fromProject: true }, dir: "in", kind: "job", jobId: r.jobId, auto: false, fromProject: true }));
+  rows.push(...projRows);
   const sum = (f) => rows.filter(f).reduce((a, r) => a + Math.abs(r.t.amount), 0);
   const byJob = {}, byCat = {};
   for (const r of rows) {
@@ -91,6 +117,7 @@ export function monthBook(txs, projects, month) {
     thuJob: sum((r) => r.kind === "job"),
     chi: sum((r) => r.dir === "out" && r.kind !== "noibo"),
     noiBo: sum((r) => r.kind === "noibo"),
+    fromProject: projRows.reduce((a, r) => a + r.t.amount, 0), // đã nhận ghi ở dự án, chưa thấy về TPBank
     byJob, byCat, pending,
   };
 }

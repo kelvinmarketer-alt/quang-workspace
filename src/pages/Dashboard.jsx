@@ -7,7 +7,7 @@ import HealthStripGhost, { hsRemembered } from "../components/health/HealthStrip
 const HealthStrip = lazy(() => import("../components/health/HealthStrip.jsx")); // 20/11: dải Sức khoẻ (chỉ chủ, đã nhập chỉ số mới hiện)
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase.js";
-import { ArrowUpRight, ChevronDown, HandCoins, ListChecks, CalendarDays, Repeat, Activity, Coins, Loader2, SlidersHorizontal, Info } from "lucide-react";
+import { ArrowUpRight, ChevronDown, HandCoins, ListChecks, CalendarDays, Activity, Coins, Loader2, SlidersHorizontal, Info } from "lucide-react";
 import { Badge, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
@@ -124,7 +124,7 @@ export default function Dashboard() {
     return [[], ""];
   }, [myEmail]);
   const repUnsent = reportStatus(rows, settings.reportLog || {}).unsent; // cùng cách đếm với Trung tâm báo cáo
-  const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0, renewN = T.has("ketoan") ? T.renewals.length : 0;
+  const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0;
   const urgent = [
     ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Việc ${dueText(t.date, today)}` : "Việc hôm nay" })) : []),
     ...(T.has("customers") ? T.receivables.slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${dueText(x.date, today)}` })) : []),
@@ -177,13 +177,12 @@ export default function Dashboard() {
             <h2 className="text-[15px] font-extrabold text-slate-800">Việc của hôm nay</h2>
             <button onClick={() => setMore((v) => !v)} aria-expanded={more} aria-label={more ? "Thu gọn chi tiết hôm nay" : "Xem chi tiết hôm nay"} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Chi tiết"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-4">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-3">
             {/* 03/12: ô chỉ là liên kết khi có quyền vào trang đích (tài khoản phụ bấm vào trang không được cấp → bị đẩy về trang đầu) */}
             <MiniTile to={can("customers") && "/khach-hang"} icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN > 1 ? `${recvN} khoản` : ""} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
             {tasksOn(settings, tasks)
               ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : ""} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
               : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện 7 ngày" value={week7} />}
-            <MiniTile to={can("ketoan") && "/chi-phi"} icon={Repeat} label="Gia hạn 7 ngày" value={renewN} />
             {isOwner
               ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={rep.loading && !rep.data?.at ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={rep.data?.errors?.length ? "chưa lấy được số kênh" : `/ ${health.length} thương hiệu`} tone={attention.length ? "text-rose-600" : "text-emerald-600"} />
               : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}

@@ -63,7 +63,8 @@ export function accountsView(accounts, txs, month, internal = new Set()) {
     const baseBal = useTx ? withBal.balance : a.opening_balance ?? withBal?.balance ?? null;
     const baseAt = useTx ? withBal.sent_at : a.opening_at || withBal?.sent_at || null;
     // 02/12: giao dịch sếp thêm từ ảnh / nhập tay không có số dư → cộng dồn vào số dư nếu xảy ra SAU mốc số dư
-    const drift = baseBal != null && baseAt ? sorted.filter((t) => t.balance == null && t.amount && new Date(t.sent_at) > new Date(baseAt)) : [];
+    // 14/12: khoản "tk:" (ghi tay để thống kê) KHÔNG đụng số dư ngân hàng
+    const drift = baseBal != null && baseAt ? sorted.filter((t) => t.balance == null && t.amount && !isStat(t) && new Date(t.sent_at) > new Date(baseAt)) : [];
     return {
       ...a,
       balance: baseBal == null ? null : baseBal + drift.reduce((s, t) => s + t.amount, 0),
@@ -144,16 +145,17 @@ export function toBankTxRow(it, now = new Date()) {
   const content = String(it.note || "").trim() || null;
   const msg_id = it.fromImage
     ? `img:${it.tail}:${sent_at.slice(0, 16)}:${amount}:${contentKey(content).replace(/ /g, "-")}`
-    : `tay:${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    : `${it.stat ? "tk" : "tay"}:${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return {
     msg_id, bank: it.bank || "TCB", account_tail: it.tail, amount, balance: null, content, sent_at,
-    sender_name: it.fromImage ? "Ảnh tải lên" : "Nhập tay",
+    sender_name: it.fromImage ? "Ảnh tải lên" : it.stat ? "Ghi tay (thống kê)" : "Nhập tay",
     cat: amount < 0 && it.cat ? it.cat : null, status: amount < 0 && it.cat ? "done" : "new",
   };
 }
-export const isManualTx = (t) => /^(img|tay):/.test(t?.msg_id || "");
+export const isManualTx = (t) => /^(img|tay|tk):/.test(t?.msg_id || "");
+export const isStat = (t) => /^tk:/.test(t?.msg_id || ""); // 14/12: khoản chi sếp ghi tay chỉ để thống kê (không phải tiền qua ngân hàng)
 export const isSnap = (t) => /^snap:/.test(t?.msg_id || "");
-export const isZaloTx = (t) => !!t?.msg_id && !/^(img|tay|snap):/.test(t.msg_id);
+export const isZaloTx = (t) => !!t?.msg_id && !/^(img|tay|tk|snap):/.test(t.msg_id);
 // 02/12: chốt số dư (ảnh / sửa tay) → 1 dòng "snap:" giữ LỊCH SỬ số dư (trước chỉ ghi đè số dư ban đầu, mất mốc cũ)
 export const toSnapRow = (tail, balance, at, how = "ảnh", bank = "TCB") => ({ msg_id: `snap:${tail}:${at}`, bank, account_tail: tail, amount: null, balance: Math.round(balance), content: `Chốt số dư (${how})`, sent_at: at, sender_name: how === "ảnh" ? "Ảnh tải lên" : "Nhập tay", status: "done" });
 
@@ -222,7 +224,7 @@ export async function addBankTx(rows) {
 }
 export async function deleteBankTx(id) {
   invalidateBankCache();
-  const { error } = await supabase.from("qws_bank_tx").delete().eq("id", id).or("msg_id.like.img:*,msg_id.like.tay:*,msg_id.like.snap:*");
+  const { error } = await supabase.from("qws_bank_tx").delete().eq("id", id).or("msg_id.like.img:*,msg_id.like.tay:*,msg_id.like.tk:*,msg_id.like.snap:*");
   invalidateBankCache();
   if (error) throw new Error(error.message);
 }

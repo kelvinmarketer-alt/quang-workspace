@@ -5,15 +5,17 @@
 //  4) Tài khoản & quỹ khác: ngân hàng / tiết kiệm / MoMo / quỹ — sửa + xoá được hết.
 // Luật phân loại ở src/lib/tpbank.js (có test).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Landmark, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Landmark, Plus, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { Card, formatShort, formatVND } from "../ui.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
-import { accountsView, clearBankExcept, daysToCover, loadBankCached, setTxCat, vnMonth } from "../../lib/bank.js";
+import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, setTxCat, toBankTxRow, vnMonth } from "../../lib/bank.js";
 import { NOI_BO, THU_KHAC, TOTAL, jobCat, monthBook } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
+import DonutChart from "./DonutChart.jsx";
+import ManualSpendModal from "./ManualSpendModal.jsx";
 import { SpendCatManager } from "./FundModals.jsx";
 import SePayConnect from "./SePayConnect.jsx";
 
@@ -74,6 +76,7 @@ export default function CompanyCash() {
   const [showAllTx, setShowAllTx] = useState(false);
   const [showAllPend, setShowAllPend] = useState(false);
   const [catMgr, setCatMgr] = useState(false);
+  const [spendOpen, setSpendOpen] = useState(false);
 
   const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
   const load = useCallback(async (force = false) => {
@@ -100,6 +103,18 @@ export default function CompanyCash() {
   const pick = async (t, cat) => {
     setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, cat: cat || null } : x)) }));
     try { await setTxCat(t.id, cat); } catch (e) { setToast?.({ text: "Chưa lưu được: " + e.message }); load(true); }
+  };
+
+  // 14/12: sếp tự ghi khoản chi (tiền mặt / TK khác) để thống kê; xoá được khi ghi nhầm
+  const saveManualSpend = async (v) => {
+    try {
+      await addBankTx([toBankTxRow({ type: "out", amount: v.amount, date: v.date, note: v.note || v.cat, cat: v.cat, tail: TOTAL.tail, bank: TOTAL.bank, stat: true })]);
+      setToast?.({ text: "Đã ghi khoản chi" }); load(true);
+    } catch (e) { setToast?.({ text: "Chưa ghi được: " + e.message }); throw e; }
+  };
+  const delManualSpend = async (t) => {
+    if (!(await ask(`Xoá khoản chi ${formatVND(Math.abs(t.amount))} (${t.content || "không ghi chú"})?`, { danger: true, ok: "Xoá" }))) return;
+    try { await deleteBankTx(t.id); load(true); } catch (e) { setToast?.({ text: "Chưa xoá được: " + e.message }); }
   };
 
   // Dọn dữ liệu quỹ cũ (sếp duyệt 11/12, đã sao lưu ra máy) — hiện tới khi dọn xong
@@ -159,6 +174,7 @@ export default function CompanyCash() {
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
           {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
+          {book.fromProject > 0 && <span className="font-semibold text-emerald-700">Thu vào gồm {formatShort(book.fromProject)} đã nhận ghi ở dự án, chưa thấy về TPBank</span>}
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
         </div>
         {!hasTotalTx && <SePayConnect tail={TOTAL.tail} setToast={setToast} />}
@@ -197,8 +213,8 @@ export default function CompanyCash() {
           <Bars items={jobItems} total={book.thu} tone="bg-emerald-400" />
         </Card>
         <Card>
-          <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Chi theo loại</div><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div>
-          <Bars items={catItems} total={book.chi} tone="bg-rose-400" />
+          <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Chi theo loại <span className="text-[11px] font-semibold text-slate-400">{monthVi(month)}</span></div><div className="flex items-center gap-3"><button onClick={() => setSpendOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700"><Plus size={12} /> Ghi khoản chi</button><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div></div>
+          <DonutChart items={catItems} label="Chi theo loại" />
         </Card>
       </div>
 
@@ -219,10 +235,10 @@ export default function CompanyCash() {
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
                 </div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
-                <div className="flex w-full justify-end sm:w-auto"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact /></div>
+                {!r.fromProject && <div className="flex w-full items-center justify-end gap-1 sm:w-auto"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact />{isStat(r.t) && <button onClick={() => delManualSpend(r.t)} aria-label="Xoá khoản chi ghi tay" title="Xoá khoản chi này (ghi nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}</div>}
               </div>
             );
           })}
@@ -233,6 +249,7 @@ export default function CompanyCash() {
       {/* 5. Tài khoản & quỹ khác */}
       <AccountsManager total={total} others={others} accounts={data?.accounts || []} onChanged={() => load(true)} setToast={setToast} />
 
+      {spendOpen && <ManualSpendModal cats={spendCats} onManage={() => setCatMgr(true)} onClose={() => setSpendOpen(false)} onSave={saveManualSpend} defaultDate={month === curM ? undefined : `${month}-15`} />}
       {catMgr && <SpendCatManager cats={spendCats} onAdd={addSpendCat} onUpdate={updateSpendCat} onDelete={deleteSpendCat} onClose={() => setCatMgr(false)} />}
     </div>
   );

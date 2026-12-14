@@ -6,8 +6,7 @@ import { supabase } from "../src/lib/supabase.js";
 import { diffPatch, pctParts, splitByPct, toAmount } from "../src/lib/financeUtil.js";
 import { assetSummary, assetParts, assetFormErrors, withAssetLog, shouldSnap, ASSET_LOG_MAX } from "../src/pages/Assets.jsx";
 import { vnPeriod, vnPrevPeriod, monthRecon, duplicateFundTx, addDaysISO } from "../src/lib/ketoanMonthly.js";
-import { allInstallments, receiptsOf, recentReceipts, monthlyOperatingCost } from "../src/lib/selectors.js";
-import { expenseFormErrors } from "../src/pages/Expenses.jsx";
+import { allInstallments, receiptsOf, recentReceipts } from "../src/lib/selectors.js";
 
 const T = "9001"; // số đuôi TK giả
 const snap = (id, bal, at) => ({ id, ...toSnapRow(T, bal, at) });
@@ -241,19 +240,5 @@ describe("Đối soát — phiếu quỹ trùng (2 máy cùng bấm Chuyển nga
     expect(d.find((g) => g.fundId === "fc").ids).toEqual(["4", "6"]);
     const r = monthRecon({ funds: [{ id: "fc", role: "company" }, { id: "f1" }, { id: "f2" }], fundTx: tx, month: "2026-11", today: "2026-12-03" });
     expect(r.issues.find((x) => x.key === "dup")?.text).toMatch(/^2 nhóm phiếu quỹ giống hệt/);
-  });
-});
-
-describe("Chi phí — kiểm tra form, chi cố định theo hôm nay truyền vào", () => {
-  it("thiếu ngày / gia hạn trước ngày bắt đầu / số quá lớn", () => {
-    expect(expenseFormErrors({ name: "A", amount: "1000", date: "" }).date).toBe(true);
-    expect(expenseFormErrors({ name: "A", amount: "1000", date: "2026-05-01", endDate: "2026-04-01", recurring: "monthly" }).endDate).toBe(true);
-    expect(expenseFormErrors({ name: "A", amount: "1000", date: "2026-05-01", endDate: "2026-04-01", recurring: "once" }).endDate).toBe(false);
-    expect(expenseFormErrors({ name: "A", amount: "9".repeat(14), date: "2026-05-01" }).amount).toBe(true);
-    expect(expenseFormErrors({ name: "A", amount: "1000", date: "2026-05-01" })).toEqual({ name: false, amount: false, date: false, endDate: false });
-  });
-  it("monthlyOperatingCost: hết hạn trước hôm nay không tính, năm chia 12", () => {
-    const ex = [{ amount: 1200, recurring: "yearly" }, { amount: 500, recurring: "monthly", endDate: "2026-12-02" }, { amount: 300, recurring: "monthly", endDate: "2026-12-03" }, { amount: 999, recurring: "once" }];
-    expect(monthlyOperatingCost(ex, "2026-12-03")).toBe(100 + 300);
   });
 });

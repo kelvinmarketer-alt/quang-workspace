@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useId } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Search, Users, ShoppingBag, FolderOpen, ListChecks, Receipt, CalendarHeart, KeyRound, ExternalLink, CornerDownLeft, Globe, ThumbsUp,
+  Search, Users, ShoppingBag, FolderOpen, ListChecks, CalendarHeart, KeyRound, ExternalLink, CornerDownLeft, Globe, ThumbsUp,
 } from "lucide-react";
 import { useData } from "../lib/store.jsx";
 import { formatVND, fmtDateVI } from "../lib/format.js";
@@ -17,7 +17,6 @@ const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(n
 export const KBD_HINT = isMac ? "⌘K" : "Ctrl K";
 
 const VAULT_TYPE = { app: "Ứng dụng", card: "Thẻ", bank: "Thanh toán" };
-const REC = { monthly: "hằng tháng", yearly: "hằng năm", once: "1 lần" };
 const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "");
 const fmtDate = (d) => { try { return d ? fmtDateVI(d) : ""; } catch { return ""; } };
 
@@ -103,13 +102,12 @@ export default function CommandPalette({ open, setOpen, navItems = [], menuItems
       res: has("resources") ? mk(data.resources, (r) => [r.title, r.url, r.username, r.note, names.get(r.customerId)], (r) => r.title) : NONE,
       tasks: has("tasks") ? mk(data.tasks, (t) => [t.title, t.note], (t) => t.title) : NONE,
       evs: has("tasks") ? mk(data.family, (f) => [f.title, f.name, f.note, f.category], (f) => f.title || f.name) : NONE,
-      exps: has("ketoan") ? mk(data.expenses, (x) => [x.name, x.category, x.note], (x) => x.name) : NONE,
       sites: canWeb ? mk(ext.sites, (x) => [x.domain, x.gaName], (x) => x.domain) : NONE,
       pages: canFb ? mk(ext.pages, (x) => [x.name, x.category], (x) => x.name) : NONE,
       // Tài khoản & Thẻ — CHỈ chủ, chỉ TÊN (không bao giờ hiện/so khớp trường bí mật)
       vault: isOwner ? mk(data.vault, (v) => [v.title], (v) => v.title) : NONE,
     };
-  }, [open, perms, isOwner, canWeb, canFb, ext, data.customerList, data.projects, data.resources, data.tasks, data.family, data.expenses, data.vault]);
+  }, [open, perms, isOwner, canWeb, canFb, ext, data.customerList, data.projects, data.resources, data.tasks, data.family, data.vault]);
 
   const groups = useMemo(() => {
     if (!open || !index) return [];
@@ -177,11 +175,6 @@ export default function CommandPalette({ open, setOpen, navItems = [], menuItems
       } catch {}
       return { key: "f:" + f.id, icon: CalendarHeart, tone: "text-rose-500", title: f.title || f.name || "(không tên)", sub, run: go("/lich") };
     }));
-    push("Chi phí", take(index.exps).map((x) => ({
-      key: "e:" + x.id, icon: Receipt, tone: "text-violet-500", title: x.name || "(không tên)",
-      sub: [x.category, formatVND(x.amount), REC[x.recurring] || ""].filter(Boolean).join(" · "),
-      run: go("/chi-phi"),
-    })));
     // Website + Fanpage (Văn phòng AI) — chỉ chủ, danh sách tải lười khi mở ô tìm
     push("Website", take(index.sites).map((x) => ({
       key: "w:" + x.domain, icon: Globe, tone: "text-sky-500", title: x.domain, sub: [x.gsc ? "Search Console" : "", x.ga ? "GA4" : ""].filter(Boolean).join(" + "),

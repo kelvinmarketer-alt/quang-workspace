@@ -5,7 +5,7 @@ import FundRecon from "./FundRecon.jsx";
 import BankAccounts from "../components/funds/BankAccounts.jsx";
 import CompanyCash from "../components/funds/CompanyCash.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
-import { debtToDate, expensesInRange, fundBalance, grossProfitToDate, monthlyFundInflow, monthlyGrossProfit, monthlyOpex, projectYears } from "../lib/selectors.js";
+import { debtToDate, fundBalance, grossProfitToDate, monthlyFundInflow, monthlyGrossProfit, projectYears } from "../lib/selectors.js";
 import { fmtDateVI } from "../lib/format.js";
 import { vnToday as todayISO } from "../lib/vnTime.js"; // 03/12: hôm nay theo giờ VN (quỹ công ty, lịch chuyển)
 import { useData } from "../lib/store.jsx";
@@ -16,7 +16,7 @@ import { TONE_BG, TONE_GRAD, catTone, everyLabel, nextOcc, num, pendingOccs, pla
 function FundsMain() {
   const { canEdit, isOwner, setToast } = useData();
   const canW = canEdit ? canEdit("ketoan") : true;
-  const { funds, fundTx, fundSchedules, spendCats, projects, expenses, settings, addFund, updateFund, deleteFund, addFundTxMany, deleteFundTx, updateFundTx, allocateFromCompany, transferFundMany, addFundSchedule, updateFundSchedule, deleteFundSchedule, runFundSchedule, skipFundSchedule, addSpendCat, updateSpendCat, deleteSpendCat } = useData();
+  const { funds, fundTx, fundSchedules, spendCats, projects, settings, addFund, updateFund, deleteFund, addFundTxMany, deleteFundTx, updateFundTx, allocateFromCompany, transferFundMany, addFundSchedule, updateFundSchedule, deleteFundSchedule, runFundSchedule, skipFundSchedule, addSpendCat, updateSpendCat, deleteSpendCat } = useData();
   const now = new Date();
   const curY = now.getFullYear();
   const today = todayISO();
@@ -47,7 +47,7 @@ function FundsMain() {
   // Quỹ công ty (nguồn = LN gộp) vs các quỹ cá nhân
   const grossTotal = useMemo(() => grossProfitToDate(projects, today), [projects, today]);
   // Chi phí vận hành THỰC đã phát sinh tới hôm nay — trừ vào nguồn quỹ công ty (tiền đã tiêu, không thể phân bổ)
-  const opexTotal = useMemo(() => expensesInRange(expenses, "2000-01-01", today).total, [expenses, today]);
+  const opexTotal = 0; // 14/12: bỏ chi phí vận hành
   // Công nợ chưa thu (đợt ≤ hôm nay) — CHỈ để hiển thị. Công nợ vẫn là TÀI SẢN của bạn (tiền người ta còn nợ), KHÔNG trừ khỏi quỹ.
   const debtTotal = useMemo(() => debtToDate(projects, today), [projects, today]);
   const companyFund = (funds || []).find((f) => f.role === "company");
@@ -65,7 +65,7 @@ function FundsMain() {
   const pctTotal = personalFunds.reduce((a, f) => a + (Number(f.percent) || 0), 0);
 
   const gpMonths = useMemo(() => monthlyGrossProfit(projects, year), [projects, year]);
-  const opexMonths = useMemo(() => monthlyOpex(expenses, year), [expenses, year]);
+  const opexMonths = useMemo(() => Array(12).fill(0), []);
   const inflow = useMemo(() => monthlyFundInflow(fundTx, year, companyFund?.id), [fundTx, year, companyFund?.id]);
   const gpYear = gpMonths.reduce((a, b) => a + b, 0);
   const opexYear = opexMonths.reduce((a, b) => a + b, 0);

@@ -34,7 +34,6 @@ const PAGES = [
   ["Trung tâm báo cáo", () => import("../src/pages/Reports.jsx"), "/bao-cao"],
   ["Khách & Dự án", () => import("../src/pages/Customers.jsx"), "/khach-hang"],
   ["Kế toán", () => import("../src/pages/Ketoan.jsx"), "/ke-toan"],
-  ["Chi phí", () => import("../src/pages/Expenses.jsx"), "/chi-phi"],
   ["Quỹ / Dòng tiền", () => import("../src/pages/Funds.jsx"), "/quy"],
   ["Công việc", () => import("../src/pages/Tasks.jsx"), "/cong-viec"],
   ["Tài nguyên", () => import("../src/pages/Resources.jsx"), "/tai-nguyen"],
@@ -59,15 +58,15 @@ describe("mở từng trang không lỗi", () => {
   }
 });
 
-describe("Kế toán: 3 tab (11/12 gộp Công nợ vào Thu nhập, Chi phí vào Thu chi)", () => {
-  it("Thu nhập (+ mục Công nợ) → Thu chi (+ mục Chi phí cố định) → Tài sản → Thu nhập", async () => {
+describe("Kế toán: 3 tab (11/12 gộp Công nợ vào Thu nhập; 14/12 bỏ mục Chi phí cố định)", () => {
+  it("Thu nhập (+ mục Công nợ) → Thu chi → Tài sản → Thu nhập, không còn mục Chi phí cố định", async () => {
     const K = (await import("../src/pages/Ketoan.jsx")).default;
     const { errors } = await mount(<K />, "/ke-toan");
     expect(screen.queryByRole("button", { name: /^Chi phí$/ })).toBeNull();
     await safely(() => fireEvent.click(screen.getAllByRole("button", { name: /^Công nợ/ })[0]));
     for (const t of ["Thu chi", "Tài sản", "Thu nhập"]) {
       await safely(() => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${t}$`) })[0]));
-      if (t === "Thu chi") await safely(() => fireEvent.click(screen.getAllByRole("button", { name: /^Chi phí cố định/ })[0]));
+      if (t === "Thu chi") expect(screen.queryByRole("button", { name: /^Chi phí cố định/ })).toBeNull();
     }
     expect(errors).toEqual([]);
   });

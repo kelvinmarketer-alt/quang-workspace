@@ -25,7 +25,6 @@ const PAGES = [
   ["Lịch (tab của Công việc)", () => import("../src/pages/Tasks.jsx"), "/lich"],
   ["Bot thật", () => import("../src/pages/CoinLive.jsx"), "/coin"],
   ["Kế toán", () => import("../src/pages/Ketoan.jsx"), "/ke-toan"],
-  ["Chi phí", () => import("../src/pages/Expenses.jsx"), "/chi-phi"],
   ["Quỹ", () => import("../src/pages/Funds.jsx"), "/quy"],
   ["Quỹ thống kê", () => import("../src/pages/FundStats.jsx"), "/quy-thong-ke"],
   ["Công việc", () => import("../src/pages/Tasks.jsx"), "/cong-viec"],
