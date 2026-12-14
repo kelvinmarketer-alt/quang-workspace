@@ -20,8 +20,9 @@ function CopyRow({ label, value, secret, onCopied }) {
   );
 }
 
-export default function SePayConnect({ tail, setToast }) {
+export default function SePayConnect({ setToast, hasTx = false }) {
   const [st, setSt] = useState({ busy: false, info: null, err: "" });
+  const [open, setOpen] = useState(!hasTx);
   const get = async () => {
     setSt({ busy: true, info: null, err: "" });
     const { data, error } = await supabase.functions.invoke("qws-sepay", { body: { mode: "key" } });
@@ -29,9 +30,10 @@ export default function SePayConnect({ tail, setToast }) {
     setSt({ busy: false, info: data, err: "" });
   };
   const toast = (text) => setToast?.({ text });
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="mt-3 text-[11px] font-bold text-indigo-600 hover:underline">+ Nối thêm tài khoản SePay (BIDV, MB, Vietinbank, TPBank khác…)</button>;
   return (
     <div className="mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-      <div>Chưa nhận giao dịch nào từ TPBank ••{tail}. Nối SePay 1 lần là tiền vào / ra tự ghi ở đây.</div>
+      <div>{hasTx ? "Nối thêm tài khoản: gắn tài khoản đó vào webhook SePay, giao dịch tự về đây và tự hiện thành 1 tài khoản mới." : "Chưa nhận giao dịch nào từ SePay. Nối 1 lần là tiền vào / ra của các tài khoản ngân hàng tự ghi ở đây."}</div>
       {!st.info && (
         <button type="button" onClick={get} disabled={st.busy} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-amber-700 disabled:opacity-60">
           {st.busy ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />} Lấy thông tin nối SePay
@@ -44,7 +46,7 @@ export default function SePayConnect({ tail, setToast }) {
           <CopyRow label="API Key" value={st.info.key} secret onCopied={toast} />
           <ol className="list-decimal space-y-0.5 pl-4 text-[11.5px] leading-snug">
             <li>Mở my.sepay.vn → <b>Tích hợp WebHooks</b> → <b>Thêm webhooks</b>.</li>
-            <li>Bắt sự kiện: chọn <b>cả tiền vào và tiền ra</b>. Tài khoản: chỉ <b>TPBank ••{tail}</b>.</li>
+            <li>Bắt sự kiện: chọn <b>cả tiền vào và tiền ra</b>. Tài khoản: tick <b>mọi tài khoản muốn theo dõi</b> (TPBank, BIDV, MB, Vietinbank…). Đã có webhook rồi thì chỉ cần mở nó ra, tick thêm tài khoản.</li>
             <li>Bỏ qua nếu nội dung không có code thanh toán: chọn <b>Không</b>.</li>
             <li>Dán <b>Gọi đến URL</b>. Kiểu chứng thực: <b>API Key</b>, dán <b>API Key</b> ở trên. Lưu.</li>
           </ol>

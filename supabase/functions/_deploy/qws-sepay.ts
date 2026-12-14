@@ -41,13 +41,13 @@ function toRow(p, owner2) {
   if (!sent) return { error: "ng\xE0y gi\u1EDD l\u1EA1" };
   const bank = bankCode(p.gateway);
   const sub = tailOf(p.subAccount);
-  if (bank !== ONLY.bank || tail !== ONLY.tail && sub !== ONLY.tail) return { skip: `kh\xF4ng ph\u1EA3i TK t\u1ED5ng (${bank} \u2022\u2022${tail}${sub ? ` / ph\u1EE5 \u2022\u2022${sub}` : ""})` };
+  const key = bank === ONLY.bank && (tail === ONLY.tail || sub === ONLY.tail) ? ONLY.tail : tail;
   const acc = Number(p.accumulated);
   const row = {
     owner_id: owner2,
     msg_id: `sepay:${p.id}`,
     bank,
-    account_tail: ONLY.tail,
+    account_tail: key,
     amount: type === "in" ? amt : -amt,
     balance: Number.isFinite(acc) && acc > 0 ? Math.round(acc) : null,
     // SePay để 0 khi ngân hàng không báo số dư
@@ -56,7 +56,7 @@ function toRow(p, owner2) {
     sent_at: sent,
     raw: { ...p, accountNumber: mask(p.accountNumber), subAccount: p.subAccount ? mask(p.subAccount) : p.subAccount, src: "sepay" }
   };
-  const account = { owner_id: owner2, tail: ONLY.tail, bank, name: `${p.gateway || bank} \u2022\u2022${ONLY.tail}`, kind: "main" };
+  const account = { owner_id: owner2, tail: key, bank, name: `${p.gateway || bank} \u2022\u2022${key}`, kind: "main" };
   return { row, account };
 }
 
@@ -131,6 +131,13 @@ Deno.serve(async (req) => {
     if (skip) {
       console.log("qws-sepay b\u1ECF qua:", skip, "gateway=", p?.gateway);
       return json({ success: true, skipped: skip });
+    }
+    const { data: same } = await supa.from("qws_bank_accounts").select("bank").eq("owner_id", account.owner_id).eq("tail", account.tail).maybeSingle();
+    if (same && same.bank && same.bank !== row.bank) {
+      const t2 = `${String(row.bank).replace(/[^A-Za-z0-9]/g, "").slice(0, 6)}${account.tail}`;
+      row.account_tail = t2;
+      account.tail = t2;
+      account.name = `${row.bank} \u2022\u2022${t2}`;
     }
     await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
     const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });

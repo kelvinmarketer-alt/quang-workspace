@@ -4,9 +4,10 @@
 //  • "Nội bộ" (tự chuyển giữa tài khoản của mình, hoàn tiền) không tính thu / chi.
 // Phân loại lưu ở cột `cat` của qws_bank_tx: "job:<id dự án>" | THU_KHAC | NOI_BO | <tên danh mục chi>. Gợi ý tự động KHÔNG ghi xuống
 // máy chủ, tính lại mỗi lần mở (sếp đổi → lúc đó mới ghi). File thuần, không gọi mạng — có test.
-import { contentKey, vnMonth } from "./bank.js";
+import { contentKey, internalIds, vnMonth } from "./bank.js";
 
-export const TOTAL = { bank: "TPB", tail: "8888" }; // tài khoản tổng duy nhất của QWS
+// 14/12: sếp nối nhiều tài khoản SePay (TPBank ••8888, BIDV, MB, Vietinbank…), thống kê gộp hết. TOTAL = tài khoản chính (••8888) — nơi ghi khoản chi tay / thu từ dự án.
+export const TOTAL = { bank: "TPB", tail: "8888" };
 export const THU_KHAC = "Thu khác";
 export const NOI_BO = "Nội bộ";
 export const isJobCat = (c) => typeof c === "string" && c.startsWith("job:");
@@ -55,6 +56,8 @@ export function matchJob(t, projects, learned) {
 export function classify(t, ctx) {
   const dir = t.amount > 0 ? "in" : "out";
   if (t.cat === NOI_BO) return { dir, kind: "noibo", auto: false };
+  // 14/12: chuyển giữa 2 tài khoản của sếp (−X ở TK này, +X ở TK kia, cách nhau ≤ 3 phút) → nội bộ, không tính thu / chi
+  if (!t.cat && ctx.internal?.has(t.id)) return { dir, kind: "noibo", auto: true };
   if (dir === "in") {
     if (isJobCat(t.cat)) return { dir, kind: "job", jobId: t.cat.slice(4), auto: false };
     if (t.cat === THU_KHAC) return { dir, kind: "khac", auto: false };
@@ -70,7 +73,7 @@ export function classify(t, ctx) {
   return { dir, kind: "can" };
 }
 
-export const isTotalTx = (t) => t.account_tail === TOTAL.tail && !String(t.msg_id || "").startsWith("snap:");
+export const isBankTx = (t) => !!t.account_tail && !String(t.msg_id || "").startsWith("snap:"); // mọi tài khoản đã nối (bỏ dòng chốt số dư)
 
 // 14/12: tiền sếp ĐÃ NHẬN ghi ở dự án (lần thu của đợt: payments[]) trong tháng — dù SePay chưa báo về vẫn phải hiện ở Thu theo job.
 // Lần thu nào đã có khoản tiền vào cùng số tiền (± 10 ngày) từ ngân hàng thì coi là cùng 1 khoản → chỉ tính bản ngân hàng, không cộng đôi.
@@ -96,11 +99,14 @@ function unmatchedReceipts(receipts, mine) {
 }
 
 // Tổng hợp 1 tháng của tài khoản tổng
-export function monthBook(txs, projects, month) {
-  const mine = (txs || []).filter((t) => isTotalTx(t) && t.amount);
-  const ctx = { projects, learnedJobs: learnJobs(mine), learnedCats: learnCats(mine) };
+// scope: null = gộp mọi tài khoản; "<đuôi>" = chỉ 1 tài khoản (chuyển nội bộ vẫn nhận ra nhờ nhìn cả các tài khoản kia)
+export function monthBook(txs, projects, month, scope = null) {
+  const all = (txs || []).filter((t) => isBankTx(t) && t.amount);
+  const internal = internalIds(all, [...new Set(all.map((t) => t.account_tail))]);
+  const ctx = { projects, learnedJobs: learnJobs(all), learnedCats: learnCats(all), internal };
+  const mine = scope ? all.filter((t) => t.account_tail === scope) : all;
   const rows = mine.filter((t) => vnMonth(t.sent_at) === month).map((t) => ({ t, ...classify(t, ctx) }));
-  const projRows = unmatchedReceipts(projectReceipts(projects, month), mine.filter((t) => t.amount > 0 && t.cat !== NOI_BO))
+  const projRows = (scope && scope !== TOTAL.tail ? [] : unmatchedReceipts(projectReceipts(projects, month), all.filter((t) => t.amount > 0 && t.cat !== NOI_BO)))
     .map((r) => ({ t: { id: r.id, account_tail: TOTAL.tail, msg_id: r.id, amount: r.amount, content: `Thu từ dự án${r.note ? " · " + r.note : ""}`, sent_at: `${r.date}T12:00:00+07:00`, cat: jobCat(r.jobId), fromProject: true }, dir: "in", kind: "job", jobId: r.jobId, auto: false, fromProject: true }));
   rows.push(...projRows);
   const sum = (f) => rows.filter(f).reduce((a, r) => a + Math.abs(r.t.amount), 0);

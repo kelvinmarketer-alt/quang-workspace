@@ -1,5 +1,6 @@
 // 11/12/2026: Webhook SePay → dòng bảng qws_bank_tx (cùng chỗ tin báo Techcombank qua Zalo).
-// Sếp chốt 11/12: QWS CHỈ dùng 1 tài khoản tổng duy nhất là TPBank ••8888. BIDV (nạp xu 2bkin) và mọi tài khoản khác: bỏ qua.
+// 11/12 sếp chốt chỉ TPBank ••8888. 14/12 sếp ĐỔI: nối nhiều tài khoản (TPBank ••8888, BIDV, MB, Vietinbank, TPBank khác…) — tài khoản nào
+// sếp gắn vào webhook SePay thì nhận hết, mỗi tài khoản 1 "đuôi" = 4 số cuối số tài khoản. ••8888 của TPBank giữ nguyên như cũ.
 export const ONLY = { bank: "TPB", tail: "8888" };
 // Phần thuần (không gọi mạng) để test được: kiểm khoá, đổi payload SePay → dòng bảng.
 
@@ -40,15 +41,16 @@ export function toRow(p, owner) {
   const sent = vnIso(p.transactionDate);
   if (!sent) return { error: "ngày giờ lạ" };
   const bank = bankCode(p.gateway);
-  // 12/12: TPBank qua SePay có thể báo số TK gốc ở accountNumber và số đẹp/tài khoản phụ ở subAccount → khớp ••8888 ở 1 trong 2
+  // 12/12: TPBank qua SePay có thể báo số TK gốc ở accountNumber và số đẹp/tài khoản phụ ở subAccount → ••8888 khớp ở 1 trong 2.
+  // Tài khoản khác: đuôi lấy từ accountNumber (subAccount của BIDV/MB thường là mã ảo theo từng đơn — không dùng làm khoá).
   const sub = tailOf(p.subAccount);
-  if (bank !== ONLY.bank || (tail !== ONLY.tail && sub !== ONLY.tail)) return { skip: `không phải TK tổng (${bank} ••${tail}${sub ? ` / phụ ••${sub}` : ""})` };
+  const key = bank === ONLY.bank && (tail === ONLY.tail || sub === ONLY.tail) ? ONLY.tail : tail;
   const acc = Number(p.accumulated);
   const row = {
     owner_id: owner,
     msg_id: `sepay:${p.id}`,
     bank,
-    account_tail: ONLY.tail,
+    account_tail: key,
     amount: type === "in" ? amt : -amt,
     balance: Number.isFinite(acc) && acc > 0 ? Math.round(acc) : null, // SePay để 0 khi ngân hàng không báo số dư
     content: String(p.content || p.description || "").slice(0, 500) || null,
@@ -56,6 +58,6 @@ export function toRow(p, owner) {
     sent_at: sent,
     raw: { ...p, accountNumber: mask(p.accountNumber), subAccount: p.subAccount ? mask(p.subAccount) : p.subAccount, src: "sepay" },
   };
-  const account = { owner_id: owner, tail: ONLY.tail, bank, name: `${p.gateway || bank} ••${ONLY.tail}`, kind: "main" };
+  const account = { owner_id: owner, tail: key, bank, name: `${p.gateway || bank} ••${key}`, kind: "main" };
   return { row, account };
 }

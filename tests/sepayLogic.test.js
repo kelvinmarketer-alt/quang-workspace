@@ -1,4 +1,4 @@
-// 11/12: webhook SePay (chỉ TPBank ••8888) → dòng qws_bank_tx
+// 11/12: webhook SePay → dòng qws_bank_tx (14/12: nhận nhiều tài khoản)
 import { describe, it, expect } from "vitest";
 import { keyOk, toRow, vnIso, bankCode } from "../supabase/functions/qws-sepay/logic.js";
 
@@ -23,10 +23,18 @@ describe("qws-sepay", () => {
     const { row } = toRow({ ...P, id: 5, transferType: "out", transferAmount: 50000, accumulated: 0 }, "u1");
     expect(row).toMatchObject({ bank: "TPB", account_tail: "8888", amount: -50000, balance: null, msg_id: "sepay:5" });
   });
-  it("11/12 sếp: chỉ TPBank ••8888 — BIDV / TPBank khác bị bỏ qua, không ghi", () => {
-    const a = toRow({ ...P, gateway: "BIDV", accountNumber: "1234564158" }, "u1");
-    expect(a.skip).toBeTruthy(); expect(a.row).toBeUndefined();
-    expect(toRow({ ...P, accountNumber: "1234561111" }, "u1").skip).toBeTruthy();
+  it("14/12 sếp: nhận nhiều tài khoản — BIDV / MB / Vietinbank / TPBank khác ghi theo đuôi số tài khoản", () => {
+    const a = toRow({ ...P, id: 1, gateway: "BIDV", accountNumber: "1234564158" }, "u1");
+    expect(a.skip).toBeUndefined();
+    expect(a.row).toMatchObject({ bank: "BIDV", account_tail: "4158", amount: 2277000 });
+    expect(a.account).toEqual({ owner_id: "u1", tail: "4158", bank: "BIDV", name: "BIDV ••4158", kind: "main" });
+    expect(toRow({ ...P, id: 2, gateway: "MBBank", accountNumber: "0987651234" }, "u1").row).toMatchObject({ bank: "MB", account_tail: "1234" });
+    expect(toRow({ ...P, id: 3, gateway: "VietinBank", accountNumber: "1085551111" }, "u1").row).toMatchObject({ bank: "CTG", account_tail: "1111" });
+    const t2 = toRow({ ...P, id: 4, accountNumber: "1234561111" }, "u1"); // TPBank khác ••1111
+    expect(t2.row).toMatchObject({ bank: "TPB", account_tail: "1111" });
+  });
+  it("subAccount (mã ảo theo đơn) của ngân hàng khác 8888 KHÔNG làm đổi khoá", () => {
+    expect(toRow({ ...P, id: 5, gateway: "BIDV", accountNumber: "1234564158", subAccount: "VA8888" }, "u1").row.account_tail).toBe("4158");
   });
   it("payload hỏng → báo lỗi, không ghi", () => {
     expect(toRow(null, "u1").error).toBeTruthy();
@@ -45,6 +53,6 @@ describe("qws-sepay", () => {
     expect(r.skip).toBeFalsy();
     expect(r.row.account_tail).toBe("8888");
     expect(r.account.tail).toBe("8888");
-    expect(toRow({ ...P, accountNumber: "0001234567", subAccount: "TKP1111" }, "u1").skip).toBeTruthy();
+    expect(toRow({ ...P, accountNumber: "0001234567", subAccount: "TKP1111" }, "u1").row.account_tail).toBe("4567"); // sub khác 8888 → khoá theo số TK
   });
 });

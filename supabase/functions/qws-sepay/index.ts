@@ -1,4 +1,4 @@
-// Edge Function: qws-sepay — nhận webhook SePay (CHỈ TPBank ••8888 = tài khoản tổng duy nhất, sếp chốt 11/12/2026; tài khoản khác bỏ qua) → bảng qws_bank_tx.
+// Edge Function: qws-sepay — nhận webhook SePay của MỌI tài khoản sếp gắn vào webhook (14/12/2026: TPBank ••8888, BIDV, MB, Vietinbank…) → bảng qws_bank_tx.
 // Trang Quỹ của QWS tự hiện 2 tài khoản này cạnh các tài khoản Techcombank; thống kê thu/chi đọc chung bảng.
 // Cài: tắt "Verify JWT". Khoá webhook: secret SEPAY_QWS_KEY nếu có, KHÔNG thì máy chủ tự tạo + giữ ở qws_ads_kv "sepay_qws_key"
 // (12/12: chủ bấm "Lấy thông tin nối SePay" ở Kế toán → Thu chi → hiện URL + khoá để dán vào SePay, khỏi tạo secret tay).
@@ -70,6 +70,12 @@ Deno.serve(async (req) => {
     const { row, account, error, skip } = toRow(p, await owner());
     if (error) { console.log("qws-sepay payload lỗi:", error); return json({ success: false, error }, 400); }
     if (skip) { console.log("qws-sepay bỏ qua:", skip, "gateway=", (p as { gateway?: string })?.gateway); return json({ success: true, skipped: skip }); } // trả 200 để SePay không gửi lại
+    // 14/12: 2 ngân hàng khác nhau trùng 4 số cuối → tài khoản sau lấy đuôi "<NGÂN HÀNG><4 số>" để không lẫn sổ
+    const { data: same } = await supa.from("qws_bank_accounts").select("bank").eq("owner_id", account.owner_id).eq("tail", account.tail).maybeSingle();
+    if (same && same.bank && same.bank !== row.bank) {
+      const t2 = `${String(row.bank).replace(/[^A-Za-z0-9]/g, "").slice(0, 6)}${account.tail}`;
+      row.account_tail = t2; account.tail = t2; account.name = `${row.bank} ••${t2}`;
+    }
     // Tạo sẵn tên tài khoản lần đầu (đã có thì giữ tên sếp đặt)
     await supa.from("qws_bank_accounts").upsert(account, { onConflict: "owner_id,tail", ignoreDuplicates: true });
     const { error: e } = await supa.from("qws_bank_tx").upsert(row, { onConflict: "owner_id,msg_id", ignoreDuplicates: true });

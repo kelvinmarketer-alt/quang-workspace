@@ -40,7 +40,7 @@ describe("Quỹ công ty TPBank", () => {
     expect(classify(T(12, -70000, "GRAB FOOD 456"), ctx)).toMatchObject({ kind: "chi", cat: "Ăn uống", auto: true });
     expect(classify(T(13, -70000, "THANH TOAN QR"), ctx).kind).toBe("can");
   });
-  it("tổng hợp tháng: thu gồm cả khoản chưa gán, nội bộ không tính; cần gán lấy cả tháng trước; TK khác bỏ qua", () => {
+  it("tổng hợp tháng: thu gồm cả khoản chưa gán, nội bộ không tính; cần gán lấy cả tháng trước; tài khoản khác (14/12) cũng tính", () => {
     const txs = [
       T(1, 3000000, "NHAU PHI TRUONG"),
       T(2, 1000000, "AI DO CHUYEN"),
@@ -52,14 +52,14 @@ describe("Quỹ công ty TPBank", () => {
       { ...T(8, null, "Chốt số dư"), msg_id: "snap:8888:x", balance: 1 },
     ];
     const b = monthBook(txs, P, "2026-12");
-    expect(b.thu).toBe(4000000);
+    expect(b.thu).toBe(13000000); // gồm cả 9 triệu ở tài khoản ••2666 (từ 14/12 nối nhiều tài khoản)
     expect(b.chi).toBe(500000);
     expect(b.noiBo).toBe(500000);
     expect(b.byJob).toEqual({ p1: 3000000 });
     expect(b.byCat).toEqual({ "Đi lại": 300000 });
-    expect(b.pending.map((r) => r.t.id).sort()).toEqual([2, 3, 6]);
+    expect(b.pending.map((r) => r.t.id).sort()).toEqual([2, 3, 6, 7]);
     expect(b.pending.at(-1).t.id).toBe(6); // khoản cũ nhất (tháng 11) nằm cuối
-    expect(b.rows).toHaveLength(5);
+    expect(b.rows).toHaveLength(6);
   });
 
   // 14/12: tiền sếp đã nhận ghi ở dự án nhưng SePay chưa báo vẫn phải hiện ở Thu theo job
@@ -78,5 +78,24 @@ describe("Quỹ công ty TPBank", () => {
     expect(b.thu).toBe(2000000);
     expect(b.fromProject).toBe(0);
     expect(b.rows).toHaveLength(1);
+  });
+
+  // 14/12: nhiều tài khoản (TPBank ••8888 + BIDV + MB…) gộp thống kê; chuyển giữa các tài khoản = nội bộ
+  it("nhiều tài khoản: thu/chi gộp, xem riêng từng tài khoản được", () => {
+    const B = (id, amount, content, tail, at = "2026-12-05T10:00:00+07:00", extra = {}) => ({ id, account_tail: tail, msg_id: `sepay:${id}`, amount, content, sent_at: at, ...extra });
+    const txs = [B(1, 3000000, "NHAU PHI TRUONG", "8888"), B(2, 800000, "NAP XU 2BKIN", "4158"), B(3, -150000, "GRAB", "1234", undefined, { cat: "Đi lại" })];
+    const all = monthBook(txs, P, "2026-12");
+    expect(all.thu).toBe(3800000); expect(all.chi).toBe(150000);
+    const bidv = monthBook(txs, P, "2026-12", "4158");
+    expect(bidv.thu).toBe(800000); expect(bidv.rows).toHaveLength(1);
+    expect(monthBook(txs, P, "2026-12", "1234").byCat).toEqual({ "Đi lại": 150000 });
+  });
+  it("chuyển giữa 2 tài khoản của sếp (−X rồi +X trong 3 phút) = nội bộ, không tính thu/chi — kể cả khi chỉ xem 1 tài khoản", () => {
+    const B = (id, amount, tail, at) => ({ id, account_tail: tail, msg_id: `sepay:${id}`, amount, content: "CK", sent_at: at });
+    const txs = [B(1, -5000000, "8888", "2026-12-06T10:00:00+07:00"), B(2, 5000000, "4158", "2026-12-06T10:01:00+07:00"), B(3, 1000000, "4158", "2026-12-06T12:00:00+07:00", )];
+    const all = monthBook(txs, P, "2026-12");
+    expect(all.noiBo).toBe(10000000); expect(all.thu).toBe(1000000); expect(all.chi).toBe(0);
+    const one = monthBook(txs, P, "2026-12", "8888");
+    expect(one.chi).toBe(0); expect(one.rows[0].kind).toBe("noibo");
   });
 });

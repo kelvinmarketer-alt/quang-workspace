@@ -1,4 +1,5 @@
-// 11/12/2026: trang Quỹ làm lại (sếp: "giao diện Quỹ quá khó hiểu"). Quỹ công ty = tiền thật TPBank ••8888 (webhook SePay → qws_bank_tx).
+// 11/12/2026: trang Quỹ làm lại (sếp: "giao diện Quỹ quá khó hiểu"). Tiền thật các tài khoản ngân hàng (webhook SePay → qws_bank_tx).
+// 14/12: sếp nối nhiều tài khoản (TPBank ••8888, BIDV, MB, Vietinbank…) — thống kê gộp, bấm tên tài khoản để xem riêng; chuyển giữa các tài khoản = nội bộ.
 //  1) Quỹ công ty: số dư + thu / chi / còn lại của tháng; công nợ khách chỉ để tham khảo (không cộng vào quỹ).
 //  2) Cần anh gán: tiền vào chưa khớp job, tiền ra chưa xếp loại (cả tháng trước) → sếp gán để rà soát.
 //  3) Thu theo job · Chi theo loại · danh sách giao dịch (đổi gán được từng dòng).
@@ -12,7 +13,7 @@ import { useData } from "../../lib/store.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, setTxCat, toBankTxRow, vnMonth } from "../../lib/bank.js";
-import { NOI_BO, THU_KHAC, TOTAL, jobCat, monthBook } from "../../lib/tpbank.js";
+import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import DonutChart from "./DonutChart.jsx";
 import ManualSpendModal from "./ManualSpendModal.jsx";
@@ -77,6 +78,7 @@ export default function CompanyCash() {
   const [showAllPend, setShowAllPend] = useState(false);
   const [catMgr, setCatMgr] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
+  const [scope, setScope] = useState(null); // 14/12: null = gộp mọi tài khoản đã nối SePay; hoặc đuôi 1 tài khoản
 
   const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
   const load = useCallback(async (force = false) => {
@@ -93,12 +95,18 @@ export default function CompanyCash() {
   const views = useMemo(() => accountsView(data?.accounts, txs, month), [data, txs, month]);
   const total = views.find((a) => a.tail === TOTAL.tail) || null;
   const others = views.filter((a) => a.tail !== TOTAL.tail);
-  const book = useMemo(() => monthBook(txs, projects, month), [txs, projects, month]);
+  const book = useMemo(() => monthBook(txs, projects, month, scope), [txs, projects, month, scope]);
+  // Các tài khoản đã có giao dịch ngân hàng (SePay) — mỗi cái 1 "ô" để xem riêng; số dư tổng = cộng số dư các tài khoản có số dư
+  const live = useMemo(() => views.filter((a) => a.count > 0), [views]);
+  const scoped = scope ? live.find((a) => a.tail === scope) || null : null;
+  const withBal = live.filter((a) => a.balance != null);
+  const sumBal = withBal.length ? withBal.reduce((s, a) => s + a.balance, 0) : null;
+  const acctName = (tail) => views.find((a) => a.tail === tail)?.name || `••${tail}`;
   const byId = useMemo(() => Object.fromEntries(projects.map((p) => [p.id, p])), [projects]);
   const jobLabel = useCallback((id) => { const p = byId[id]; return p ? `${p.customerName || "?"} · ${p.name || "job"}` : "Job đã xoá"; }, [byId]);
   const debt = useMemo(() => debtToDate(projects, vnToday()), [projects]);
-  const hasTotalTx = txs.some((t) => t.account_tail === TOTAL.tail);
-  const lastTx = txs.find((t) => t.account_tail === TOTAL.tail && t.amount);
+  const hasTotalTx = txs.some((t) => isBankTx(t));
+  const lastTx = txs.find((t) => isBankTx(t) && t.amount);
 
   const pick = async (t, cat) => {
     setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, cat: cat || null } : x)) }));
@@ -155,10 +163,11 @@ export default function CompanyCash() {
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Landmark size={16} className="text-indigo-600" /> Quỹ công ty</div>
-            <div className="text-[11px] text-slate-400">{total?.name || "TPBank"} ••{TOTAL.tail} · tự ghi từ ngân hàng{lastTx ? ` · giao dịch mới nhất ${timeVN(lastTx.sent_at)}` : ""}</div>
-            <div className="mt-2 text-3xl font-extrabold tabular-nums text-slate-900">{total?.balance != null ? formatVND(total.balance) : "—"}</div>
-            <div className="text-[11px] text-slate-400">{total?.balance != null ? `Số dư theo ngân hàng lúc ${timeVN(total.balanceAt)}` : "Chưa có số dư — hiện khi TPBank báo giao dịch đầu tiên"}</div>
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Landmark size={16} className="text-indigo-600" /> Tiền các tài khoản</div>
+            <div className="text-[11px] text-slate-400">{scoped ? scoped.name : live.length > 1 ? `Gộp ${live.length} tài khoản ngân hàng` : `${total?.name || "TPBank"} ••${TOTAL.tail}`} · tự ghi từ SePay{lastTx ? ` · giao dịch mới nhất ${timeVN(lastTx.sent_at)}` : ""}</div>
+            {(() => { const bal = scoped ? scoped.balance : sumBal; const at = scoped ? scoped.balanceAt : null; return (<>
+              <div className="mt-2 text-3xl font-extrabold tabular-nums text-slate-900">{bal != null ? formatVND(bal) : "—"}</div>
+              <div className="text-[11px] text-slate-400">{bal != null ? (scoped ? `Số dư theo ngân hàng lúc ${timeVN(at)}` : "Cộng số dư các tài khoản đang có số dư") : "Chưa có số dư — hiện khi ngân hàng báo giao dịch đầu tiên"}</div></>); })()}
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setMonth(shiftM(month, -1))} aria-label="Tháng trước" title="Tháng trước" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><ChevronLeft size={16} /></button>
@@ -177,7 +186,16 @@ export default function CompanyCash() {
           {book.fromProject > 0 && <span className="font-semibold text-emerald-700">Thu vào gồm {formatShort(book.fromProject)} đã nhận ghi ở dự án, chưa thấy về TPBank</span>}
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
         </div>
-        {!hasTotalTx && <SePayConnect tail={TOTAL.tail} setToast={setToast} />}
+        {live.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Chọn tài khoản xem">
+            {[[null, "Tất cả", sumBal], ...live.map((a) => [a.tail, a.name, a.balance])].map(([k, name, bal]) => (
+              <button key={k || "all"} type="button" onClick={() => setScope(k)} aria-pressed={scope === k} className={`min-w-0 max-w-full rounded-full px-3 py-1 text-[11px] font-bold ${scope === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
+                <span className="truncate">{name}</span>{bal != null && <span className={`ml-1.5 tabular-nums ${scope === k ? "text-slate-300" : "text-slate-400"}`}>{formatShort(bal)}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        <SePayConnect setToast={setToast} hasTx={hasTotalTx} />
       </Card>
 
       {/* 2. Cần anh gán */}
@@ -235,7 +253,7 @@ export default function CompanyCash() {
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{live.length > 1 && !r.fromProject && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{acctName(r.t.account_tail)}</span>}{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
                 </div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
                 {!r.fromProject && <div className="flex w-full items-center justify-end gap-1 sm:w-auto"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact />{isStat(r.t) && <button onClick={() => delManualSpend(r.t)} aria-label="Xoá khoản chi ghi tay" title="Xoá khoản chi này (ghi nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}</div>}
