@@ -21,7 +21,6 @@ export default function BrandHealth({ views, sc = {}, sp = {}, hasSales, alerts 
   const isClient = audience !== "owner";
   const [open, setOpen] = useState(null);
   const of = (...k) => views.filter((v) => k.includes(v.s.kind));
-  const T = (kind, key, w = "cur") => of(kind).reduce((s, v) => s + sum(v[w], key), 0);
   const has = (...k) => of(...k).length > 0;
   const W = (w) => {
     const fb = of("fb_ads").flatMap((v) => v[w]), ga = of("gads").flatMap((v) => v[w]), gsc = of("gsc").flatMap((v) => v[w]), ga4 = of("ga4").flatMap((v) => v[w]), pg = of("fb_page").flatMap((v) => v[w]), yt = of("yt").flatMap((v) => v[w]), pk = of("pancake").flatMap((v) => v[w]), ig = of("ig").flatMap((v) => v[w]);

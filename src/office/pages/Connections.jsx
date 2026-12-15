@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Plug, Facebook, KeyRound, ShieldCheck } from "lucide-react";
-import { Link, Navigate } from "react-router-dom";
+import { Plug, KeyRound, ShieldCheck } from "lucide-react";
+import { Navigate } from "react-router-dom";
 import { ACCESS } from "../lib/data.jsx";
 import PermsTab from "../components/PermsTab.jsx";
 import SystemsTab from "../components/SystemsTab.jsx";

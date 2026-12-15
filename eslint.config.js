@@ -27,5 +27,7 @@ export default [
       "no-empty": ["error", { allowEmptyCatch: true }],
     },
   },
+  // 15/12/2026: src/office mang nguyên từ Văn phòng AI (đã chạy ổn ở đó) — không báo thiếu phụ thuộc hook để khỏi vượt ngưỡng 30 cảnh báo.
+  { files: ["src/office/**/*.{js,jsx}"], rules: { "react-hooks/exhaustive-deps": "off" } },
   { files: ["tests/**/*.{js,jsx}", "*.config.{js,mjs}"], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 ];

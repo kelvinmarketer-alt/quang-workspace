@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plug, Search, Facebook, Activity } from "lucide-react";
+import { Plug, Activity } from "lucide-react";
 import { supabase } from "../../lib/supabase.js";
 import { savePrefs, pruneIgnored } from "../../lib/data.jsx";
 import { timeAgo } from "../../lib/meta.js";

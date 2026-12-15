@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, Plus, Trash2, Facebook, RefreshCw, BarChart3, Copy, Youtube } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Search, Plus, Trash2, RefreshCw, BarChart3, Copy, Youtube } from "lucide-react";
 import { supabase } from "../../lib/supabase.js";
 import { ACCESS } from "../../lib/data.jsx";
 import { timeAgo } from "../../lib/meta.js";

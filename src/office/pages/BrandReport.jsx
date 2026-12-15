@@ -185,7 +185,7 @@ export default function BrandReport() {
       </div>
       {d.syncing && <div className="rounded-2xl bg-sky-50 px-4 print:hidden py-2.5 text-sm text-sky-800">⏳ Máy văn phòng đang lấy số các nguồn vừa chọn (lần đầu ~2–3 phút, lấy 6 tháng). Trang tự tải lại khi xong.</div>}
       <BrandDashboard data={d.view} audience="owner" stickyTop={66} bleed="-mx-3 px-3 sm:px-4" onDkey={onDkey} ai={ownerAi(b.id)} onNote={async (text) => {
-        const { pm_note, ...rest } = b.report_opts || {};
+        const { pm_note: _pm, ...rest } = b.report_opts || {};
         const { error } = await supabase.from("office_brands").update({ report_opts: text ? { ...rest, pm_note: { text, at: new Date().toISOString() } } : rest }).eq("id", b.id);
         if (error) throw new Error(error.message);
         toast(text ? "Đã lưu, khách thấy nhận xét này ngay" : "Đã gỡ nhận xét"); load();

@@ -225,7 +225,6 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
   useEffect(() => { if (!whole) return; const t = setTimeout(savePdf, 2200); return () => clearTimeout(t); }, [whole]);
   useEffect(() => { onDkey?.(R.dkey); }, [R.dkey]); // tải bảng chi tiết của kỳ mới (chỉ kỳ đang xem → trang nhẹ, nhanh)
   const [tabRaw, setTab] = useHashView((h) => /^[a-z-]+$/.test(h), "tong-quan"); // đổi tab = 1 bước lịch sử → nút Back / ← Quay lại về tab trước
-  const [openJob, setOpenJob] = useState({});
   const [wview, setWview] = useState("plan"); // tab Kế hoạch: tổng theo chỉ tiêu kênh | tiến độ từng ngày × nền tảng (khách xem việc nào xong, link bài)
   const views = useMemo(() => buildSourceViews(client, R), [client, R]);
   const of = (...kinds) => views.filter((v) => kinds.includes(v.s.kind));
