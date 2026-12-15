@@ -205,6 +205,13 @@ export async function setTxCat(id, cat) {
   invalidateBankCache(); // cả SAU khi ghi: trang khác đọc trong lúc đang ghi không giữ số cũ
   if (error) throw new Error(error.message);
 }
+// 15/12/2026: ghi chú ngắn cho khoản chi, gõ ngay trên dòng giao dịch (cột note, không đổi danh mục / trạng thái)
+export async function setTxNote(id, note) {
+  invalidateBankCache();
+  const { error } = await supabase.from("qws_bank_tx").update({ note: String(note || "").trim().slice(0, 200) || null }).eq("id", id);
+  invalidateBankCache();
+  if (error) throw new Error(error.message);
+}
 export async function saveAccount(tail, patch) {
   invalidateBankCache();
   const { error } = await supabase.from("qws_bank_accounts").upsert({ tail, ...patch, updated_at: new Date().toISOString() }, { onConflict: "owner_id,tail" });

@@ -16,9 +16,10 @@ const BANK = {
   ],
 };
 const setTxCat = vi.fn(async () => {});
+const setTxNote = vi.fn(async () => {});
 const clearBankExcept = vi.fn(async () => {});
 const deleteAccount = vi.fn(async () => {});
-vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
+vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), setTxNote: (...a) => setTxNote(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
 vi.mock("../src/components/ConfirmDialog.jsx", async (orig) => ({ ...(await orig()), ask: vi.fn(async () => true) }));
 afterEach(() => { cleanup(); DATA = makeData(); vi.clearAllMocks(); });
 
@@ -40,6 +41,15 @@ describe("Trang Quỹ mới (chủ)", () => {
     const sel = screen.getAllByLabelText("Gán khoản thu vào job")[0];
     await act(async () => { fireEvent.change(sel, { target: { value: `job:${p.id}` } }); });
     expect(setTxCat).toHaveBeenCalledWith(1, `job:${p.id}`);
+  });
+  it("khoản chi có ô ghi chú ngắn ngay trên dòng: gõ rồi ra ngoài là lưu (15/12)", async () => {
+    DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
+    await mount();
+    const box = screen.getAllByLabelText("Ghi chú khoản chi")[0]; // khoản chi 200.000 đang chờ gán
+    await act(async () => { fireEvent.change(box, { target: { value: "  Ăn trưa khách  " } }); fireEvent.blur(box); });
+    expect(setTxNote).toHaveBeenCalledWith(2, "Ăn trưa khách");
+    await act(async () => { fireEvent.blur(box); }); // không đổi thì không ghi lại
+    expect(setTxNote).toHaveBeenCalledTimes(1);
   });
   it("dọn dữ liệu cũ: xoá TK ngân hàng trừ TPBank + xoá quỹ trong app", async () => {
     const clearFundsAll = vi.fn();

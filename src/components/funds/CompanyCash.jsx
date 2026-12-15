@@ -12,7 +12,7 @@ import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
-import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, setTxCat, toBankTxRow, vnMonth } from "../../lib/bank.js";
+import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, setTxCat, setTxNote, toBankTxRow, vnMonth } from "../../lib/bank.js";
 import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import DonutChart from "./DonutChart.jsx";
@@ -50,6 +50,15 @@ function AssignSelect({ r, projects, jobLabel, cats, onPick, compact }) {
       <option value={NOI_BO}>Nội bộ (chuyển sang TK của mình)</option>
     </select>
   );
+}
+
+// Ô ghi chú ngắn của khoản chi: gõ xong bấm Enter hoặc bấm ra ngoài là lưu
+function NoteField({ r, onSave }) {
+  const saved = r.t.note || "";
+  const [v, setV] = useState(saved);
+  useEffect(() => setV(saved), [saved]);
+  const commit = () => { if (v.trim() !== saved.trim()) onSave(r.t, v.trim()); };
+  return <input id={`ghichu-${r.t.id}`} aria-label="Ghi chú khoản chi" value={v} maxLength={200} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} placeholder="Ghi chú ngắn: chi cho gì, trả ai…" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 placeholder:text-slate-300" />;
 }
 
 function Bars({ items, total, tone }) {
@@ -111,6 +120,11 @@ export default function CompanyCash() {
   const pick = async (t, cat) => {
     setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, cat: cat || null } : x)) }));
     try { await setTxCat(t.id, cat); } catch (e) { setToast?.({ text: "Chưa lưu được: " + e.message }); load(true); }
+  };
+
+  const saveNote = async (t, note) => {
+    setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, note: note || null } : x)) }));
+    try { await setTxNote(t.id, note); } catch (e) { setToast?.({ text: "Chưa lưu được ghi chú: " + e.message }); load(true); }
   };
 
   // 14/12: sếp tự ghi khoản chi (tiền mặt / TK khác) để thống kê; xoá được khi ghi nhầm
@@ -211,7 +225,7 @@ export default function CompanyCash() {
             {pend.map((r) => (
               <div key={r.t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
-                <div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div><div className="text-[11px] text-slate-500">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div></div>
+                <div className="min-w-0 flex-1"><div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div><div className="text-[11px] text-slate-500">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div>{r.dir === "out" && <NoteField r={r} onSave={saveNote} />}</div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
                 <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
                   {(r.candidates || []).slice(0, 2).map((id) => <button key={id} onClick={() => pick(r.t, jobCat(id))} className="max-w-44 truncate rounded-lg bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100" title="Gán vào job này">✓ {jobLabel(id)}</button>)}
@@ -254,6 +268,7 @@ export default function CompanyCash() {
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-xs font-bold text-slate-800">{r.t.content || "—"}</div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{live.length > 1 && !r.fromProject && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{acctName(r.t.account_tail)}</span>}{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
+                  {r.kind === "chi" && !r.fromProject && <NoteField r={r} onSave={saveNote} />}
                 </div>
                 <span className={`shrink-0 text-sm font-extrabold tabular-nums ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
                 {!r.fromProject && <div className="flex w-full items-center justify-end gap-1 sm:w-auto"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact />{isStat(r.t) && <button onClick={() => delManualSpend(r.t)} aria-label="Xoá khoản chi ghi tay" title="Xoá khoản chi này (ghi nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}</div>}
