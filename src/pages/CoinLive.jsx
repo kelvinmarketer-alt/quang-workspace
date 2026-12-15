@@ -194,7 +194,7 @@ export default function CoinLive({ active }) {
   }
 
   const online = Date.now() - st.at < 120000, stopped = !!(cmd?.stop || st.stopped);
-  const act = Object.entries(st.active || {}).map(([sym, a]) => ({ sym, ...a }));
+  const act = Object.entries(st.active || {}).map(([sym, a]) => ({ sym, ...a })).sort((x, y) => (y.stage === "open") - (x.stage === "open")); // 15/12 sếp: lệnh đang mở lên trên, lệnh chờ xuống dưới
   // Lãi phần đã chốt (ĐÃ TRỪ PHÍ) — mọi lệnh đã chốt một phần đều có dòng này; số sàn khi có, không thì ước tính (xem lib/botPart.js)
   const partOf = (a) => bookedPart(a, { fills: fills?.botFills?.[a.sym]?.fills, bnbPx: fills?.bnbPx, uPnl: st.posPnl?.[a.sym]?.uPnl, ev: (st.events || []).find((x) => x.ev === "partial" && x.id === a.id) });
   const nPos = Object.keys(st.positions || {}).length, nLeft = Math.max(act.length, nPos);
@@ -299,7 +299,7 @@ export default function CoinLive({ active }) {
               const cell = (lbl, v, cls = "text-slate-700") => <span className="flex min-w-0 flex-col leading-tight"><span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{lbl}</span><b className={`truncate tabular-nums ${cls}`}>{v}</b></span>;
               return (
                 <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [a.sym]: !o[a.sym] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(150px,1.4fr)_repeat(7,minmax(0,1fr))_16px]">
-                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="shrink-0">{a.coin} {TF[a.tf] || a.tf}</b>{!isOpen && <Badge tone="amber">Chờ</Badge>}{posClosing(a, cmd) && <Badge tone="rose">Đóng…</Badge>}{(a.slMan || a.tpMan || a.slLock) && <span title="Có sửa tay (cắt lỗ / chốt lời / khoá SL)" className="text-[11px]">✍</span>}</span>
+                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap sm:col-span-1">{side(a.side)}<b className="shrink-0">{a.coin} {TF[a.tf] || a.tf}</b>{isOpen ? <Badge tone="emerald">Đang mở</Badge> : <Badge tone="amber">Chờ</Badge>}{posClosing(a, cmd) && <Badge tone="rose">Đóng…</Badge>}{(a.slMan || a.tpMan || a.slLock) && <span title="Có sửa tay (cắt lỗ / chốt lời / khoá SL)" className="text-[11px]">✍</span>}</span>
                   <ChevronDown size={15} className={`justify-self-end text-slate-400 transition sm:order-last ${ex ? "rotate-180" : ""}`} />
                   {cell("Giá", lp ? <span className={lp.dir > 0 ? "text-emerald-600" : lp.dir < 0 ? "text-rose-600" : ""}>{fmtPx(lp.c)}</span> : "—")}
                   {cell("Vào", fmtPx(a.lim))}
