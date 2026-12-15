@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Users, BarChart3, Building2 } from "lucide-react";
 import { supabase } from "../lib/supabase.js";
-import { OFFICE_URL } from "../lib/office.js";
 
 let cache = null, pending = null;
 function loadMap() {
@@ -27,7 +26,7 @@ export default function BrandJump({ custId, from, className = "" }) {
     <span className={`no-print inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       {from !== "cust" && <Link to={`/khach-hang?id=${encodeURIComponent(custId)}`} className={cls} title="Khách, dự án, đợt thu của thương hiệu này"><Users size={12} /> Khách & Dự án</Link>}
       {from !== "r360" && <Link to={`/bao-cao/${encodeURIComponent(custId)}`} className={cls} title="Số tháng này: thu nhập, quảng cáo, web, fanpage"><BarChart3 size={12} /> Thương hiệu 360</Link>}
-      {officeId && <a href={`${OFFICE_URL}du-an/thuong-hieu/${officeId}`} className={cls} title="Kế hoạch, chỉ tiêu, tiến độ việc của đội AI cho thương hiệu này"><Building2 size={12} /> Văn phòng AI</a>}
+      {officeId && <Link to={`/thuong-hieu/${officeId}`} className={cls} title="Hồ sơ, kênh, tiến độ, báo cáo khách của thương hiệu này"><Building2 size={12} /> Thương hiệu</Link>}
     </span>
   );
 }

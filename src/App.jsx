@@ -22,6 +22,7 @@ const Fanpage = lazy(PAGE.Fanpage);
 const Reports = lazy(PAGE.Reports);
 const Library = lazy(PAGE.Library);
 const Health = lazy(PAGE.Health);
+const OfficePage = lazy(PAGE.OfficePage); // 15/12: Thương hiệu / Tiến độ / Kết nối (mang từ Văn phòng AI)
 const PageLoading = () => (
   <div className="flex items-center justify-center py-24"><div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-500" /></div>
 );
@@ -77,6 +78,13 @@ export default function App() {
         {/* 20/11: Sức khoẻ — chỉ chủ (dữ liệu cá nhân, bảng qws_health) */}
         {/* 09/12: chưa biết chủ là ai (đang tải ownerId) thì CHỜ, đừng đá về "/" — trước mở thẳng /suc-khoe luôn bị chuyển về Tổng quan */}
         <Route path="/suc-khoe" element={isOwner ? <Health /> : !ownerId ? <PageLoading /> : <Navigate to={firstAllowed(perms)} replace />} />
+        {/* 15/12/2026 sếp chốt bỏ Văn phòng AI: Thương hiệu, Tiến độ & đội ngũ, Kết nối chạy thẳng trong QWS (chỉ chủ) */}
+        <Route path="/thuong-hieu" element={<OfficePage page="brands" />} />
+        <Route path="/thuong-hieu/du-an/:projectId" element={<OfficePage page="brands" />} />
+        <Route path="/thuong-hieu/:brandId" element={<OfficePage page="brand" />} />
+        <Route path="/thuong-hieu/:brandId/bao-cao" element={<OfficePage page="report" />} />
+        <Route path="/tien-do" element={<OfficePage page="progress" />} />
+        <Route path="/ket-noi" element={<OfficePage page="connect" />} />
         <Route path="/cai-dat" element={<Settings />} />
       </Routes>
       </Suspense>

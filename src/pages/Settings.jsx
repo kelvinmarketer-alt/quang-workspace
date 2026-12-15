@@ -1,5 +1,4 @@
 import AdsAccounts from "../components/AdsAccounts.jsx";
-import OfficeSettings from "../components/OfficeSettings.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Upload, RotateCcw, Database, ShieldCheck, AlertTriangle, Cloud, LogOut, UserCircle, Bell, BellRing, Send, Users2, Plug, ToggleRight } from "lucide-react";
 import { Card, SectionTitle } from "../components/ui.jsx";
@@ -191,7 +190,7 @@ export default function Settings() {
       </Card>
       </>}
 
-      {cur === "notify" && <><PushCard userId={user?.id} />{isOwner && <OfficeSettings />}</>}
+      {cur === "notify" && <><PushCard userId={user?.id} />{/* 15/12: bỏ Văn phòng AI */}</>}
 
       {cur === "features" && isOwner && <FeatureToggles />}
       {cur === "members" && isOwner && <PeoplePerms />}

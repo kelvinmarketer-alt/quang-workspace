@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BarChart3, MoreHorizontal, Users, CalendarDays, ListChecks,
-  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, Dumbbell, CandlestickChart, Bot,
+  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, Dumbbell, CandlestickChart, Bot, Plug,
 } from "lucide-react";
 import { lazy, Suspense, useState, useMemo, useEffect, useRef, useCallback } from "react";
 // 01/11: ô tìm kiếm ⌘K + đồng hồ Pomodoro tải thành phần riêng, song song sau khi app hiện (gói code đầu nhẹ hơn)
@@ -75,9 +75,10 @@ const NAV = [
   { to: "/tai-khoan", label: "Tài khoản & Thẻ", icon: KeyRound, ownerOnly: true, group: "me" },
   { to: "/kho-tai-lieu", label: "Kho tài liệu", icon: Library, feat: "library", group: "me" },
   { to: "/suc-khoe", label: "Sức khoẻ", icon: Dumbbell, ownerOnly: true, group: "me" }, // 20/11: uống nước, tập gym, ăn uống (dữ liệu riêng của chủ)
-  // 16/11/2026 đợt 2 gộp: Văn phòng AI là 1 nhóm menu đủ trang (mở ngay trong app, /van-phong/…)
-  // 17/11/2026 sếp duyệt gộp 7 → 4 (bên văn phòng: Bảng việc, Tiến độ & đội ngũ, Kết nối thành tab đầu trang của mục cùng loại)
-  { href: OFFICE_URL, label: "Văn phòng AI", icon: Building2, office: true, group: "biz" }, // 09/12 (đợt 3): 4 mục → 1; Thương hiệu / Kiến thức / Vận hành có sẵn trên thanh của văn phòng
+  // 15/12/2026 sếp chốt BỎ Văn phòng AI (đội NV AI dừng): Thương hiệu + Tiến độ & đội ngũ + Kết nối chạy thẳng trong QWS (src/office)
+  { to: "/thuong-hieu", label: "Thương hiệu", icon: Building2, ownerOnly: true, group: "biz" },
+  { to: "/tien-do", label: "Tiến độ & đội ngũ", icon: ListChecks, ownerOnly: true, group: "biz" },
+  { to: "/ket-noi", label: "Vận hành & Kết nối", icon: Plug, ownerOnly: true, group: "sys" },
   { to: "/cai-dat", label: "Cài đặt", icon: SettingsIcon, group: "sys" },
   // 04/12: trang quản trị extension "2bkin - Automation" (ví xu khách, duyệt nạp) — mở tab mới, chỉ chủ
   { href: AUTOMATION_ADMIN_URL, label: "2bkin Automation", icon: Bot, ownerOnly: true, group: "sys" },
@@ -86,11 +87,11 @@ const NAV = [
 // 09/12 (đợt 3): 5 nhóm theo việc sếp làm trong ngày — Hôm nay · Kinh doanh · Tiền · Đầu tư · Cá nhân (+ Hệ thống ở cuối)
 const NAV_GROUPS = [
   { id: "today", label: "Hôm nay", order: ["/", "/cong-viec"] },
-  { id: "biz", label: "Kinh doanh", order: ["/khach-hang", "/bao-cao", OFFICE_URL] },
+  { id: "biz", label: "Kinh doanh", order: ["/khach-hang", "/thuong-hieu", "/bao-cao"] },
   { id: "fin", label: "Tiền", order: ["/ke-toan"] },
   { id: "inv", label: "Đầu tư", order: ["/coin", "/thi-truong"] },
   { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] },
-  { id: "sys", label: "Hệ thống", order: ["/cai-dat", AUTOMATION_ADMIN_URL] },
+  { id: "sys", label: "Hệ thống", order: ["/ket-noi", "/cai-dat", AUTOMATION_ADMIN_URL] },
 ];
 const navKey = (n) => n.key || n.to || n.href;
 const NONE = [], NOSET = {}; // 03/12: mặc định ổn định cho dữ liệu chưa tải / thành viên
@@ -101,6 +102,8 @@ const HUBS = [
   { id: "report", label: "Báo cáo", icon: BarChart3, group: "biz", tabs: [["/bao-cao", "Tổng hợp", BarChart3], ["/quang-cao", "Quảng cáo", Megaphone], ["/website", "Website", Globe], ["/fanpage", "Fanpage", ThumbsUp]] },
   // 09/11: Kho tài liệu + Tài khoản & Thẻ → 1 mục "Kho" (Tài khoản & Thẻ vẫn chỉ chủ; thành viên chỉ có Kho tài liệu thì không hiện thanh tab)
   { id: "store", label: "Kho", icon: Library, group: "me", tabs: [["/kho-tai-lieu", "Kho tài liệu", Library], ["/tai-nguyen", "Tài nguyên", FolderOpen], ["/tai-khoan", "Tài khoản & Thẻ", KeyRound]] }, // 17/11: Tài nguyên chuyển từ Khách & Dự án sang Kho
+  // 15/12: Thương hiệu + Tiến độ & đội ngũ → 1 mục, 2 tab
+  { id: "brand", label: "Thương hiệu", icon: Building2, group: "biz", tabs: [["/thuong-hieu", "Thương hiệu", Building2], ["/tien-do", "Tiến độ & đội ngũ", ListChecks]] },
   { id: "cust", label: "Khách & Dự án", icon: Users, group: "biz", tabs: [["/khach-hang", "Khách & dự án", Users]], also: ["/du-an", "/don-hang"] },
 ];
 const inPath = (path, t) => path === t || path.startsWith(t + "/");
@@ -379,7 +382,7 @@ function Notifications() {
   // 03/12: mặc định mảng rỗng ổn định — thành viên / dữ liệu tải dở (tasks, family chưa có) trước làm chuông văng lỗi .filter
   const { tasks = NONE, family = NONE, perms = NONE, isOwner, ownerId, customerList = NONE, projects = NONE, settings = NOSET, passive } = useData();
   const canTasks = perms.includes("tasks"); // nhắc việc/lịch dẫn tới /cong-viec, /lich — không có quyền thì không hiện (bấm vào sẽ bị chặn)
-  const officeOk = useOfficeAccess(isOwner) && featOn(settings, OFFICE_URL); // 11/12: tắt Văn phòng AI ở Tính năng → chuông bỏ luôn tab + chấm tím của văn phòng
+  const officeOk = false; // 15/12/2026: bỏ Văn phòng AI → chuông không còn tab văn phòng // 11/12: tắt Văn phòng AI ở Tính năng → chuông bỏ luôn tab + chấm tím của văn phòng
   const office = useOfficeNotifications(officeOk, !!isOwner);
   const [open, setOpen] = useState(false);
   // 01/11: tách 2 tab — "Của tôi" (nhắc việc + đo lường của QWS) và "Văn phòng AI" (tin của đội AI), trước trộn chung, số 15 toàn tin AI
