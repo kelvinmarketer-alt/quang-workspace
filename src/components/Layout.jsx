@@ -58,7 +58,6 @@ function PushPrompt() {
   );
 }
 
-const AUTOMATION_ADMIN_URL = "https://2bkin-automation-web.pages.dev/quan-tri";
 const NAV = [
   { to: "/", label: "Tổng quan", icon: LayoutDashboard, end: true, feat: "dashboard", group: "today" },
   { to: "/bao-cao", label: "Trung tâm báo cáo", icon: BarChart3, ownerOnly: true, group: "biz" },
@@ -80,8 +79,8 @@ const NAV = [
   { to: "/tien-do", label: "Tiến độ & đội ngũ", icon: ListChecks, ownerOnly: true, group: "biz" },
   { to: "/ket-noi", label: "Vận hành & Kết nối", icon: Plug, ownerOnly: true, group: "sys" },
   { to: "/cai-dat", label: "Cài đặt", icon: SettingsIcon, group: "sys" },
-  // 04/12: trang quản trị extension "2bkin - Automation" (ví xu khách, duyệt nạp) — mở tab mới, chỉ chủ
-  { href: AUTOMATION_ADMIN_URL, label: "2bkin Automation", icon: Bot, ownerOnly: true, group: "sys" },
+  // 04/12: trang quản trị extension "2bkin - Automation" (ví xu khách, duyệt nạp), chỉ chủ. 15/12: chạy ngay trong QWS (/automation), không sang tên miền khác
+  { to: "/automation", label: "2bkin Automation", icon: Bot, ownerOnly: true, group: "sys" },
 ];
 // Nhóm menu (thứ tự hiển thị). Thứ tự mục TRONG nhóm theo `order` (key = to|href); mục không có group → "Khác".
 // 09/12 (đợt 3): 5 nhóm theo việc sếp làm trong ngày — Hôm nay · Kinh doanh · Tiền · Đầu tư · Cá nhân (+ Hệ thống ở cuối)
@@ -91,7 +90,7 @@ const NAV_GROUPS = [
   { id: "fin", label: "Tiền", order: ["/ke-toan"] },
   { id: "inv", label: "Đầu tư", order: ["/coin", "/thi-truong"] },
   { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] },
-  { id: "sys", label: "Hệ thống", order: ["/ket-noi", "/cai-dat", AUTOMATION_ADMIN_URL] },
+  { id: "sys", label: "Hệ thống", order: ["/ket-noi", "/cai-dat", "/automation"] },
 ];
 const navKey = (n) => n.key || n.to || n.href;
 const NONE = [], NOSET = {}; // 03/12: mặc định ổn định cho dữ liệu chưa tải / thành viên

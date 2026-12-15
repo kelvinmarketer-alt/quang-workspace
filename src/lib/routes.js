@@ -18,9 +18,10 @@ export const PAGE = {
   Library: () => import("../pages/Library.jsx"),
   Health: () => import("../pages/Health.jsx"),
   OfficePage: () => import("../office/OfficePage.jsx"),
+  AutomationAdmin: () => import("../pages/AutomationAdmin.jsx"),
 };
 // 28/11 (đo LCP 4G): tải SẴN mã trang đang mở ngay lúc app khởi động — song song với bước kiểm đăng nhập, không phải chờ xong mới tải
-const PATH_PAGE = { "": "Dashboard", "bao-cao": "Reports", "khach-hang": "Customers", "du-an": "Customers", "don-hang": "Customers", "ke-toan": "Ketoan", "chi-phi": "Ketoan", "quy": "Ketoan", "quy-thong-ke": "Ketoan", "tai-san": "Ketoan", "cong-viec": "Tasks", "lich": "Tasks", "coin": "Coin", "thi-truong": "Market", "quang-cao": "Ads", "tai-nguyen": "Resources", "website": "Web", "fanpage": "Fanpage", "tai-khoan": "Vault", "kho-tai-lieu": "Library", "suc-khoe": "Health", "cai-dat": "Settings", "thuong-hieu": "OfficePage", "tien-do": "OfficePage", "ket-noi": "OfficePage" };
+const PATH_PAGE = { "": "Dashboard", "bao-cao": "Reports", "khach-hang": "Customers", "du-an": "Customers", "don-hang": "Customers", "ke-toan": "Ketoan", "chi-phi": "Ketoan", "quy": "Ketoan", "quy-thong-ke": "Ketoan", "tai-san": "Ketoan", "cong-viec": "Tasks", "lich": "Tasks", "coin": "Coin", "thi-truong": "Market", "quang-cao": "Ads", "tai-nguyen": "Resources", "website": "Web", "fanpage": "Fanpage", "tai-khoan": "Vault", "kho-tai-lieu": "Library", "suc-khoe": "Health", "cai-dat": "Settings", "thuong-hieu": "OfficePage", "tien-do": "OfficePage", "ket-noi": "OfficePage", "automation": "AutomationAdmin" };
 export function prefetchRoute(pathname = window.location.pathname) { const k = PATH_PAGE[pathname.split("/")[1] || ""]; if (k) PAGE[k]().catch(() => {}); }
 
 

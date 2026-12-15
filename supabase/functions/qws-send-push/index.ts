@@ -25,7 +25,7 @@ const supa = createClient(
 // 01/11: kiểm người gọi. Khoá máy chủ (bot, hàm khác) hoặc CHỦ (OWNER_EMAIL) → gửi cho ai cũng được;
 // người đăng nhập khác → chỉ gửi cho CHÍNH MÌNH (nút "Gửi thử"). Link chỉ trong app (/…) hoặc Văn phòng AI.
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, "content-type": "application/json" } });
-const OK_HOSTS = ["boss.2bkin.io.vn", "office.2bkin.io.vn", "2bkin-automation-web.pages.dev"];
+const OK_HOSTS = ["app.2bkin.io.vn", "boss.2bkin.io.vn", "office.2bkin.io.vn", "2bkin-automation-web.pages.dev"];
 
 // 04/12/2026: máy chủ extension "2bkin - Automation" báo "khách bấm Đã chuyển khoản".
 // Khoá riêng HOOK_2BKIN (header x-2bkin-hook) — chỉ gửi được cho CHỦ (OWNER_EMAIL), không gửi cho người khác.

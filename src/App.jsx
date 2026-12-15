@@ -22,6 +22,7 @@ const Fanpage = lazy(PAGE.Fanpage);
 const Reports = lazy(PAGE.Reports);
 const Library = lazy(PAGE.Library);
 const Health = lazy(PAGE.Health);
+const AutomationAdmin = lazy(PAGE.AutomationAdmin); // 15/12: quản trị 2bkin Automation ngay trong QWS
 const OfficePage = lazy(PAGE.OfficePage); // 15/12: Thương hiệu / Tiến độ / Kết nối (mang từ Văn phòng AI)
 const PageLoading = () => (
   <div className="flex items-center justify-center py-24"><div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-200 border-t-indigo-500" /></div>
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="/thuong-hieu/:brandId/bao-cao" element={<OfficePage page="report" />} />
         <Route path="/tien-do" element={<OfficePage page="progress" />} />
         <Route path="/ket-noi" element={<OfficePage page="connect" />} />
+        <Route path="/automation" element={<AutomationAdmin />} />
         <Route path="/cai-dat" element={<Settings />} />
       </Routes>
       </Suspense>
