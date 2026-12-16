@@ -543,6 +543,13 @@ html.theme-dark[data-skin="terminal"] .animate-pulse::after { background: linear
   .bento button:not(.no-tap), .bento select { min-height: 32px; }
 }
 
+/* 16/12 (sếp "tất cả phải là 10"): đo ở khổ điện thoại 390px, 40–60% dòng chữ ở nhiều trang nhỏ hơn 12px (Tổng quan, Báo cáo, Coin,
+   Thị trường…). Trên màn hẹp nâng sàn chữ: cỡ 9–10,5px → 11px, 11–11,5px → 12px. Máy tính (≥ 640px) giữ cỡ gọn như cũ. */
+@media (max-width: 639px) {
+  .text-\[9px\], .text-\[9\.5px\], .text-\[10px\], .text-\[10\.5px\] { font-size: 11px; }
+  .text-\[11px\], .text-\[11\.5px\] { font-size: 12px; }
+}
+
 /* 01/11: iPhone / iPad (Safari) tự PHÓNG TO cả trang khi bấm vào ô nhập chữ < 16px → ô nhập trên iOS luôn 16px.
    Chỉ áp cho Safari iOS (-webkit-touch-callout), máy tính / Android giữ cỡ chữ gọn như cũ. */
 @supports (-webkit-touch-callout: none) {
