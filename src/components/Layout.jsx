@@ -260,7 +260,7 @@ function SideNav({ onNavigate, pins = [], onTogglePin, mobile, mini, onTip }) {
     return out;
   }, [items, pins]);
   return (
-    <nav className={`mt-5 flex min-h-0 flex-col gap-1 overflow-y-auto pb-2 ${mini ? "px-2.5 no-scrollbar" : "px-3"}`}>
+    <nav className={`mt-5 flex min-h-0 flex-col gap-1 overflow-y-auto pb-2 ${mini ? "px-2.5 no-scrollbar" : "px-3 [scrollbar-gutter:stable]"}`}>
       {sections.map((s, si) => (
         <div key={s.id} className={si ? "mt-3" : ""}>
           {mini ? si > 0 && <div className="mx-3 mb-2 border-t border-white/10" /> : <div className={`mb-1 flex items-center gap-1 px-3 text-[10px] font-bold uppercase tracking-wider ${s.id === "pin" ? "text-indigo-400" : "text-slate-400"}`}>

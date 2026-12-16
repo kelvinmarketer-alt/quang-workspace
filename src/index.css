@@ -78,7 +78,7 @@ pre, code, textarea { text-wrap-style: auto; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* 10/11: thư viện biểu đồ (recharts) có 1 thẻ ẩn đo chữ nằm ở mép trái trang; chữ dài làm cả trang trượt ngang trên điện thoại → chặn trượt ngang cấp trang. */
-html { overflow-x: hidden; }
+html { overflow-x: hidden; scrollbar-gutter: stable; } /* 16/12: chừa sẵn chỗ thanh cuộn → trang dài ra làm hiện thanh cuộn không thu hẹp bề ngang, chip giá / chữ không tự xuống dòng nhảy bố cục (CLS Coin 0,3) */
 @supports (overflow-x: clip) { html { overflow-x: clip; } }
 /* 09/12 (sếp gửi ảnh iPhone: hàng thẻ mã ở Thị trường "được quyền kéo lệch" → fix cứng): khung cuộn NGANG chỉ được cuộn ngang.
    overflow-x:auto làm trục dọc cũng thành auto → trên điện thoại kéo dọc vào hàng thẻ/tab/bảng là nội dung trượt lệch, bị cắt trên dưới.
