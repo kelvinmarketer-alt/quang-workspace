@@ -8,7 +8,7 @@ const MUTED = "#cbd5e1";
 export const pctText = (v, total) => { const p = total > 0 ? (v / total) * 100 : 0; return p.toLocaleString("vi-VN", { maximumFractionDigits: p < 10 ? 1 : 0 }) + "%"; };
 
 // items: [[tên, số tiền, muted?]] — muted = nhóm "chưa xếp loại" (xám)
-export default function DonutChart({ items, empty = "Chưa có khoản nào trong tháng", label = "Cơ cấu theo loại" }) {
+export default function DonutChart({ items, empty = "Chưa có khoản nào trong tháng", label = "Cơ cấu theo loại", totalLabel = "Tổng chi" }) {
   const [on, setOn] = useState(null);
   const list = (items || []).filter(([, v]) => v > 0);
   const total = list.reduce((a, [, v]) => a + v, 0);
@@ -37,7 +37,7 @@ export default function DonutChart({ items, empty = "Chưa có khoản nào tron
         </svg>
         <div className="pointer-events-none absolute inset-0 grid place-items-center px-9 text-center">
           <div className="min-w-0">
-            <div className="truncate text-[11px] font-bold text-slate-500">{cur ? cur.name : "Tổng chi"}</div>
+            <div className="truncate text-[11px] font-bold text-slate-500">{cur ? cur.name : totalLabel}</div>
             <div className="text-sm font-extrabold tabular-nums leading-tight text-slate-900">{formatVND(cur ? cur.v : total)}</div>
             {cur && <div className="text-[11px] font-bold text-slate-500">{pctText(cur.v, total)}</div>}
           </div>

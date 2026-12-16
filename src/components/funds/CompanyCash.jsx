@@ -61,6 +61,13 @@ function NoteField({ r, onSave }) {
   return <input id={`ghichu-${r.t.id}`} aria-label="Ghi chú khoản chi" value={v} maxLength={200} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} placeholder="Ghi chú ngắn: chi cho gì, trả ai…" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 placeholder:text-slate-300" />;
 }
 
+const HIDE_KEY = "qws.chiAn";
+const HIDE_DEFAULT = ["Chạy Ads cho khách"]; // tiền chạy ads hộ khách: khách trả, không phải chi của công ty
+function loadHiddenCats() {
+  try { const v = JSON.parse(localStorage.getItem(HIDE_KEY)); if (Array.isArray(v)) return v; } catch { /* dùng mặc định */ }
+  return HIDE_DEFAULT;
+}
+
 function Bars({ items, total, tone }) {
   if (!items.length) return <div className="py-4 text-center text-xs text-slate-400">Chưa có khoản nào trong tháng</div>;
   return (
@@ -87,6 +94,9 @@ export default function CompanyCash() {
   const [showAllPend, setShowAllPend] = useState(false);
   const [catMgr, setCatMgr] = useState(false);
   const [spendOpen, setSpendOpen] = useState(false);
+  // 16/12: sếp "phần chia tỷ lệ phải có bộ lọc, vì các khoản chạy cho khách không được tính vào chi tiêu" → bấm tên loại để ẩn / hiện khỏi biểu đồ tròn.
+  const [hideCats, setHideCats] = useState(loadHiddenCats);
+  const toggleCat = (name) => setHideCats((h) => { const n = h.includes(name) ? h.filter((x) => x !== name) : [...h, name]; try { localStorage.setItem(HIDE_KEY, JSON.stringify(n)); } catch { /* bỏ qua */ } return n; });
   const [scope, setScope] = useState(null); // 14/12: null = gộp mọi tài khoản đã nối SePay; hoặc đuôi 1 tài khoản
 
   const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
@@ -157,6 +167,9 @@ export default function CompanyCash() {
     ...(book.rows.some((r) => r.kind === "can" && r.dir === "in") ? [["Chưa gán job", book.rows.filter((r) => r.kind === "can" && r.dir === "in").reduce((a, r) => a + r.t.amount, 0), true]] : [])];
   const catItems = [...Object.entries(book.byCat).sort((a, b) => b[1] - a[1]),
     ...(book.rows.some((r) => r.kind === "can" && r.dir === "out") ? [["Chưa xếp loại", book.rows.filter((r) => r.kind === "can" && r.dir === "out").reduce((a, r) => a - r.t.amount, 0), true]] : [])];
+  const catHidden = catItems.filter(([k]) => hideCats.includes(k));
+  const catShown = catItems.filter(([k]) => !hideCats.includes(k));
+  const hiddenSum = catHidden.reduce((a, [, v]) => a + v, 0);
   const net = book.thu - book.chi;
   const curM = vnMonth(new Date().toISOString());
 
@@ -246,7 +259,17 @@ export default function CompanyCash() {
         </Card>
         <Card>
           <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Chi theo loại <span className="text-[11px] font-semibold text-slate-400">{monthVi(month)}</span></div><div className="flex items-center gap-3"><button onClick={() => setSpendOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700"><Plus size={12} /> Ghi khoản chi</button><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div></div>
-          <DonutChart items={catItems} label="Chi theo loại" />
+          {catItems.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc loại chi hiện trong biểu đồ">
+              <span className="text-[11px] font-semibold text-slate-400">Tính vào chi:</span>
+              {catItems.map(([k, v]) => { const off = hideCats.includes(k); return (
+                <button key={k} type="button" onClick={() => toggleCat(k)} aria-pressed={!off} title={off ? "Đang không tính — bấm để tính lại" : "Bấm để không tính loại này"}
+                  className={`max-w-full truncate rounded-full px-2.5 py-1 text-[11px] font-bold ${off ? "bg-slate-100 text-slate-400 line-through hover:bg-slate-200" : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"}`}>{k} · {formatShort(v)}</button>
+              ); })}
+            </div>
+          )}
+          <DonutChart items={catShown} label="Chi theo loại" totalLabel={catHidden.length ? "Tổng chi (đã lọc)" : "Tổng chi"} empty={catHidden.length ? "Mọi loại đang bị ẩn — bấm tên loại ở trên để tính lại" : undefined} />
+          {catHidden.length > 0 && <div className="mt-2 text-[11px] text-slate-400">Không tính: {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)}). Số "Chi ra" ở trên vẫn là tiền thật đã rời tài khoản.</div>}
         </Card>
       </div>
 

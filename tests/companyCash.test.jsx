@@ -51,6 +51,22 @@ describe("Trang Quỹ mới (chủ)", () => {
     await act(async () => { fireEvent.blur(box); }); // không đổi thì không ghi lại
     expect(setTxNote).toHaveBeenCalledTimes(1);
   });
+  it("biểu đồ Chi theo loại có bộ lọc: 'Chạy Ads cho khách' mặc định không tính, bấm chip để tính lại (16/12)", async () => {
+    localStorage.removeItem("qws.chiAn");
+    BANK.txs.push({ id: 3, msg_id: "sepay:3", bank: "TPB", account_tail: "8888", amount: -5000000, balance: 5000000, content: "GIAO DICH THE GOOGLE ADS", sent_at: now, cat: "Chạy Ads cho khách" });
+    try {
+      DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
+      await mount();
+      const grp = screen.getByRole("group", { name: /Lọc loại chi/ });
+      const chip = within(grp).getByRole("button", { name: /Chạy Ads cho khách/ });
+      expect(chip.getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByText("Tổng chi (đã lọc)")).toBeTruthy();
+      expect(screen.getByText(/Không tính: Chạy Ads cho khách/)).toBeTruthy();
+      await act(async () => { fireEvent.click(chip); });
+      expect(chip.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.queryByText("Tổng chi (đã lọc)")).toBeNull();
+    } finally { BANK.txs.pop(); localStorage.removeItem("qws.chiAn"); }
+  });
   it("dọn dữ liệu cũ: xoá TK ngân hàng trừ TPBank + xoá quỹ trong app", async () => {
     const clearFundsAll = vi.fn();
     DATA = makeData({ clearFundsAll, funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [{ id: "t" }], fundSchedules: [] });
