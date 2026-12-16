@@ -189,8 +189,20 @@ export async function loadBank(days = 120) {
 // Mọi lần GHI (danh mục, tên, số dư, thêm/xoá giao dịch) xoá bộ nhớ đệm → lần đọc sau lấy số mới.
 let bankCache = null; // { days, at, promise }
 export function invalidateBankCache() { bankCache = null; }
+// 16/12: bản chụp lần đọc ngân hàng gần nhất lưu trong máy (theo từng tài khoản đăng nhập) → mở trang Quỹ là vẽ số NGAY,
+// đọc mới chạy ngầm rồi thay vào (trước: trang quay vòng chờ mạng 0,5–1,5 giây mới hiện số dư).
+const SNAP = "qws_bank_snap_";
+export function peekBankSnap(uid) {
+  if (!uid) return null;
+  try { const s = JSON.parse(localStorage.getItem(SNAP + uid) || "null"); return s && Array.isArray(s.accounts) && Array.isArray(s.txs) ? s : null; } catch { return null; }
+}
+export function saveBankSnap(uid, data) {
+  if (!uid || !data) return;
+  try { const raw = JSON.stringify(data); if (raw.length < 1_500_000) localStorage.setItem(SNAP + uid, raw); } catch { /* đầy bộ nhớ → bỏ qua */ }
+}
+function dropBankSnaps() { try { Object.keys(localStorage).filter((k) => k.startsWith(SNAP)).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ } }
 // 03/12: đăng xuất / đổi tài khoản → quên số ngân hàng đang nhớ trong tab
-try { supabase.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" || ev === "SIGNED_IN") bankCache = null; }); } catch { /* kiểm thử không có auth */ }
+try { supabase.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") dropBankSnaps(); if (ev === "SIGNED_OUT" || ev === "SIGNED_IN") bankCache = null; }); } catch { /* kiểm thử không có auth */ }
 export function loadBankCached(days = 120, { force = false, maxAge = 60_000, now = Date.now() } = {}) {
   if (!force && bankCache && bankCache.days >= days && now - bankCache.at < maxAge) return bankCache.promise;
   const want = Math.max(days, force && bankCache ? bankCache.days : 0); // tải lại tay: giữ đủ số ngày trang khác đang cần

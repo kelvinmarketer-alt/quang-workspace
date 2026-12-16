@@ -21,7 +21,7 @@ const clearBankExcept = vi.fn(async () => {});
 const deleteAccount = vi.fn(async () => {});
 vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), setTxNote: (...a) => setTxNote(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
 vi.mock("../src/components/ConfirmDialog.jsx", async (orig) => ({ ...(await orig()), ask: vi.fn(async () => true) }));
-afterEach(() => { cleanup(); DATA = makeData(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); localStorage.clear(); DATA = makeData(); vi.clearAllMocks(); });
 
 async function mount() {
   const { default: CompanyCash } = await import("../src/components/funds/CompanyCash.jsx");
@@ -66,6 +66,25 @@ describe("Trang Quỹ mới (chủ)", () => {
       expect(chip.getAttribute("aria-pressed")).toBe("true");
       expect(screen.queryByText("Tổng chi (đã lọc)")).toBeNull();
     } finally { BANK.txs.pop(); localStorage.removeItem("qws.chiAn"); }
+  });
+  it("có bản chụp lần trước thì vẽ số dư NGAY, không chờ mạng (16/12)", async () => {
+    const { saveBankSnap } = await import("../src/lib/bank.js");
+    saveBankSnap("u1", { ...BANK, days: 120 });
+    const { loadBankCached } = await import("../src/lib/bank.js");
+    let release; loadBankCached.mockImplementationOnce(() => new Promise((ok) => { release = () => ok(BANK); }));
+    DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
+    const { default: CompanyCash } = await import("../src/components/funds/CompanyCash.jsx");
+    await act(async () => { render(<MemoryRouter><CompanyCash /></MemoryRouter>); });
+    expect(screen.queryByText(/Đang tải quỹ công ty/)).toBeNull(); // mạng chưa trả mà số đã hiện
+    expect(screen.getAllByText(/Cần anh gán/).length).toBeGreaterThan(0);
+    await act(async () => { release(); });
+  });
+  it("khoản chi chờ gán có nút gán nhanh 1 chạm theo loại hay dùng (16/12)", async () => {
+    DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [], spendCats: [{ id: "c1", name: "Ăn uống" }, { id: "c2", name: "Tools" }] });
+    await mount();
+    const chip = screen.getAllByRole("button", { name: "Ăn uống" })[0];
+    await act(async () => { fireEvent.click(chip); });
+    expect(setTxCat).toHaveBeenCalledWith(2, "Ăn uống");
   });
   it("dọn dữ liệu cũ: xoá TK ngân hàng trừ TPBank + xoá quỹ trong app", async () => {
     const clearFundsAll = vi.fn();
