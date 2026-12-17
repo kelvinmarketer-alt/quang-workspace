@@ -444,7 +444,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         )}
         <div className="mt-3 text-[11px] text-amber-100/70">Giá cập nhật mỗi 15s{isOwner ? " · ví mỗi 5 phút" : ""} · tỉ giá {fmtNum(vnd, 0)} đ/$ (tự động)</div>
       </div>
-      {isOwner && bn && isV2 && tot.missing === 0 && <div className="px-3 sm:px-0"><DepositCheck bn={bn} tot={tot} vnd={vnd} depVnd={depVnd} px={px} fundVal={tot.fund} held={binRows.map((r) => r.symbol)} stableSpot={binRows.filter((r) => r.stable).reduce((a, r) => a + (r.value || 0), 0)} /></div>}
+      {isOwner && bn && isV2 && tot.missing === 0 && <div className="px-3 sm:px-0"><DepositCheck bn={bn} tot={tot} vnd={vnd} depVnd={depVnd} fromTs={fromTs} px={px} fundVal={tot.fund} held={binRows.map((r) => r.symbol)} stableSpot={binRows.filter((r) => r.stable).reduce((a, r) => a + (r.value || 0), 0)} /></div>}
       {slot}
       {slot && <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">Danh mục &amp; lãi/lỗ chi tiết</div>}
 

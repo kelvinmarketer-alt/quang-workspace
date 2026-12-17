@@ -15,7 +15,7 @@ const Row = ({ k, v, sub, tone, bold }) => (
   </div>
 );
 
-export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [], stableSpot = 0 }) {
+export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [], stableSpot = 0, fromTs = 0 }) {
   const [open, setOpen] = useState(false);
   // "Quét sâu": lấy MỌI cặp USDT đang niêm yết, hỏi lệnh khớp từng cặp (hàm qws-binance-scan) → tổng USDT chi ròng mua coin, độc lập với giá vốn
   const [deep, setDeep] = useState(null);
@@ -57,7 +57,15 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
       .finally(() => setEx2Busy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, !!bn?.extra]);
-  const ex = bn?.extra || null;
+  // "Tính từ ngày" (sếp đặt ở ô Sửa cạnh "đã nạp"): nạp/rút on-chain + mua thẻ cũng chỉ tính từ ngày đó, cho khớp với "đã nạp" P2P
+  const exRaw = bn?.extra || null;
+  const inRange = (x) => !fromTs || (x.time || 0) >= fromTs;
+  const ex = exRaw && fromTs ? {
+    ...exRaw,
+    deposits: exRaw.deposits && { ...exRaw.deposits, items: (exRaw.deposits.items || []).filter(inRange) },
+    withdrawals: exRaw.withdrawals && { ...exRaw.withdrawals, items: (exRaw.withdrawals.items || []).filter(inRange) },
+    cardBuys: exRaw.cardBuys && { ...exRaw.cardBuys, items: (exRaw.cardBuys.items || []).filter(inRange) },
+  } : exRaw;
   const usdOf = (asset, qty) => { const a = String(asset || "").toUpperCase(); if (STABLE.has(a)) return qty; const p = px(a); return p == null ? null : qty * p; };
   const sumItems = (items, f) => { let v = 0, miss = []; for (const x of items || []) { const u = f(x); if (u == null) { miss.push(x.asset || x.crypto); continue; } v += u; } return { v, miss: [...new Set(miss)] }; };
 
@@ -99,7 +107,7 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
         <div className="mt-2 divide-y divide-slate-100">
           {!ex && <div className="py-2 text-[12px] text-amber-700">Chưa đọc được Funding / nạp on-chain{bn?.extraError ? ` (${bn.extraError})` : ""} — bảng dưới chỉ có P2P + fiat.</div>}
           <div className="pb-1">
-            <div className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Tiền đã bỏ vào</div>
+            <div className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Tiền đã bỏ vào{fromTs ? ` · tính từ ${new Date(fromTs).toLocaleDateString("vi-VN")}` : ""}</div>
             <Row k="VND qua P2P + thẻ (đã trừ bán)" v={formatVND(depVnd)} sub={`≈ ${fmtUsd(vndUsd)} theo tỉ giá hiện tại ${fmtNum(vnd, 0)} đ/$ · ${p2pItems.length} lệnh P2P gần nhất${lastP2p ? ` (mới nhất ${dShort(lastP2p)})` : ""}${cardVnd.length ? ` · gồm ${cardVnd.length} lệnh mua bằng thẻ ${formatVND(cardVnd.reduce((s, x) => s + x.amount, 0))}` : ""}`} />
             {ex && card > 0 && <Row k="Mua coin bằng thẻ (USD)" v={fmtUsd(card)} sub={cardOther.length ? `còn tiền ${cardOther.join(", ")} chưa quy đổi` : null} />}
             {ex && <Row k="Coin nạp từ ví ngoài (on-chain)" v={fmtUsd(dep.v)} sub={`${(ex.deposits?.items || []).filter((x) => !x.internal).length} lần · quy theo giá hôm nay (ước tính)`} />}

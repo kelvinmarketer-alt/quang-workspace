@@ -26,6 +26,12 @@ describe("Đối chiếu tiền nạp ↔ tài sản", () => {
     expect(screen.getByText("Funding")).toBeTruthy();
     expect(screen.getByText("Tài sản − vốn bỏ vào").nextSibling.textContent).toMatch(/34/);
   });
+  it("có 'tính từ ngày' → nạp/rút on-chain cũ hơn mốc bị loại", () => {
+    // mốc = time 3 → chỉ còn lần rút 100+1 : vốn = 1000 − 101 = 899$
+    render(<DepositCheck bn={bn} tot={tot} vnd={26000} depVnd={26000000} px={px} fundVal={100} fromTs={3} />);
+    fireEvent.click(screen.getByRole("button", { name: /Đối chiếu tiền nạp/ }));
+    expect(screen.getByText("Tổng vốn bỏ vào").nextSibling.textContent).toMatch(/899/);
+  });
   it("hàm phụ lỗi → báo rõ, không văng", () => {
     render(<DepositCheck bn={{ deposited: {}, extra: null, extraError: "Invalid API-key" }} tot={tot} vnd={26000} depVnd={26000000} px={px} fundVal={0} />);
     fireEvent.click(screen.getByRole("button", { name: /Đối chiếu tiền nạp/ }));
