@@ -166,7 +166,7 @@ export default function CoinLive({ active }) {
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12.5px] leading-snug text-slate-600">
         <li>Chạy file <b>supabase.sql</b> (trong thư mục bot <code>qws-live-bot</code>) ở Supabase → SQL Editor để tạo bảng báo cáo.</li>
         <li>Trên máy bàn bật 24/7: tải bot (repo <code>qws-live-bot</code> → Download ZIP), bấm <b>cai-dat-windows.bat</b>, dán <b>SUPABASE_SERVICE_KEY</b> khi Notepad mở.</li>
-        <li>Quay lại đây → <b>Cài đặt bot</b>: chọn Testnet, dán khoá API Binance (mã hoá ngay trên máy này, chỉ máy bot giải được).</li>
+        <li>Quay lại đây → <b>Cài đặt bot</b>: chọn Tiền thật, dán khoá API Binance (mã hoá ngay trên máy này, chỉ máy bot giải được).</li>
         <li>Quay lại đây: trạng thái, lệnh chờ, vị thế và lịch sử lệnh thật sẽ hiện tự động.</li>
       </ol>
     </Card>
@@ -211,7 +211,7 @@ export default function CoinLive({ active }) {
         <div className="flex flex-wrap items-center gap-2">
           <Radio size={18} className={online ? "text-emerald-500" : "text-slate-400"} />
           <span className="text-[14px] font-extrabold text-slate-800">Bot thật</span>
-          <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.dry ? "CHẠY THỬ" : st.mode === "live" ? "TIỀN THẬT" : "TESTNET · tiền ảo"}</Badge>
+          <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.dry ? "CHẠY THỬ" : st.mode === "live" ? "TIỀN THẬT" : "CHƯA BẬT TIỀN THẬT"}</Badge>
           {online ? <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Đang chạy</span>
             : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Mất liên lạc · báo lần cuối {ago(st.at)}</span>}
           {stopped && <Badge tone="rose">ĐANG DỪNG</Badge>}
@@ -367,7 +367,6 @@ export default function CoinLive({ active }) {
       <RulesCard st={st} session={session} cmd={cmd} own={!!own} />
       {own && <RulesCoins own={own} cmd={cmd} st={st} canEdit={isOwner} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} />}
 
-      {isOwner && st.mode === "testnet" && !st.dry && <TestTradeCard st={st} cmd={cmd} online={online} stopped={stopped} onSent={reload} />}
 
       {isOwner && <BotSettings st={st} cmd={cmd} session={session} own={own} onSaved={() => { setFastUntil(Date.now() + 120000); reload(); }} defaultOpen={!!st.waiting} />}
 
@@ -449,44 +448,14 @@ function RulesCard({ st, session, cmd, own }) {
 
 // ---------- Kết quả lệnh thật: KPI, đường vốn, lịch sử lệnh (lọc + CSV), so sánh với Demo ----------
 const isoVN = (t) => (t ? new Date(t + 7 * 3600000).toISOString().slice(0, 16).replace("T", " ") : "");
-// Lệnh thử (chỉ Testnet): bot đặt 1 lệnh nhỏ sát giá → khớp → SL/TP → đóng sau 1 phút → lịch sử → thông báo; hiện từng bước từ status.test
-function TestTradeCard({ st, cmd, online, stopped, onSent }) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [showSteps, setShowSteps] = useState(false);
-  const sentAt = Number(cmd?.testTradeAt) || 0, t = st.test && st.test.at === sentAt ? st.test : null;
-  const running = !!sentAt && (!t || !t.doneAt) && Date.now() - sentAt < 20 * 60000;
-  const noReply = running && !t && Date.now() - sentAt > 3 * 60000;
-  const run = async () => {
-    if (!(await ask("Chạy lệnh thử trên Testnet?\nBot đặt 1 lệnh LONG BTC (hoặc ETH) sát giá bằng tiền ảo, rủi ro 0,1% vốn → khớp → đặt SL/TP → giữ 1 phút → đóng → ghi lịch sử → gửi thông báo về điện thoại. Mất ~2–3 phút.", { ok: "Chạy lệnh thử" }))) return;
-    setBusy(true); setErr("");
-    const { error } = await mergeCmd({ testTradeAt: Date.now() }, cmd);
-    setBusy(false); if (error) setErr(error.message); else onSent();
-  };
-  return (
-    <Card className="!p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13.5px] font-extrabold text-slate-800">🧪 Lệnh thử (Testnet)</span>
-        {t?.doneAt ? <Badge tone={t.ok ? "emerald" : "rose"}>{t.ok ? "Đạt — mọi bước OK" : "Có bước lỗi"}</Badge> : running ? <Badge tone="amber">Đang chạy…</Badge> : null}
-        <button disabled={busy || running || !online || stopped} onClick={run} className="ml-auto flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-40">{busy || running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Chạy lệnh thử</button>
-      </div>
-      <div className="mt-1 flex items-center gap-1 text-[11.5px] text-slate-500">Kiểm tra trọn quy trình khi không ngồi ở máy <InfoTip>Bot đặt 1 lệnh LONG BTC (hoặc ETH) sát giá bằng tiền ảo → khớp → đặt SL/TP → giữ 1 phút → đóng → ghi lịch sử → gửi thông báo về điện thoại. Rủi ro 0,1% vốn, không tính vào thống kê.</InfoTip>{!online ? " · Bot đang mất liên lạc." : stopped ? " · Bot đang DỪNG — bấm Chạy lại trước." : ""}</div>
-      {noReply && <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[12px] font-bold text-amber-800">Bot chưa nhận lệnh thử sau 3 phút — có thể máy bot chưa cập nhật bản mới (tự cập nhật trong ~5 phút) hoặc đang chờ khoá API.</div>}
-      {t?.doneAt && !showSteps && <button onClick={() => setShowSteps(true)} className="mt-1 min-h-[28px] text-[11.5px] font-bold text-indigo-600">{t.ok ? "✓" : "✖"} Lần thử gần nhất {dt(t.doneAt)} · xem {t.steps.length} bước ▾</button>}
-      {t?.steps?.length > 0 && (!t.doneAt || showSteps) && <ol className="mt-2 space-y-1">{t.steps.map((x, i) => (
-        <li key={i} className={`flex gap-2 text-[12px] leading-snug ${x.ok ? "text-slate-700" : "font-bold text-rose-700"}`}><span className="w-[42px] shrink-0 tabular-nums text-[11px] text-slate-400">{new Date(x.t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span><span>{x.ok ? "✓" : "✖"} {x.msg}</span></li>
-      ))}</ol>}
-      {err && <div className="mt-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600">{err}</div>}
-    </Card>
-  );
-}
-
 function LiveResults({ hist, st, session, demoSess }) {
   const [rtab, setRtab0] = useState(() => { try { return JSON.parse(localStorage.getItem("qws_live_rtab")) || "sum"; } catch { return "sum"; } });
   const setRtab = (k) => { setRtab0(k); try { localStorage.setItem("qws_live_rtab", JSON.stringify(k)); } catch { /* bỏ qua */ } };
   const all = useMemo(() => (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.coin && t.setup !== "TEST").map((t) => normLive(t, st.mode)), [hist, st.mode]); // bỏ lệnh thử khỏi thống kê
-  const modes = useMemo(() => [...new Set(["testnet", "live", ...all.map((t) => t.mode)])], [all]); // 14/11: luôn có 2 tab Testnet / Tiền thật, mỗi tab chỉ thống kê lệnh của chế độ đó
+  const modes = ["live"]; // 14/11: luôn có 2 tab Testnet / Tiền thật, mỗi tab chỉ thống kê lệnh của chế độ đó
   const vnd = useUsdVnd();
 
-  const [mode, setMode] = useState(null), [filter, setFilter] = useState("all"), [pair, setPair] = useState("all"), [showN, setShowN] = useState(30), [mon, setMon] = useState("all");
+  const [filter, setFilter] = useState("all"), [pair, setPair] = useState("all"), [showN, setShowN] = useState(30), [mon, setMon] = useState("all");
   // 07/12 (sếp): bấm 1 lệnh thật → popup chi tiết như Demo. Lý do vào lệnh lấy từ lệnh Demo CÙNG id (bot thật = cùng tín hiệu) trong kết quả Demo đã lưu ở máy (không chạy lại phiên).
   const [pick, setPick] = useState(null), [demoT, setDemoT] = useState(null);
   useEffect(() => {
@@ -495,7 +464,7 @@ function LiveResults({ hist, st, session, demoSess }) {
     demoFromCache(demoSess).then((c) => { if (!off) setDemoT(new Map((c?.fin?.trades || []).map((x) => [x.id, x]))); });
     return () => { off = true; };
   }, [pick, demoSess, demoT]);
-  const m = mode && modes.includes(mode) ? mode : st.mode || "testnet";
+  const m = "live"; // 18/12 (sếp): bỏ phần Testnet — chỉ còn lệnh tiền thật
   const list = useMemo(() => all.filter((t) => t.mode === m), [all, m]);
   // 13/11: lịch lãi/lỗ theo ngày đóng lệnh — theo chế độ đang chọn (không cộng tiền Testnet với tiền thật), ô tách theo setup
   const calItems = useMemo(() => list.filter((t) => t.exitAt != null && t.pnl != null).map((t) => ({ t: t.exitAt, v: t.pnl, src: t.setup, label: `${t.side === 1 ? "LONG" : "SHORT"} ${t.coin} ${TF[t.tf] || t.tf} · ${setupName(t.setup)}` })), [list]);
@@ -519,19 +488,17 @@ function LiveResults({ hist, st, session, demoSess }) {
   ]);
   const chip = (on) => `rounded-md px-2.5 py-1.5 text-[11.5px] font-bold ${on ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"}`;
 
-  const modeTabs = (
-    <span className="flex gap-1 rounded-lg bg-slate-100 p-0.5">{modes.map((x) => <button key={x} onClick={() => { setMode(x); setShowN(30); setPair("all"); setMon("all"); }} className={`min-h-[28px] rounded-md px-2 py-1 text-[11px] font-bold ${x === m ? (x === "live" ? "bg-rose-600 text-white" : "bg-white text-slate-900 shadow-sm") : "text-slate-500"}`}>{MODE_L[x] || x}{x === st.mode ? " ●" : ""}</button>)}</span>
-  );
+  const modeTabs = null; // chỉ còn 1 chế độ (Tiền thật) → không cần tab
   if (!list.length) return (
     <Card className="!p-3">
       <Title icon={BarChart3} right={modeTabs}>Kết quả lệnh thật</Title>
       <div className="py-5 text-center text-[12.5px] text-slate-400">
-        {hist ? `Chưa có lệnh ${m === "live" ? "TIỀN THẬT" : "Testnet"} nào — thống kê, đường vốn và lịch sử lệnh ${MODE_L[m] || m} sẽ hiện khi bot đóng lệnh đầu tiên ở chế độ này.${all.length ? ` (${MODE_L[m === "live" ? "testnet" : "live"]} có ${all.length} lệnh — bấm tab bên cạnh để xem.)` : ""}` : "Bot chưa gửi lịch sử lệnh thật. Nếu bot đã có lệnh đóng mà vẫn trống → bot là bản cũ, cần cập nhật (Cài đặt bot → Tự cập nhật)."}
+        {hist ? "Chưa có lệnh TIỀN THẬT nào — thống kê, đường vốn và lịch sử lệnh sẽ hiện khi bot đóng lệnh đầu tiên." : "Bot chưa gửi lịch sử lệnh thật. Nếu bot đã có lệnh đóng mà vẫn trống → bot là bản cũ, cần cập nhật (Cài đặt bot → Tự cập nhật)."}
       </div>
     </Card>
   );
   const pf = S.pf == null ? "—" : S.pf === Infinity ? "∞" : fmtNum(S.pf, 2);
-  const modeRow = <div className="mb-2 flex items-center gap-2 text-[11px] font-bold text-slate-400">Chế độ<span className="ml-auto">{modeTabs}</span></div>;
+  const modeRow = null;
   const lastExit = list.filter((t) => t.exitAt != null).reduce((a, t) => (!a || t.exitAt > a.exitAt ? t : a), null);
   // 05/12 (giống Demo): lãi/lỗ theo NGÀY đóng lệnh (giờ VN) + thống kê theo từng cặp × khung
   const days = (() => { const m = new Map(); for (const t of list) { if (t.exitAt == null || t.pnl == null) continue; const d = new Date(t.exitAt + 7 * 3600000).toISOString().slice(0, 10); m.set(d, (m.get(d) || 0) + t.pnl); } return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, v]) => ({ d, v: Math.round(v * 100) / 100 })); })();
@@ -721,8 +688,9 @@ function BotSettings({ st, cmd, session, own, onSaved, defaultOpen }) {
   const demo = useMemo(() => (session ? cfgOf(session) : null), [session]);
   const ownC = useMemo(() => (own ? cfgOf(own) : null), [own]);
   // 09/12: có cấu hình riêng (command.config.rules) → rủi ro & giới hạn sửa thẳng ở đây, lưu vào rules.cfg (bot đọc từ đó)
-  const c0 = { mode: st.mode || "testnet", riskPct: 2, capitalCap: 0, maxOpen: 3, dailyStopPct: 6, maxLev: 20, notify: true, followDemo: true, ...(st.settings || {}), ...(cmd?.config || {}), ...(ownC ? Object.fromEntries(LOCK.map((key) => [key, ownC[key]])) : {}) };
+  const c0 = { mode: "live", riskPct: 2, capitalCap: 0, maxOpen: 3, dailyStopPct: 6, maxLev: 20, notify: true, followDemo: true, ...(st.settings || {}), ...(cmd?.config || {}), ...(ownC ? Object.fromEntries(LOCK.map((key) => [key, ownC[key]])) : {}) };
   delete c0.rules;
+  c0.mode = "live"; // 18/12 (sếp): bỏ Testnet — app chỉ cấu hình bot tiền thật
   const [saved0, setSaved0] = useFoldState(NS, "settings", false), [force, setForce] = useState(!!defaultOpen);
   const open = saved0 || force, setOpen = (fn) => { const n = fn(open); if (!n) setForce(false); setSaved0(n); };
   const [f, setF] = useState(c0), [k, setK] = useState({ key: "", secret: "" }), [confirm, setConfirm] = useState(""), [msg, setMsg] = useState(null), [saving, setSaving] = useState(false);
@@ -802,12 +770,9 @@ function BotSettings({ st, cmd, session, own, onSaved, defaultOpen }) {
   };
   return (
     <Card className="!p-3">
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 text-left text-[13.5px] font-extrabold text-slate-800"><Settings2 size={16} className="shrink-0 text-indigo-500" /> <span className="shrink-0 whitespace-nowrap">Cài đặt bot</span><span className="ml-1 min-w-0 truncate text-[11.5px] font-semibold text-slate-400">{(cmd?.config?.mode || st.mode) === "live" ? "Tiền thật" : "Testnet"} · rủi ro {fmtNum(c0.riskPct, 2, 0)}%{Object.keys(st.cfgSummary?.riskBySetup || {}).length ? ` (${Object.entries(st.cfgSummary?.riskBySetup).map(([k, x]) => `${k} ${fmtNum(Math.min(x, c0.riskPct), 2, 0)}%`).join(", ")})` : ""} · {cmd?.keys?.[c0.mode] ? `khoá …${cmd.keys[c0.mode].last4}` : st.keySrc === ".env" && st.mode === c0.mode ? "đang dùng khoá trong máy bot (.env)" : "chưa có khoá"}{c0.notify === false ? " · tắt thông báo" : ""}</span><ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} /></button>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 text-left text-[13.5px] font-extrabold text-slate-800"><Settings2 size={16} className="shrink-0 text-indigo-500" /> <span className="shrink-0 whitespace-nowrap">Cài đặt bot</span><span className="ml-1 min-w-0 truncate text-[11.5px] font-semibold text-slate-400">Tiền thật · rủi ro {fmtNum(c0.riskPct, 2, 0)}%{Object.keys(st.cfgSummary?.riskBySetup || {}).length ? ` (${Object.entries(st.cfgSummary?.riskBySetup).map(([k, x]) => `${k} ${fmtNum(Math.min(x, c0.riskPct), 2, 0)}%`).join(", ")})` : ""} · {cmd?.keys?.[c0.mode] ? `khoá …${cmd.keys[c0.mode].last4}` : st.keySrc === ".env" && st.mode === c0.mode ? "đang dùng khoá trong máy bot (.env)" : "chưa có khoá"}{c0.notify === false ? " · tắt thông báo" : ""}</span><ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} /></button>
       {open && (
         <div className="mt-3 space-y-3">
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
-            {[["testnet", "Testnet (tiền ảo)"], ["live", "Tiền thật"]].map(([m, l]) => <button key={m} onClick={() => { setF({ ...f, mode: m }); setMsg(null); }} className={`rounded-lg py-2 text-[13px] font-bold ${f.mode === m ? (m === "live" ? "bg-rose-600 text-white" : "bg-white text-slate-900 shadow-sm") : "text-slate-500"}`}>{l}</button>)}
-          </div>
           <div className="rounded-xl border border-slate-200 p-3">
             <div className="flex items-center gap-1.5 text-[12.5px] font-extrabold text-slate-700"><KeyRound size={14} /> Khoá API {live ? "Binance THẬT" : "Binance Testnet"}</div>
             <div className="mt-0.5 text-[11.5px] text-slate-500">{live ? "Tạo ở Binance → API Management: CHỈ bật Futures, TẮT rút tiền, khoá theo IP máy bàn." : "Tạo ở testnet.binancefuture.com → API Key."} Khoá được <b>mã hoá ngay trên máy này</b> bằng khoá công khai của máy bot — app và Supabase không đọc lại được. Chế độ vị thế trên sàn: <b>Một chiều</b>.</div>

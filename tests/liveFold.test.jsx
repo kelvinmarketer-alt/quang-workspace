@@ -6,8 +6,8 @@ import { makeData } from "./fixture.js";
 
 const NOW = Date.now();
 let STATUS;
-const baseStatus = () => ({ at: NOW, mode: "testnet", risk: 1, maxOpen: 3, dailyStop: 6, active: {}, events: [{ at: NOW - 60000, ev: "close", coin: "BTC", side: 1, tf: "1h", pnl: 5, R: 1 }] });
-const HIST = { trades: [{ id: "a", coin: "BTC", tf: "1h", side: 1, setup: "SW3", mode: "testnet", entryAt: NOW - 7200000, exitAt: NOW - 3600000, entry: 100, exit: 102, sl: 98, tp: 102, qty: 1, riskUsd: 2, r: 1, pnl: 2, reason: "tp" }] };
+const baseStatus = () => ({ at: NOW, mode: "live", risk: 1, maxOpen: 3, dailyStop: 6, active: {}, events: [{ at: NOW - 60000, ev: "close", coin: "BTC", side: 1, tf: "1h", pnl: 5, R: 1 }] });
+const HIST = { trades: [{ id: "a", coin: "BTC", tf: "1h", side: 1, setup: "SW3", mode: "live", entryAt: NOW - 7200000, exitAt: NOW - 3600000, entry: 100, exit: 102, sl: 98, tp: 102, qty: 1, riskUsd: 2, r: 1, pnl: 2, reason: "tp" }] };
 vi.mock("../src/lib/supabase.js", () => ({
   WORKSPACE_TABLE: "qws_workspaces",
   supabase: {

@@ -70,7 +70,8 @@ describe("menu + chuông của thành viên", () => {
     const Layout = (await import("../src/components/Layout.jsx")).default;
     await act(async () => { render(<MemoryRouter><Layout><div>nội dung</div></Layout></MemoryRouter>); });
     fireEvent.click(screen.getByRole("button", { name: /^Thông báo/ }));
-    expect(screen.getByText("Không có nhắc nhở.")).toBeTruthy();
+    // 18/12: lễ trong 7 ngày tới (Giáng sinh) cũng hiện trong danh sách → không cố định "Không có nhắc nhở."; chỉ cần bảng nhắc mở được, không văng lỗi
+    expect(screen.getByText("Nhắc nhở · 7 ngày tới")).toBeTruthy();
   });
 
   it("thanh dưới (điện thoại) lấp chỗ trống bằng mục được phép, không có Cài đặt", async () => {
