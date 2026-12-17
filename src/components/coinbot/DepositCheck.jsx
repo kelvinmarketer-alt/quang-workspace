@@ -15,8 +15,27 @@ const Row = ({ k, v, sub, tone, bold }) => (
   </div>
 );
 
-export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [] }) {
+export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [], stableSpot = 0 }) {
   const [open, setOpen] = useState(false);
+  // "Quét sâu": lấy MỌI cặp USDT đang niêm yết, hỏi lệnh khớp từng cặp (hàm qws-binance-scan) → tổng USDT chi ròng mua coin, độc lập với giá vốn
+  const [deep, setDeep] = useState(null);
+  const runDeep = async () => {
+    setDeep({ busy: true, done: 0, total: 0, rows: [], err: "" });
+    try {
+      const all = await fetch("https://api.binance.com/api/v3/ticker/price").then((r) => r.json());
+      const syms = all.map((x) => x.symbol).filter((x) => x.endsWith("USDT") && !/(UP|DOWN|BULL|BEAR)USDT$/.test(x));
+      const rows = [];
+      for (let i = 0; i < syms.length; i += 40) {
+        const { data, error } = await supabase.functions.invoke("qws-binance-scan", { body: { quote: "USDT", symbols: syms.slice(i, i + 40) } });
+        if (error || data?.error) { setDeep({ busy: false, done: i, total: syms.length, rows, err: String(error?.message || data?.error) }); return; }
+        rows.push(...(data.rows || []));
+        const errRow = (data.rows || []).find((r) => r.err);
+        setDeep({ busy: true, done: Math.min(i + 40, syms.length), total: syms.length, rows: [...rows], err: errRow ? errRow.err : "" });
+        await new Promise((r2) => setTimeout(r2, 9000)); // giữ dưới trần 6000 điểm/phút của Binance
+      }
+      setDeep({ busy: false, done: syms.length, total: syms.length, rows, err: "" });
+    } catch (e) { setDeep((d) => ({ ...(d || {}), busy: false, err: String(e?.message || e) })); }
+  };
   // Lãi/lỗ coin ĐÃ BÁN HẾT (qws-binance chỉ tính coin còn giữ): hỏi hàm phụ 1 lần khi mở bảng, nhớ trong phiên
   const [fut, setFut] = useState(null), [futErr, setFutErr] = useState(""), [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
   useEffect(() => {
@@ -52,6 +71,8 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
   const wl = fut?.wallets?.list || null;
   const otherW = wl ? wl.filter((w) => w.usd > 0.5 && !/^(spot|funding|earn|savings|usd.?s?.?-?m futures|usdⓢ-m futures|usd.-m futures)$/i.test(String(w.wallet).trim()) && !/^usd.{0,3}-m/i.test(String(w.wallet).trim())) : [];
   const otherSum = otherW.reduce((s2, w) => s2 + w.usd, 0);
+  const dr = deep && !deep.busy && !deep.err ? deep.rows : null;
+  const dBuy = dr ? dr.reduce((a, r) => a + r.buy, 0) : 0, dSell = dr ? dr.reduce((a, r) => a + r.sell, 0) : 0, dFee = dr ? dr.reduce((a, r) => a + r.feeQ, 0) : 0;
   const unexplained = diff - tot.upnl - tot.realized - exitedTotal - futPnl;
   const errs = [ex?.funding?.error && "Funding: " + ex.funding.error, ex?.deposits?.error && "Nạp on-chain: " + ex.deposits.error, ex?.withdrawals?.error && "Rút on-chain: " + ex.withdrawals.error, ex?.cardBuys?.error && "Mua bằng thẻ: " + ex.cardBuys.error, bn?.extraError && "Hàm phụ: " + bn.extraError].filter(Boolean);
   const miss = [...new Set([...dep.miss, ...wd.miss])];
@@ -107,6 +128,24 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
               {fut.wallets.error && <div className="pt-1 text-[11.5px] text-amber-700">Không đọc được danh sách ví: {fut.wallets.error}</div>}
             </div>
           )}
+          <div className="pb-1">
+            <div className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Quét sâu dòng USDT (mọi cặp USDT)</div>
+            {!deep && <button type="button" onClick={runDeep} className="rounded-lg bg-indigo-600 px-3 py-2 text-[12px] font-bold text-white">Quét toàn bộ lệnh Spot (~2 phút)</button>}
+            {deep?.busy && <div className="py-1 text-[12px] text-slate-500">Đang quét {deep.done}/{deep.total || "…"} cặp…</div>}
+            {deep?.err && <div className="py-1 text-[12px] text-rose-600">Lỗi: {deep.err}{deep.rows.length ? ` (đã quét ${deep.done}/${deep.total})` : ""} <button type="button" onClick={runDeep} className="ml-2 font-bold text-indigo-600">Quét lại</button></div>}
+            {dr && (<>
+              <Row k="USDT đã mua coin" v={fmtUsd(dBuy)} sub={`${dr.length} cặp có lệnh · ${dr.reduce((a, r) => a + r.n, 0)} lệnh khớp`} />
+              <Row k="USDT thu về khi bán coin" v={fmtUsd(dSell)} />
+              <Row k="Chi ròng cho coin" v={fmtUsd(dBuy - dSell)} bold />
+              <Row k="USDT vào Spot (vốn bỏ vào)" v={fmtUsd(inUsd)} />
+              <Row k="Trừ: đã chuyển sang Futures (ròng)" v={futTr != null ? "−" + fmtUsd(futTr) : "chưa có"} />
+              <Row k="Trừ: USDT còn trong Spot" v={"−" + fmtUsd(stableSpot)} />
+              <Row k="USDT vào mà không thấy đi đâu" v={futTr != null ? fmtUsdSigned(inUsd - futTr - stableSpot - (dBuy - dSell) - dFee) : "—"} bold tone="text-amber-600"
+                sub={`đã trừ phí trả bằng USDT ${fmtUsd(dFee)}. Nếu ≈ 0 thì tiền đã chi hết vào coin và khoản lỗ là do giá; nếu lớn thì còn lệnh/khoản chuyển chưa thấy`} />
+              <div className="pt-1 text-[11px] text-slate-400">Top coin chi ròng nhiều nhất: {dr.slice().sort((a, b) => (b.buy - b.sell) - (a.buy - a.sell)).slice(0, 8).map((r) => `${r.sym.replace(/USDT$/, "")} ${fmtUsd(r.buy - r.sell)}${r.truncated ? "*" : ""}`).join(" · ")}</div>
+              <div className="text-[11px] text-slate-400">Coin đã bị sàn gỡ (hết niêm yết) không nằm trong danh sách cặp nên không quét được.</div>
+            </>)}
+          </div>
           {(errs.length > 0 || miss.length > 0) && (
             <div className="space-y-1 pt-2 text-[11.5px] text-amber-700">
               {errs.map((e, i) => <div key={i} className="flex items-start gap-1.5 break-words"><AlertTriangle size={13} className="mt-0.5 shrink-0" /> {e}</div>)}
