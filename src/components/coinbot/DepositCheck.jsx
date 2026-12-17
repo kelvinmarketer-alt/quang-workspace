@@ -48,6 +48,10 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
   const bt = fut?.income?.byType || null;
   const futPnl = bt ? Object.entries(bt).filter(([k]) => k !== "TRANSFER").reduce((s2, [, v]) => s2 + v.sum, 0) : 0; // lãi/lỗ Futures sau phí & funding
   const futTr = bt?.TRANSFER?.sum ?? null; // ròng chuyển vào Futures (+) / ra (−)
+  // Ví khác (Margin, COIN-M, Copy trading…) mà tổng ở trên chưa gồm — lấy từ /asset/wallet/balance
+  const wl = fut?.wallets?.list || null;
+  const otherW = wl ? wl.filter((w) => w.usd > 0.5 && !/^(spot|funding|earn|savings|usd.?s?.?-?m futures|usdⓢ-m futures|usd.-m futures)$/i.test(String(w.wallet).trim()) && !/^usd.{0,3}-m/i.test(String(w.wallet).trim())) : [];
+  const otherSum = otherW.reduce((s2, w) => s2 + w.usd, 0);
   const unexplained = diff - tot.upnl - tot.realized - exitedTotal - futPnl;
   const errs = [ex?.funding?.error && "Funding: " + ex.funding.error, ex?.deposits?.error && "Nạp on-chain: " + ex.deposits.error, ex?.withdrawals?.error && "Rút on-chain: " + ex.withdrawals.error, ex?.cardBuys?.error && "Mua bằng thẻ: " + ex.cardBuys.error, bn?.extraError && "Hàm phụ: " + bn.extraError].filter(Boolean);
   const miss = [...new Set([...dep.miss, ...wd.miss])];
@@ -93,6 +97,16 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
             <Row k="Chưa giải thích được" v={ex2 && bt ? fmtUsdSigned(unexplained) : "…"} tone={!ex2 || !bt || Math.abs(unexplained) < 20 ? "text-slate-500" : "text-amber-700"}
               sub="gồm phí Spot, chênh tỉ giá VND lúc nạp, coin nạp/rút on-chain quy theo giá hôm nay, lệnh Spot với cặp BTC/BNB/ETH, coin bán mà không tìm thấy lệnh" />
           </div>
+          {wl && (
+            <div className="pb-1">
+              <div className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Mọi ví trên Binance (sàn báo)</div>
+              {wl.filter((w) => w.usd > 0.005 || w.active).map((w) => <Row key={w.wallet} k={w.wallet} v={fmtUsd(w.usd)} tone={otherW.includes(w) ? "text-amber-600" : undefined} sub={otherW.includes(w) ? "chưa nằm trong tổng tài sản ở trên" : null} />)}
+              {fut.wallets.coinm?.length > 0 && <Row k="COIN-M Futures" v={fut.wallets.coinm.map((c) => `${fmtNum(c.wallet, 4, 0)} ${c.asset}`).join(" · ")} tone="text-amber-600" />}
+              {fut.wallets.subAccounts > 0 && <Row k="Tài khoản con" v={String(fut.wallets.subAccounts)} tone="text-amber-600" sub="tiền có thể nằm ở tài khoản con" />}
+              {otherSum > 0 && <Row k="Ví khác chưa tính" v={fmtUsd(otherSum)} tone="text-amber-600" bold />}
+              {fut.wallets.error && <div className="pt-1 text-[11.5px] text-amber-700">Không đọc được danh sách ví: {fut.wallets.error}</div>}
+            </div>
+          )}
           {(errs.length > 0 || miss.length > 0) && (
             <div className="space-y-1 pt-2 text-[11.5px] text-amber-700">
               {errs.map((e, i) => <div key={i} className="flex items-start gap-1.5 break-words"><AlertTriangle size={13} className="mt-0.5 shrink-0" /> {e}</div>)}
