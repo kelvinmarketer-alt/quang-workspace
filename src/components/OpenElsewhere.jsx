@@ -23,7 +23,10 @@ export default function OpenElsewhere() {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
     if (!ownerId || !myEmail) return undefined;
-    const ch = supabase.channel(`qws-here-${ownerId}`, { config: { presence: { key: me } } });
+    // 17/12: nối kênh "ai đang mở app" sau 3 giây (trước nối ngay lúc mở → tranh mạng với việc vẽ trang đầu; thông báo này không cần gấp)
+    let ch = null;
+    const timer = setTimeout(() => {
+    ch = supabase.channel(`qws-here-${ownerId}`, { config: { presence: { key: me } } });
     const sync = () => {
       const st = ch.presenceState();
       const list = Object.entries(st).filter(([k]) => k !== me).map(([, v]) => v[0]).filter((p) => p && p.email === myEmail);
@@ -33,7 +36,8 @@ export default function OpenElsewhere() {
     ch.on("presence", { event: "sync" }, sync).subscribe((s) => {
       if (s === "SUBSCRIBED") ch.track({ email: myEmail, dev: devName(), at: Date.now() });
     });
-    return () => { supabase.removeChannel(ch); };
+    }, 3000);
+    return () => { clearTimeout(timer); if (ch) supabase.removeChannel(ch); };
   }, [ownerId, myEmail, me]);
   // 16/12: thông báo tự tắt sau 10 giây (trước nằm đè nội dung tới khi bấm X; trên điện thoại che cả danh sách giao dịch)
   useEffect(() => {
