@@ -214,6 +214,7 @@ export default function CompanyCash() {
           <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Còn lại</div><div className={`mt-0.5 text-base font-extrabold tabular-nums ${net < 0 ? "text-rose-700" : "text-slate-900"}`}>{net < 0 ? "−" : ""}{formatShort(Math.abs(net))}</div></div>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+          {hiddenSum > 0 && <span className="font-semibold text-slate-700">Chi tiêu thật {formatShort(Math.max(0, book.chi - hiddenSum))} · không tính {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)})</span>}
           {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
           {book.fromProject > 0 && <span className="font-semibold text-emerald-700">Thu vào gồm {formatShort(book.fromProject)} đã nhận ghi ở dự án, chưa thấy về TPBank</span>}
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>

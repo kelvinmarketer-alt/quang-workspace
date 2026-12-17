@@ -62,6 +62,7 @@ describe("Trang Quỹ mới (chủ)", () => {
       expect(chip.getAttribute("aria-pressed")).toBe("false");
       expect(screen.getByText("Tổng chi (đã lọc)")).toBeTruthy();
       expect(screen.getByText(/Không tính: Chạy Ads cho khách/)).toBeTruthy();
+      expect(screen.getByText(/Chi tiêu thật .* không tính Chạy Ads cho khách/)).toBeTruthy();
       await act(async () => { fireEvent.click(chip); });
       expect(chip.getAttribute("aria-pressed")).toBe("true");
       expect(screen.queryByText("Tổng chi (đã lọc)")).toBeNull();
