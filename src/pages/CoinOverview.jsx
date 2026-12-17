@@ -57,7 +57,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   // Giá + biến động 24h cho coin trong ví (30 giây/lần khi đang xem)
   // 02/12: nhúng trong tab Tổng quan (noAssets — khối tài sản do Đầu tư vẽ, tự lấy giá) → KHÔNG hỏi giá ở đây (trước gọi trùng mỗi 30s)
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; phản hồi về muộn (lượt cũ) bị bỏ
-  const assets = noAssets ? "" : (bn?.balances || []).map((b) => b.asset).join(",");
+  const assets = noAssets ? "" : [...(bn?.balances || []).map((b) => b.asset), ...(bn?.extra?.funding?.assets || []).map((a) => a.asset)].join(",");
   usePoll((ok) => fetchTickers(assets.split(",")).then((m) => { if (ok() && Object.keys(m).length) setPx((p) => ({ ...p, ...m })); }), 30000, active && !!assets, [assets]);
   // Bot thật (bảng qws_live_bot) — 30 giây/lần. 03/12: lỗi mạng trước đây để "Đang tải…" quay mãi → giờ hiện lỗi + Thử lại
   const reloadRows = usePoll((ok) => supabase.from("qws_live_bot").select("id,data").then(({ data, error }) => {
@@ -78,6 +78,11 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
       if (p == null) { if (priced) noPx.push(a); else missing++; continue; } // đã có giá mà coin này vẫn không có → bỏ qua, không kẹt "Đang tải"
       const v = qty * p; val += v;
       if (!STABLES.has(a) && px[a]?.chg != null) d24 += v - v / (1 + px[a].chg / 100);
+    }
+    for (const f of bn.extra?.funding?.assets || []) { // 18/12: ví Funding cũng tính vào tổng tài sản
+      const a = String(f.asset || "").toUpperCase(), p = STABLES.has(a) ? 1 : px[a]?.price;
+      if (p == null) { if (priced) noPx.push(a); else missing++; continue; }
+      val += (Number(f.qty) || 0) * p;
     }
     const fut = bn.futures ? (Number(bn.futures.wallet) || 0) + (Number(bn.futures.unrealized) || 0) : 0;
     return { total: val + fut, d24, missing, noPx, fut };
@@ -140,7 +145,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
       <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
         {/* Bot thật */}
         <Card className="!p-3 sm:!p-4">
-          <Head icon={Radio} title="Bot thật" onOpen={() => go("live")} badge={st ? <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.mode === "live" ? "TIỀN THẬT" : "TESTNET"}</Badge> : null} />
+          <Head icon={Radio} title="Bot thật" onOpen={() => go("live")} badge={st ? <Badge tone={st.mode === "live" ? "rose" : "sky"}>{st.mode === "live" ? "TIỀN THẬT" : "CHƯA BẬT TIỀN THẬT"}</Badge> : null} />
           {rowsErr && <ErrLine text={`Chưa đọc được bot: ${rowsErr}`} onRetry={reloadRows} stale={!!rows} />}
           {!rows ? (rowsErr ? null : <div className="flex items-center gap-2 py-6 text-[12px] text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang tải…</div>) : !st ? (
             // 03/12: trạng thái trống nói rõ bước tiếp theo (trước chỉ "Bot chưa báo trạng thái.")

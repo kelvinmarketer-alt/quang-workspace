@@ -26,10 +26,16 @@ export async function syncBinance(silent) {
   W = { ...W, syncing: !silent, err: silent ? W.err : "" }; wEmit();
   wP = (async () => {
     try {
-      const { data, error } = await supabase.functions.invoke("qws-binance"); // 04/12: bỏ ?debug=1 (chỉ thêm bản trùng p2pItems/fiatItems)
+      // 18/12 (sếp: hiện cả Spot / Funding + check số nạp): hàm phụ qws-binance-extra đọc ví Funding + nạp/rút on-chain + mua bằng thẻ; chạy SONG SONG, lỗi thì giữ bản cũ — không làm hỏng ví chính
+      const [{ data, error }, ex] = await Promise.all([
+        supabase.functions.invoke("qws-binance"), // 04/12: bỏ ?debug=1 (chỉ thêm bản trùng p2pItems/fiatItems)
+        supabase.functions.invoke("qws-binance-extra").catch((e) => ({ error: e })),
+      ]);
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-      W = { ...W, bn: data || {}, err: "", at: Date.now() };
+      const extra = ex?.data && !ex.data.error ? ex.data : W.bn?.extra || null;
+      const extraError = ex?.error ? String(ex.error.message || ex.error) : ex?.data?.error || null;
+      W = { ...W, bn: { ...(data || {}), extra, extraError: extra ? null : extraError }, err: "", at: Date.now() };
       try { const k = bnKey(); if (k) localStorage.setItem(k, JSON.stringify({ at: W.at, v: W.bn })); } catch { /* đầy bộ nhớ → bỏ qua */ }
     } catch (e) { if (!silent || !W.bn) W = { ...W, err: "Đồng bộ lỗi: " + (e.message || String(e)) }; }
     W = { ...W, syncing: false }; wP = null; wEmit();

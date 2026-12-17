@@ -9,6 +9,7 @@ import { formatVND, fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtNum, fmtPct } from "
 import { useBinance, useUsdVnd, depositInfo } from "../lib/coinShared.js";
 import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
+import DepositCheck from "../components/coinbot/DepositCheck.jsx";
 
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 // Đọc số kiểu VN: phẩy = thập phân ("0,5"); chấm + đúng 3 số = phân cách nghìn ("60.000", "1.234.567");
@@ -251,7 +252,9 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
 
 
   // Giá coin realtime (poll 15s) cho mọi symbol của ví + thủ công
-  const walletAssets = (wallet || []).map((b) => b.asset);
+  const extra = isV2 ? bn?.extra || null : null; // 18/12: ví Funding + nạp/rút on-chain (hàm qws-binance-extra)
+  const fundAssets = extra?.funding?.assets || [];
+  const walletAssets = [...(wallet || []).map((b) => b.asset), ...fundAssets.map((a) => a.asset), ...(extra?.deposits?.items || []).map((x) => x.asset), ...(extra?.withdrawals?.items || []).map((x) => x.asset)];
   const symKey = [...coins.map((c) => c.symbol), ...walletAssets].join(",");
   const loadPrices = async (ok = () => true) => {
     const syms = [...new Set([...coins.map((c) => (c.symbol || "").toUpperCase()), ...walletAssets.map((a) => (a || "").toUpperCase())])]
@@ -344,10 +347,13 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
       if (!r.stable && r.pnl != null) { upnl += r.pnl; upnlCost += r.invested || 0; }
     }
     const futV = fut ? (Number(fut.wallet) || 0) + (Number(fut.unrealized) || 0) : 0;
+    let fund = 0;
+    for (const a of fundAssets) { const p = px(a.asset); if (p == null) { if (priced) noPx.push(a.asset); else missing++; continue; } fund += a.qty * p; }
     let manVal = 0, manPnl = 0, manInv = 0;
     for (const r of manRows) { manVal += r.value || 0; if (r.pnl != null) { manPnl += r.pnl; manInv += r.invested || 0; } }
-    return { spot, earn, d24, fut: futV, binance: spot + earn + futV, upnl, upnlPct: upnlCost > 0 ? (upnl / upnlCost) * 100 : null, realized, fees, missing, noPx, manVal, manPnl, manPct: manInv > 0 ? (manPnl / manInv) * 100 : null };
-  }, [binRows, manRows, fut, prices]);
+    return { spot, earn, d24, fut: futV, fund, binance: spot + earn + futV + fund, upnl, upnlPct: upnlCost > 0 ? (upnl / upnlCost) * 100 : null, realized, fees, missing, noPx, manVal, manPnl, manPct: manInv > 0 ? (manPnl / manInv) * 100 : null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [binRows, manRows, fut, prices, fundAssets]);
 
   // So với tiền VND đã nạp (P2P + fiat) — CHỈ tài sản Binance, không gồm coin nhập tay
   const hasDep = depVnd > 0 && tot.missing === 0;
@@ -418,12 +424,13 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
           {isOwner && <button onClick={() => { syncBinance(); loadPrices(); }} disabled={syncing} className="flex shrink-0 items-center gap-1.5 rounded-xl border border-white/30 px-3 py-2 text-xs font-bold text-white hover:bg-white/10 disabled:opacity-50"><RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> {syncing ? "…" : "Làm mới"}</button>}
         </div>
         {isOwner && (
-          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+          <div className={`mt-3 grid gap-1.5 sm:gap-2 ${extra?.funding && !extra.funding.error ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
             <HeadChip label="Spot" hint="bạn tự quản lý" value={fmtUsd(tot.spot)} />
             <HeadChip label="Earn" hint="gửi sinh lời" value={isV2 ? fmtUsd(tot.earn) : "—"} sub={!isV2 && bn ? "cần cập nhật hàm" : bn?.earnError && !bn?.earn ? "không đọc được" : null} />
             <HeadChip label="Futures" hint="ví bot giao dịch" value={fut ? fmtUsd(tot.fut) : "—"}
               sub={fut ? `chưa chốt ${fmtUsdSigned(fut.unrealized)}` : bn?.futuresError ? "không đọc được" : !isV2 && bn ? "cần cập nhật hàm" : null}
               subTone={fut ? (Number(fut.unrealized) >= 0 ? "text-emerald-300" : "text-rose-300") : undefined} />
+            {extra?.funding && !extra.funding.error && <HeadChip label="Funding" hint="ví nạp/P2P" value={fmtUsd(tot.fund)} sub={fundAssets.length ? fundAssets.slice(0, 2).map((a) => `${fmtNum(a.qty, 2, 0)} ${a.asset}`).join(" · ") : "trống"} />}
           </div>
         )}
         {isOwner && manRows.length > 0 && (
@@ -435,6 +442,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         )}
         <div className="mt-3 text-[11px] text-amber-100/70">Giá cập nhật mỗi 15s{isOwner ? " · ví mỗi 5 phút" : ""} · tỉ giá {fmtNum(vnd, 0)} đ/$ (tự động)</div>
       </div>
+      {isOwner && bn && isV2 && tot.missing === 0 && <div className="px-3 sm:px-0"><DepositCheck bn={bn} tot={tot} vnd={vnd} depVnd={depVnd} px={px} fundVal={tot.fund} /></div>}
       {slot}
       {slot && <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">Danh mục &amp; lãi/lỗ chi tiết</div>}
 
