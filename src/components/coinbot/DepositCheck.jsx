@@ -1,9 +1,10 @@
 // 18/12 (sếp: "check lại số tiền nạp, tôi thấy đang sai số liệu"): bảng ĐỐI CHIẾU tiền bỏ vào Binance ↔ tài sản hiện có.
 // Nguồn: qws-binance (P2P + fiat, Spot/Earn/Futures) + qws-binance-extra (Funding, nạp/rút coin on-chain, mua bằng thẻ). Chỉ đọc.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, AlertTriangle } from "lucide-react";
 import { Card } from "../ui.jsx";
 import { formatVND, fmtUsd, fmtUsdSigned, fmtNum } from "../../lib/format.js";
+import { supabase } from "../../lib/supabase.js";
 
 const STABLE = new Set(["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI"]);
 const dShort = (t) => (t ? new Date(t + 7 * 3600000).toISOString().slice(0, 10).split("-").reverse().join("/") : "—");
@@ -14,8 +15,19 @@ const Row = ({ k, v, sub, tone, bold }) => (
   </div>
 );
 
-export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal }) {
+export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [] }) {
   const [open, setOpen] = useState(false);
+  // Lãi/lỗ coin ĐÃ BÁN HẾT (qws-binance chỉ tính coin còn giữ): hỏi hàm phụ 1 lần khi mở bảng, nhớ trong phiên
+  const [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
+  useEffect(() => {
+    if (!open || ex2 || ex2Busy || !bn?.extra) return;
+    setEx2Busy(true);
+    supabase.functions.invoke("qws-binance-extra", { body: { action: "exited", held } })
+      .then(({ data, error }) => { if (error || data?.error) setEx2Err(String(error?.message || data?.error)); else setEx2(data?.exited || null); })
+      .catch((e) => setEx2Err(String(e?.message || e)))
+      .finally(() => setEx2Busy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, !!bn?.extra]);
   const ex = bn?.extra || null;
   const usdOf = (asset, qty) => { const a = String(asset || "").toUpperCase(); if (STABLE.has(a)) return qty; const p = px(a); return p == null ? null : qty * p; };
   const sumItems = (items, f) => { let v = 0, miss = []; for (const x of items || []) { const u = f(x); if (u == null) { miss.push(x.asset || x.crypto); continue; } v += u; } return { v, miss: [...new Set(miss)] }; };
@@ -29,7 +41,8 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal }) {
   const inUsd = vndUsd + card + dep.v - wd.v;
   const now = tot.binance;
   const diff = now - inUsd;
-  const unexplained = diff - tot.upnl - tot.realized;
+  const exitedTotal = ex2 ? ex2.total : 0;
+  const unexplained = diff - tot.upnl - tot.realized - exitedTotal;
   const errs = [ex?.funding?.error && "Funding: " + ex.funding.error, ex?.deposits?.error && "Nạp on-chain: " + ex.deposits.error, ex?.withdrawals?.error && "Rút on-chain: " + ex.withdrawals.error, ex?.cardBuys?.error && "Mua bằng thẻ: " + ex.cardBuys.error, bn?.extraError && "Hàm phụ: " + bn.extraError].filter(Boolean);
   const miss = [...new Set([...dep.miss, ...wd.miss])];
   const p2pItems = bn?.deposited?.p2pItems || [];
@@ -67,8 +80,10 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal }) {
             <Row k="Tài sản − vốn bỏ vào" v={`${fmtUsdSigned(diff)}`} tone={diff >= 0 ? "text-emerald-600" : "text-rose-600"} bold />
             <Row k="Lãi/lỗ đang giữ (Spot, giá nay − giá vốn)" v={fmtUsdSigned(tot.upnl)} tone={tot.upnl >= 0 ? "text-emerald-600" : "text-rose-600"} />
             <Row k="Lãi đã chốt (chỉ coin còn đang giữ)" v={fmtUsdSigned(tot.realized)} tone={tot.realized >= 0 ? "text-emerald-600" : "text-rose-600"} />
-            <Row k="Chưa giải thích được" v={fmtUsdSigned(unexplained)} tone={Math.abs(unexplained) < 20 ? "text-slate-500" : "text-amber-700"}
-              sub="gồm lãi/lỗ coin đã bán hết (app chỉ tính giá vốn cho coin còn giữ), lãi/lỗ Futures của bot, phí, chênh tỉ giá VND lúc nạp" />
+            <Row k="Lãi/lỗ coin đã bán hết" v={ex2 ? fmtUsdSigned(exitedTotal) : ex2Err ? "lỗi" : "đang tính…"} tone={ex2 ? (exitedTotal >= 0 ? "text-emerald-600" : "text-rose-600") : "text-slate-400"}
+              sub={ex2 ? `${ex2.rows.length} coin có lệnh (quét ${ex2.scanned} mã)${ex2.rows.length ? ": " + ex2.rows.slice(0, 4).map((r) => `${r.asset} ${fmtUsdSigned(r.realized)}`).join(" · ") : ""}` : ex2Err || "quét lịch sử lệnh Spot + Convert của các coin không còn giữ"} />
+            <Row k="Chưa giải thích được" v={ex2 ? fmtUsdSigned(unexplained) : "…"} tone={!ex2 || Math.abs(unexplained) < 20 ? "text-slate-500" : "text-amber-700"}
+              sub="gồm lãi/lỗ Futures của bot, phí, chênh tỉ giá VND lúc nạp, giá coin nạp on-chain tính theo giá hôm nay, và coin bán mà không tìm thấy lệnh" />
           </div>
           {(errs.length > 0 || miss.length > 0) && (
             <div className="space-y-1 pt-2 text-[11.5px] text-amber-700">
