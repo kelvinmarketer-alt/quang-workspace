@@ -18,10 +18,12 @@ const Row = ({ k, v, sub, tone, bold }) => (
 export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held = [] }) {
   const [open, setOpen] = useState(false);
   // Lãi/lỗ coin ĐÃ BÁN HẾT (qws-binance chỉ tính coin còn giữ): hỏi hàm phụ 1 lần khi mở bảng, nhớ trong phiên
-  const [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
+  const [fut, setFut] = useState(null), [futErr, setFutErr] = useState(""), [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
   useEffect(() => {
     if (!open || ex2 || ex2Busy || !bn?.extra) return;
     setEx2Busy(true);
+    // Futures: lãi/lỗ đã chốt + phí + funding + chuyển ra/vào (kể cả lệnh tay ngoài bot) — hàm riêng qws-binance-fut
+    supabase.functions.invoke("qws-binance-fut").then(({ data, error }) => { if (error || data?.error) setFutErr(String(error?.message || data?.error)); else setFut(data); }).catch((e) => setFutErr(String(e?.message || e)));
     supabase.functions.invoke("qws-binance-extra", { body: { action: "exited", held } })
       .then(({ data, error }) => { if (error || data?.error) setEx2Err(String(error?.message || data?.error)); else setEx2(data?.exited || null); })
       .catch((e) => setEx2Err(String(e?.message || e)))
@@ -43,7 +45,10 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
   const now = tot.binance;
   const diff = now - inUsd;
   const exitedTotal = ex2 ? ex2.total : 0;
-  const unexplained = diff - tot.upnl - tot.realized - exitedTotal;
+  const bt = fut?.income?.byType || null;
+  const futPnl = bt ? Object.entries(bt).filter(([k]) => k !== "TRANSFER").reduce((s2, [, v]) => s2 + v.sum, 0) : 0; // lãi/lỗ Futures sau phí & funding
+  const futTr = bt?.TRANSFER?.sum ?? null; // ròng chuyển vào Futures (+) / ra (−)
+  const unexplained = diff - tot.upnl - tot.realized - exitedTotal - futPnl;
   const errs = [ex?.funding?.error && "Funding: " + ex.funding.error, ex?.deposits?.error && "Nạp on-chain: " + ex.deposits.error, ex?.withdrawals?.error && "Rút on-chain: " + ex.withdrawals.error, ex?.cardBuys?.error && "Mua bằng thẻ: " + ex.cardBuys.error, bn?.extraError && "Hàm phụ: " + bn.extraError].filter(Boolean);
   const miss = [...new Set([...dep.miss, ...wd.miss])];
   const p2pItems = bn?.deposited?.p2pItems || [];
@@ -83,8 +88,10 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
             <Row k="Lãi đã chốt (chỉ coin còn đang giữ)" v={fmtUsdSigned(tot.realized)} tone={tot.realized >= 0 ? "text-emerald-600" : "text-rose-600"} />
             <Row k="Lãi/lỗ coin đã bán hết" v={ex2 ? fmtUsdSigned(exitedTotal) : ex2Err ? "lỗi" : "đang tính…"} tone={ex2 ? (exitedTotal >= 0 ? "text-emerald-600" : "text-rose-600") : "text-slate-400"}
               sub={ex2 ? `${ex2.rows.length} coin có lệnh (quét ${ex2.scanned} mã)${ex2.rows.length ? ": " + ex2.rows.slice(0, 4).map((r) => `${r.asset} ${fmtUsdSigned(r.realized)}`).join(" · ") : ""}` : ex2Err || "quét lịch sử lệnh Spot + Convert của các coin không còn giữ"} />
-            <Row k="Chưa giải thích được" v={ex2 ? fmtUsdSigned(unexplained) : "…"} tone={!ex2 || Math.abs(unexplained) < 20 ? "text-slate-500" : "text-amber-700"}
-              sub="gồm lãi/lỗ Futures của bot, phí, chênh tỉ giá VND lúc nạp, giá coin nạp on-chain tính theo giá hôm nay, và coin bán mà không tìm thấy lệnh" />
+            <Row k="Lãi/lỗ Futures (đã chốt, sau phí + funding)" v={bt ? fmtUsdSigned(futPnl) : futErr ? "lỗi" : "đang tính…"} tone={bt ? (futPnl >= 0 ? "text-emerald-600" : "text-rose-600") : "text-slate-400"}
+              sub={bt ? `${["REALIZED_PNL", "COMMISSION", "FUNDING_FEE"].filter((k) => bt[k]).map((k) => `${{ REALIZED_PNL: "chốt", COMMISSION: "phí", FUNDING_FEE: "funding" }[k]} ${fmtUsdSigned(bt[k].sum)}`).join(" · ")}${futTr != null ? ` · chuyển ròng vào Futures ${fmtUsdSigned(futTr)}` : ""}${fut.income.truncated ? " · có thể thiếu (nhiều lệnh)" : ""}${fut.income.okWins < fut.income.wins ? ` · đọc được ${fut.income.okWins}/${fut.income.wins} tháng` : ""}` : futErr || "đọc lịch sử thu nhập Futures của sàn"} />
+            <Row k="Chưa giải thích được" v={ex2 && bt ? fmtUsdSigned(unexplained) : "…"} tone={!ex2 || !bt || Math.abs(unexplained) < 20 ? "text-slate-500" : "text-amber-700"}
+              sub="gồm phí Spot, chênh tỉ giá VND lúc nạp, coin nạp/rút on-chain quy theo giá hôm nay, lệnh Spot với cặp BTC/BNB/ETH, coin bán mà không tìm thấy lệnh" />
           </div>
           {(errs.length > 0 || miss.length > 0) && (
             <div className="space-y-1 pt-2 text-[11.5px] text-amber-700">
