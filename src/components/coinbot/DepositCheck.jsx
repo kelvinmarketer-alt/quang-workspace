@@ -35,7 +35,8 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
   const dep = sumItems((ex?.deposits?.items || []).filter((x) => !x.internal), (x) => usdOf(x.asset, x.amount));
   const depInt = sumItems((ex?.deposits?.items || []).filter((x) => x.internal), (x) => usdOf(x.asset, x.amount));
   const wd = sumItems(ex?.withdrawals?.items || [], (x) => usdOf(x.asset, x.amount + (x.fee || 0)));
-  const card = (ex?.cardBuys?.items || []).reduce((s, x) => s + (x.fiat === "VND" ? x.amount / vnd : x.fiat === "USD" ? x.amount : 0), 0);
+  const cardVnd = (ex?.cardBuys?.items || []).filter((x) => x.fiat === "VND");
+  const card = (ex?.cardBuys?.items || []).reduce((s, x) => s + (x.fiat === "USD" ? x.amount : 0), 0); // thẻ VND đã nằm trong sổ nạp VND (depVnd) → không cộng lại
   const cardOther = [...new Set((ex?.cardBuys?.items || []).filter((x) => x.fiat !== "VND" && x.fiat !== "USD").map((x) => x.fiat))];
   const vndUsd = depVnd / vnd;
   const inUsd = vndUsd + card + dep.v - wd.v;
@@ -60,8 +61,8 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
           {!ex && <div className="py-2 text-[12px] text-amber-700">Chưa đọc được Funding / nạp on-chain{bn?.extraError ? ` (${bn.extraError})` : ""} — bảng dưới chỉ có P2P + fiat.</div>}
           <div className="pb-1">
             <div className="py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-400">Tiền đã bỏ vào</div>
-            <Row k="VND qua P2P / chuyển khoản (đã trừ bán)" v={formatVND(depVnd)} sub={`≈ ${fmtUsd(vndUsd)} theo tỉ giá hiện tại ${fmtNum(vnd, 0)} đ/$ · ${p2pItems.length} lệnh P2P gần nhất${lastP2p ? ` · lệnh mới nhất ${dShort(lastP2p)}` : ""}`} />
-            {ex && <Row k="Mua coin bằng thẻ" v={fmtUsd(card)} sub={`${(ex.cardBuys?.items || []).length} lệnh${cardOther.length ? ` · còn tiền ${cardOther.join(", ")} chưa quy đổi` : ""}`} />}
+            <Row k="VND qua P2P + thẻ (đã trừ bán)" v={formatVND(depVnd)} sub={`≈ ${fmtUsd(vndUsd)} theo tỉ giá hiện tại ${fmtNum(vnd, 0)} đ/$ · ${p2pItems.length} lệnh P2P gần nhất${lastP2p ? ` (mới nhất ${dShort(lastP2p)})` : ""}${cardVnd.length ? ` · gồm ${cardVnd.length} lệnh mua bằng thẻ ${formatVND(cardVnd.reduce((s, x) => s + x.amount, 0))}` : ""}`} />
+            {ex && card > 0 && <Row k="Mua coin bằng thẻ (USD)" v={fmtUsd(card)} sub={cardOther.length ? `còn tiền ${cardOther.join(", ")} chưa quy đổi` : null} />}
             {ex && <Row k="Coin nạp từ ví ngoài (on-chain)" v={fmtUsd(dep.v)} sub={`${(ex.deposits?.items || []).filter((x) => !x.internal).length} lần · quy theo giá hôm nay (ước tính)`} />}
             {ex && depInt.v > 0 && <Row k="Nhận nội bộ (Binance Pay / tài khoản khác)" v={fmtUsd(depInt.v)} sub="không cộng vào vốn bỏ vào" />}
             {ex && <Row k="Trừ: rút coin ra ví ngoài" v={"−" + fmtUsd(wd.v)} sub={`${(ex.withdrawals?.items || []).length} lần · gồm phí`} />}

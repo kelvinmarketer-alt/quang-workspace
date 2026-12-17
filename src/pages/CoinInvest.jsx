@@ -292,6 +292,8 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
     const p2p = d.p2pItems || data?.depositItems?.p2p || [], fiat = d.fiatItems || data?.depositItems?.fiat || [];
     for (const x of p2p) { const vndAmt = Number(x.vnd ?? x.totalPrice) || 0; if (!vndAmt || (x.fiat && x.fiat !== "VND")) continue; const k = `${x.t}|${x.date}|${vndAmt}`; if (!ledger.items?.[k]) add[k] = { t: x.t, vnd: vndAmt, date: x.date }; }
     for (const x of fiat) { if (x.fiat !== "VND" || !x.amount) continue; const k = `FIAT|${x.date}|${x.amount}`; if (!ledger.items?.[k]) add[k] = { t: "FIAT", vnd: Number(x.amount), date: x.date }; }
+    // 18/12: mua coin bằng THẺ / chuyển khoản VND (fiat/payments) cũng là tiền bỏ vào — trước đây không vào sổ nên "đã nạp" thiếu (vd 2 lệnh 5 triệu 04/12 + 08/12)
+    for (const x of data?.extra?.cardBuys?.items || []) { if (x.fiat !== "VND" || !x.amount || !x.time) continue; const k = `CARD|${x.time}|${x.amount}`; if (!ledger.items?.[k]) add[k] = { t: "BUY", vnd: Number(x.amount), date: x.time, src: "card" }; }
     if (Object.keys(add).length) setSettings({ coinDeposits: { ...ledger, items: { ...(ledger.items || {}), ...add } } });
   };
   // "đã nạp" TỪ NGÀY (mặc định = toàn bộ sổ) — tính trong depositInfo (dùng chung với tab Tổng quan)
