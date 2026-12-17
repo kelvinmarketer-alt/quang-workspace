@@ -44,6 +44,19 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
       setDeep({ busy: false, done: total, total, rows, conv, err: "" });
     } catch (e) { setDeep((d) => ({ ...(d || {}), busy: false, err: String(e?.message || e) })); }
   };
+  // Lãi/lỗ coin ĐÃ BÁN HẾT (qws-binance chỉ tính coin còn giữ): hỏi hàm phụ 1 lần khi mở bảng, nhớ trong phiên
+  const [fut, setFut] = useState(null), [futErr, setFutErr] = useState(""), [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
+  useEffect(() => {
+    if (!open || ex2 || ex2Busy || !bn?.extra) return;
+    setEx2Busy(true);
+    // Futures: lãi/lỗ đã chốt + phí + funding + chuyển ra/vào (kể cả lệnh tay ngoài bot) — hàm riêng qws-binance-fut
+    supabase.functions.invoke("qws-binance-fut").then(({ data, error }) => { if (error || data?.error) setFutErr(String(error?.message || data?.error)); else setFut(data); }).catch((e) => setFutErr(String(e?.message || e)));
+    supabase.functions.invoke("qws-binance-extra", { body: { action: "exited", held } })
+      .then(({ data, error }) => { if (error || data?.error) setEx2Err(String(error?.message || data?.error)); else setEx2(data?.exited || null); })
+      .catch((e) => setEx2Err(String(e?.message || e)))
+      .finally(() => setEx2Busy(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, !!bn?.extra]);
   const ex = bn?.extra || null;
   const usdOf = (asset, qty) => { const a = String(asset || "").toUpperCase(); if (STABLE.has(a)) return qty; const p = px(a); return p == null ? null : qty * p; };
   const sumItems = (items, f) => { let v = 0, miss = []; for (const x of items || []) { const u = f(x); if (u == null) { miss.push(x.asset || x.crypto); continue; } v += u; } return { v, miss: [...new Set(miss)] }; };
