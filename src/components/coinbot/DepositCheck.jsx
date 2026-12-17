@@ -105,6 +105,13 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
             {ex && <Row k="Coin nạp từ ví ngoài (on-chain)" v={fmtUsd(dep.v)} sub={`${(ex.deposits?.items || []).filter((x) => !x.internal).length} lần · quy theo giá hôm nay (ước tính)`} />}
             {ex && depInt.v > 0 && <Row k="Nhận nội bộ (Binance Pay / tài khoản khác)" v={fmtUsd(depInt.v)} sub="không cộng vào vốn bỏ vào" />}
             {ex && <Row k="Trừ: rút coin ra ví ngoài" v={"−" + fmtUsd(wd.v)} sub={`${(ex.withdrawals?.items || []).length} lần · gồm phí`} />}
+            {ex && ((ex.deposits?.items || []).length > 0 || (ex.withdrawals?.items || []).length > 0) && (
+              <div className="pb-1 text-[11px] leading-relaxed text-slate-400">
+                {[...(ex.deposits?.items || []).map((x) => ({ ...x, dir: x.internal ? "Nhận nội bộ" : "Nạp" })), ...(ex.withdrawals?.items || []).map((x) => ({ ...x, dir: "Rút" }))]
+                  .sort((a, b) => (a.time || 0) - (b.time || 0))
+                  .map((x, i) => { const u = usdOf(x.asset, x.amount + (x.dir === "Rút" ? x.fee || 0 : 0)); return <div key={i}>{dShort(x.time)} · {x.dir} {fmtNum(x.amount, 4)} {x.asset}{u != null ? ` ≈ ${fmtUsd(u)} (giá nay)` : ""}</div>; })}
+              </div>
+            )}
             <Row k="Tổng vốn bỏ vào" v={fmtUsd(inUsd)} bold />
           </div>
           <div className="pb-1">
