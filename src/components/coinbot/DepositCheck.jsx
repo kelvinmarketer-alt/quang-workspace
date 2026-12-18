@@ -47,16 +47,16 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
   // Lãi/lỗ coin ĐÃ BÁN HẾT (qws-binance chỉ tính coin còn giữ): hỏi hàm phụ 1 lần khi mở bảng, nhớ trong phiên
   const [fut, setFut] = useState(null), [futErr, setFutErr] = useState(""), [ex2, setEx2] = useState(null), [ex2Err, setEx2Err] = useState(""), [ex2Busy, setEx2Busy] = useState(false);
   useEffect(() => {
-    if (!open || ex2 || ex2Busy || !bn?.extra) return;
+    if (!open || (ex2 && (ex2.since || 0) === (fromTs || 0)) || ex2Busy || !bn?.extra) return;
     setEx2Busy(true);
     // Futures: lãi/lỗ đã chốt + phí + funding + chuyển ra/vào (kể cả lệnh tay ngoài bot) — hàm riêng qws-binance-fut
     supabase.functions.invoke("qws-binance-fut").then(({ data, error }) => { if (error || data?.error) setFutErr(String(error?.message || data?.error)); else setFut(data); }).catch((e) => setFutErr(String(e?.message || e)));
-    supabase.functions.invoke("qws-binance-extra", { body: { action: "exited", held } })
+    supabase.functions.invoke("qws-binance-extra", { body: { action: "exited", held, since: fromTs || 0 } })
       .then(({ data, error }) => { if (error || data?.error) setEx2Err(String(error?.message || data?.error)); else setEx2(data?.exited || null); })
       .catch((e) => setEx2Err(String(e?.message || e)))
       .finally(() => setEx2Busy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, !!bn?.extra]);
+  }, [open, !!bn?.extra, fromTs]);
   // "Tính từ ngày" (sếp đặt ở ô Sửa cạnh "đã nạp"): nạp/rút on-chain + mua thẻ cũng chỉ tính từ ngày đó, cho khớp với "đã nạp" P2P
   const exRaw = bn?.extra || null;
   const inRange = (x) => !fromTs || (x.time || 0) >= fromTs;
