@@ -281,7 +281,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                       <button onClick={() => setBalEdit({ tail: a.tail, value: a.balance ?? "" })} className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-500 hover:underline"><Wallet size={11} /> Cập nhật số dư</button>
                       {a.kind === "main" && <button onClick={() => setTxImg({ tail: a.tail })} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-500 hover:underline"><Plus size={11} /> Giao dịch</button>}
-                      {a.kind !== "main" && <button onClick={() => hideFund(a)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-rose-500 hover:underline"><Trash2 size={11} /> Ẩn quỹ</button>}
+                      {(a.kind !== "main" || isMomo(a) || !a.last) && <button onClick={() => hideFund(a)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-rose-500 hover:underline"><Trash2 size={11} /> Ẩn quỹ</button>}
                     </div>
                   )}
                 </div>
