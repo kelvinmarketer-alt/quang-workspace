@@ -8,7 +8,8 @@ import { useInvestTotal, useUsdVnd } from "../lib/coinShared.js";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { fmtUsd } from "../lib/format.js";
 import { vnMonth, vnToday } from "../lib/vnTime.js";
-import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo, bankName } from "../lib/bank.js";
+import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo, bankName, MOMO, nextMomoTail, saveAccount, saveBalanceSnapshot } from "../lib/bank.js";
+import MomoAddModal from "../components/funds/MomoAddModal.jsx";
 import { diffPatch, pctParts, toAmount } from "../lib/financeUtil.js";
 
 // TÀI SẢN (13/11/2026, sếp: "báo cáo tổng quan tài sản, tôi nhập vào và cộng cả tiền đầu tư → ra tổng tài sản").
@@ -154,6 +155,32 @@ export default function Assets() {
   const S = useMemo(() => assetSummary(assets, investVnd, fundsVnd), [assets, investVnd, fundsVnd]);
   const [modal, setModal] = useState(null);
   const [openLog, setOpenLog] = useState(null); // khoản đang xem lịch sử thay đổi
+  // 20/12 (sếp: "mấy quỹ tiết kiệm thêm vào không sửa lại được à"): sửa tên / số dư, ẩn, thêm quỹ ngay tại đây (trước chỉ sửa được ở tab Quỹ)
+  const [fundEdit, setFundEdit] = useState(null); // { tail, name, value }
+  const [momoAdd, setMomoAdd] = useState(false);
+  const saveFund = async () => {
+    const e = fundEdit; if (!e) return;
+    const cur = (bank.data?.accounts || []).find((a) => a.tail === e.tail) || null;
+    const name = e.name.trim(), n = num(e.value);
+    setFundEdit(null);
+    try {
+      if (name && name !== (cur?.name || "")) await saveAccount(e.tail, { name });
+      if (e.value !== "" && n !== Math.round(Number(e.cur) || 0)) await saveBalanceSnapshot(e.tail, n, new Date().toISOString(), "sửa tay", {}, cur);
+      setToast?.({ text: "Đã lưu quỹ" });
+    } catch (err) { setToast?.({ text: "Chưa lưu được quỹ: " + (err?.message || err) }); }
+    bank.reload();
+  };
+  const hideFund = async (f) => {
+    if (!(await ask(`Ẩn quỹ "${f.name}" khỏi danh sách? Số dư quỹ này cũng thôi cộng vào tổng tài sản.`, { danger: true, ok: "Ẩn quỹ" }))) return;
+    try { await saveAccount(f.tail, { hidden: true }); setToast?.({ text: `Đã ẩn quỹ "${f.name}"` }); } catch (err) { setToast?.({ text: "Chưa ẩn được: " + (err?.message || err) }); }
+    bank.reload();
+  };
+  const addFund = async ({ name, balance }) => {
+    const tail = nextMomoTail(bank.data?.accounts), at = new Date().toISOString();
+    const extra = { bank: MOMO, name, kind: "group", sort: 30 + (bank.accounts || []).filter(isMomo).length };
+    try { await saveBalanceSnapshot(tail, balance, at, "nhập tay", extra, null); setToast?.({ text: `Đã thêm quỹ "${name}"` }); } catch (err) { setToast?.({ text: "Chưa thêm được quỹ: " + (err?.message || err) }); }
+    bank.reload();
+  };
 
   // 07/12: sếp yêu cầu bỏ các khoản "Ngân hàng / tiết kiệm" đã nhập tay (nay lấy từ quỹ). Chỉ dọn SAU khi đã đọc xong số dư quỹ,
   // để tổng không tụt giữa chừng. Tên + số tiền cũ ghi trong thông báo.
@@ -242,14 +269,26 @@ export default function Assets() {
           <div className="py-2 text-sm text-slate-400">Chưa có quỹ nào có số dư. Vào tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> để cập nhật số dư hoặc thêm quỹ MoMo.</div>
         ) : (
           <div className="space-y-1.5">
-            {funds.map((f) => (
+            {funds.map((f) => (fundEdit?.tail === f.tail ? (
+              <form key={f.tail} className="space-y-1.5 rounded-xl bg-slate-50 p-2" onSubmit={(e) => { e.preventDefault(); saveFund(); }}>
+                <input id={`fund-name-${f.tail}`} aria-label="Tên quỹ" value={fundEdit.name} onChange={(e) => setFundEdit({ ...fundEdit, name: e.target.value })} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-bold" />
+                <div className="flex items-center gap-1.5">
+                  <label className="min-w-0 flex-1"><span className="sr-only">Số dư hiện tại</span><MoneyInput value={fundEdit.value} onChange={(v) => setFundEdit({ ...fundEdit, value: v })} autoFocus placeholder="Số dư hiện tại" className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm font-bold" /></label>
+                  <button type="submit" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-bold text-white">Lưu</button>
+                  <button type="button" onClick={() => setFundEdit(null)} className="rounded-lg bg-slate-200 px-3 py-1.5 text-[12px] font-bold text-slate-600">Huỷ</button>
+                </div>
+              </form>
+            ) : (
               <div key={f.tail} className="flex items-baseline gap-2 text-sm">
                 <span className="min-w-0 flex-1 truncate font-semibold text-slate-700">{f.name}<span className="ml-1.5 text-[11px] font-normal text-slate-400">{isMomo(f) ? "MoMo" : `${bankName(f)} ••${f.tail}`}</span></span>
                 <span className="shrink-0 tabular-nums font-bold text-slate-800">{formatVND(Math.round(f.balance))}</span>
+                <button type="button" onClick={() => setFundEdit({ tail: f.tail, name: f.name, value: Math.round(f.balance), cur: f.balance })} aria-label={`Sửa quỹ ${f.name}`} title="Sửa tên / số dư" className="shrink-0 self-center rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={13} /></button>
+                {f.kind !== "main" && <button type="button" onClick={() => hideFund(f)} aria-label={`Ẩn quỹ ${f.name}`} title="Ẩn quỹ (thôi cộng vào tài sản)" className="shrink-0 self-center rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"><Trash2 size={13} /></button>}
               </div>
-            ))}
+            )))}
+            <button type="button" onClick={() => setMomoAdd(true)} className="inline-flex items-center gap-1 text-[12px] font-bold text-indigo-600 hover:underline"><Plus size={12} /> Thêm quỹ tiết kiệm</button>
             <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-sm font-extrabold text-slate-700">Cộng vào tổng tài sản</span><b className="tabular-nums text-sky-600">{formatVND(fundsVnd)}</b></div>
-            <p className="text-[11px] leading-relaxed text-slate-400">Lấy từ số dư các quỹ ở tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> (tài khoản thanh toán, quỹ nhóm, quỹ MoMo, quỹ thành viên). Đổi số dư ở tab Quỹ thì ở đây tự đổi theo.</p>
+            <p className="text-[11px] leading-relaxed text-slate-400">Bấm bút chì để sửa tên / số dư ngay tại đây; thùng rác để ẩn quỹ. Số liệu dùng chung với tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> (sửa bên nào, bên kia tự đổi).</p>
           </div>
         )}
       </Card>
@@ -361,6 +400,7 @@ export default function Assets() {
       )}
       <p className="px-1 text-[11px] leading-relaxed text-slate-400">Giá trị nhà đất, xe, vàng là số anh tự nhập — nhớ sửa khi giá thay đổi. Tiền đầu tư Coin tính theo giá Binance lúc mở trang. Tiền ngân hàng / tiết kiệm lấy tự động từ các quỹ cá nhân (Techcombank + MoMo). Quỹ phân bổ lợi nhuận trong Kế toán là phần chia lợi nhuận (nằm sẵn trong tài khoản ngân hàng) nên không cộng thêm để tránh tính trùng.</p>
 
+      {momoAdd && <MomoAddModal existing={(bank.accounts || []).map((a) => a.name)} onClose={() => setMomoAdd(false)} onSave={addFund} />}
       {modal && <AssetModal initial={modal.id || modal.name ? modal : null} assets={assets} onClose={() => setModal(null)} onSave={saveModal} />}
     </div>
   );
