@@ -232,6 +232,14 @@ export function loadBankCached(days = 120, { force = false, maxAge = 60_000, now
   bankCache = entry;
   return entry.promise;
 }
+// 22/12: "Chọn nhiều" ở Cần anh gán → ghi 1 lệnh cho cả loạt (không gọi lần lượt từng dòng)
+export async function setTxCatMany(ids, cat) {
+  if (!ids.length) return;
+  invalidateBankCache();
+  const { error } = await supabase.from("qws_bank_tx").update({ cat: cat || null, status: "done", handled_at: new Date().toISOString() }).in("id", ids);
+  invalidateBankCache();
+  if (error) throw new Error(error.message);
+}
 export async function setTxCat(id, cat) {
   invalidateBankCache();
   const { error } = await supabase.from("qws_bank_tx").update({ cat: cat || null, status: "done", handled_at: new Date().toISOString() }).eq("id", id);

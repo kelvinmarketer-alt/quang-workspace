@@ -1,5 +1,6 @@
 import { Activity, AlertTriangle, Bell, Bot, Brain, History, Info, Loader2, Play, Radio, RefreshCw, ShieldAlert, Square, Trash2 } from "lucide-react";
 import { Badge, Card } from "../components/ui.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
 import BotSignalBoard from "../components/BotSignalBoard.jsx";
 import InfoTip from "../components/InfoTip.jsx";
 import { MIN_RR, TFS, cfgOf, finalize } from "../lib/paperBot.js";
@@ -42,7 +43,7 @@ const isBP = (c) => BP_COINS2.every((x) => c.coins.includes(x)) && c.sw?.brkAtr 
 const bpCfg = (raw = {}) => { const b = cfgOf({ cfg: raw }); return { ...raw, coins: [...new Set([...b.coins, ...BP_COINS2])], riskPct: 1.5, riskByCoin: Object.fromEntries(BP_COINS2.map((c) => [c, 0.75])), maxOpen: 15, sw: { ...(raw.sw || {}), partFrac: 0.2, brkAtr: 0.5 } }; };
 
 export default function CoinBot({ active: visible = true }) {
-  const { settings = {}, setSettings, isOwner, perms = [], myEmail } = useData();
+  const { settings = {}, setSettings, isOwner, ownerPending, perms = [], myEmail } = useData();
   const follow = useLiveFollow();
   // Nhật ký thay đổi luật (21/10): mỗi lần tắt/bật cặp, khung, sửa cặp, phiên mới, dừng → ghi ai đổi, lúc nào, kèm số liệu LÚC ĐỔI
   // để sau đối chiếu "sau khi đổi" tốt lên hay xấu đi. Giữ 100 dòng gần nhất (settings.paperBotLog).
@@ -240,6 +241,7 @@ export default function CoinBot({ active: visible = true }) {
     return ev.sort((a, b) => b.t - a.t).slice(0, 12);
   }, [P]);
 
+  if (ownerPending) return <OwnerWait />;
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Demo tự động.</div></Card>;
   if (!isOwner && !session) return <Card><div className="py-8 text-center text-sm text-slate-500">Chủ workspace chưa tạo phiên Demo.</div></Card>;
   // 06/11: xoá lịch sử Demo (sếp yêu cầu, làm lại phương pháp mới) — giữ 1 bản dự phòng ẩn settings.paperBotArchive để khôi phục nếu bấm nhầm

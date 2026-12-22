@@ -13,7 +13,7 @@ import { useData } from "../../lib/store.jsx";
 import { useAuth } from "../../lib/auth.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
-import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, peekBankSnap, saveBankSnap, setTxCat, setTxNote, toBankTxRow, vnMonth } from "../../lib/bank.js";
+import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, peekBankSnap, saveBankSnap, setTxCat, setTxCatMany, setTxNote, toBankTxRow, vnMonth } from "../../lib/bank.js";
 import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import DonutChart from "./DonutChart.jsx";
@@ -100,6 +100,10 @@ export default function CompanyCash() {
   const [hideCats, setHideCats] = useState(loadHiddenCats);
   const toggleCat = (name) => setHideCats((h) => { const n = h.includes(name) ? h.filter((x) => x !== name) : [...h, name]; try { localStorage.setItem(HIDE_KEY, JSON.stringify(n)); } catch { /* bỏ qua */ } return n; });
   const [scope, setScope] = useState(null); // 14/12: null = gộp mọi tài khoản đã nối SePay; hoặc đuôi 1 tài khoản
+  // 22/12: chọn nhiều khoản chi trong "Cần anh gán" rồi xếp một lượt (trước phải gán từng dòng)
+  const [picking, setPicking] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [bulkCat, setBulkCat] = useState("");
 
   const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
   const load = useCallback(async (force = false) => {
@@ -135,6 +139,17 @@ export default function CompanyCash() {
     try { await setTxCat(t.id, cat); } catch (e) { setToast?.({ text: "Chưa lưu được: " + e.message }); load(true); }
   };
 
+  const closePicking = () => { setPicking(false); setSel(new Set()); setBulkCat(""); };
+  const toggleSel = (id) => setSel((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+  const applyBulk = async (ids) => {
+    const cat = bulkCat;
+    if (!ids.length || !cat) return;
+    const set = new Set(ids);
+    setData((d) => ({ ...d, txs: d.txs.map((x) => (set.has(x.id) ? { ...x, cat } : x)) }));
+    closePicking();
+    try { await setTxCatMany(ids, cat); setToast?.({ text: `Đã xếp ${ids.length} khoản vào ${cat === NOI_BO ? "Nội bộ" : cat}` }); } catch (e) { setToast?.({ text: "Chưa lưu được: " + e.message }); load(true); }
+  };
+
   const saveNote = async (t, note) => {
     setData((d) => ({ ...d, txs: d.txs.map((x) => (x.id === t.id ? { ...x, note: note || null } : x)) }));
     try { await setTxNote(t.id, note); } catch (e) { setToast?.({ text: "Chưa lưu được ghi chú: " + e.message }); load(true); }
@@ -165,6 +180,9 @@ export default function CompanyCash() {
 
   const rows = book.rows.filter((r) => filter === "all" || (filter === "in" ? r.dir === "in" : r.dir === "out"));
   const pend = showAllPend ? book.pending : book.pending.slice(0, 8);
+  const pendOut = book.pending.filter((r) => r.dir === "out");
+  const chosen = pendOut.filter((r) => sel.has(r.t.id)).map((r) => r.t.id); // chỉ tính khoản còn đang chờ (đổi tài khoản / số mới về)
+  const bulkOn = picking && pendOut.length > 0;
   const jobItems = [...Object.entries(book.byJob).map(([id, v]) => [jobLabel(id), v]).sort((a, b) => b[1] - a[1]),
     ...(book.rows.some((r) => r.kind === "khac") ? [[THU_KHAC, book.rows.filter((r) => r.kind === "khac").reduce((a, r) => a + r.t.amount, 0)]] : []),
     ...(book.rows.some((r) => r.kind === "can" && r.dir === "in") ? [["Chưa gán job", book.rows.filter((r) => r.kind === "can" && r.dir === "in").reduce((a, r) => a + r.t.amount, 0), true]] : [])];
@@ -217,6 +235,7 @@ export default function CompanyCash() {
           {hiddenSum > 0 && <span className="font-semibold text-slate-700">Chi tiêu thật {formatShort(Math.max(0, book.chi - hiddenSum))} · không tính {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)})</span>}
           {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
           {book.fromProject > 0 && <span className="font-semibold text-emerald-700">Thu vào gồm {formatShort(book.fromProject)} đã nhận ghi ở dự án, chưa thấy về TPBank</span>}
+          <span>Thu vào là tiền đã nhận. Ô “Thu nhập” ở Tổng quan cộng các đợt job (kể cả chưa thu) nên khác số này.</span>
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
         </div>
         {live.length > 1 && (
@@ -237,10 +256,36 @@ export default function CompanyCash() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-sm font-extrabold text-amber-900">Cần anh gán · {book.pending.length} khoản</div>
-              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán. Riêng nạp ví và chuyển tiền chỉ ghi "… chuyen tien" thì gán từng khoản.</div>
+              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán. Riêng nạp ví và chuyển tiền chỉ ghi "… chuyen tien" thì máy không tự học được.</div>
             </div>
+            {pendOut.length > 1 && <button type="button" onClick={() => (picking ? closePicking() : setPicking(true))} className="shrink-0 self-start whitespace-nowrap rounded-lg bg-white px-2.5 py-1.5 text-[12px] font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100">{picking ? "Thôi" : "Chọn nhiều"}</button>}
           </div>
-          <div className="mt-2 divide-y divide-amber-100">
+          {bulkOn && (
+            <div className="mt-2 divide-y divide-amber-100">
+              <label className="flex cursor-pointer items-center gap-3 py-2 text-[12.5px] font-bold text-slate-700">
+                <input type="checkbox" checked={chosen.length === pendOut.length} onChange={(e) => setSel(e.target.checked ? new Set(pendOut.map((r) => r.t.id)) : new Set())} className="h-4 w-4 shrink-0 accent-amber-600" />
+                Chọn tất cả {pendOut.length} khoản chi
+              </label>
+              {pendOut.map((r) => (
+                <label key={r.t.id} className="flex cursor-pointer items-center gap-3 py-2.5">
+                  <input type="checkbox" checked={sel.has(r.t.id)} onChange={() => toggleSel(r.t.id)} className="h-4 w-4 shrink-0 accent-amber-600" />
+                  <span className="min-w-0 flex-1"><span className="line-clamp-2 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</span><span className="block text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{r.t.note ? ` · ${r.t.note}` : ""}</span></span>
+                  <span className="shrink-0 text-sm font-extrabold tabular-nums text-rose-600">{signed(r.t.amount)}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          {bulkOn && (
+            <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-10 mt-1 flex flex-wrap items-center gap-2 rounded-xl bg-white p-2 shadow-md ring-1 ring-amber-200 lg:bottom-3">
+              <select id="gan-nhieu" aria-label="Loại chi cho các khoản đã chọn" value={bulkCat} onChange={(e) => setBulkCat(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs">
+                <option value="">— Chi cho việc gì —</option>
+                {spendCats.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}
+                <option value={NOI_BO}>Nội bộ (chuyển sang TK của mình)</option>
+              </select>
+              <button type="button" onClick={() => applyBulk(chosen)} disabled={!chosen.length || !bulkCat} className="whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">Xếp {chosen.length} khoản</button>
+            </div>
+          )}
+          {!bulkOn && <div className="mt-2 divide-y divide-amber-100">
             {pend.map((r) => (
               <div key={r.t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center self-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
@@ -254,8 +299,8 @@ export default function CompanyCash() {
                 </div>
               </div>
             ))}
-          </div>
-          {book.pending.length > 8 && <button onClick={() => setShowAllPend((v) => !v)} className="mt-1 w-full rounded-xl bg-white/70 py-2 text-[12px] font-bold text-amber-800 hover:bg-white">{showAllPend ? "Thu gọn" : `Xem thêm ${book.pending.length - 8} khoản`}</button>}
+          </div>}
+          {!bulkOn && book.pending.length > 8 && <button onClick={() => setShowAllPend((v) => !v)} className="mt-1 w-full rounded-xl bg-white/70 py-2 text-[12px] font-bold text-amber-800 hover:bg-white">{showAllPend ? "Thu gọn" : `Xem thêm ${book.pending.length - 8} khoản`}</button>}
         </Card>
       )}
 
@@ -266,7 +311,7 @@ export default function CompanyCash() {
           <Bars items={jobItems} total={book.thu} tone="bg-emerald-400" />
         </Card>
         <Card>
-          <div className="mb-2 flex items-baseline justify-between gap-2"><div className="text-sm font-extrabold text-slate-900">Chi theo loại <span className="text-[11px] font-semibold text-slate-400">{monthVi(month)}</span></div><div className="flex items-center gap-3"><button onClick={() => setSpendOpen(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700"><Plus size={12} /> Ghi khoản chi</button><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div></div>
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1"><div className="text-sm font-extrabold text-slate-900">Chi theo loại <span className="text-[11px] font-semibold text-slate-400">{monthVi(month)}</span></div><div className="flex items-center gap-3"><button onClick={() => setSpendOpen(true)} className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-rose-600 hover:text-rose-700"><Plus size={12} /> Ghi khoản chi</button><button onClick={() => setCatMgr(true)} className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-slate-400 hover:text-slate-700"><Settings2 size={12} /> Danh mục chi</button></div></div>
           {catItems.length > 0 && (
             <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc loại chi hiện trong biểu đồ">
               <span className="text-[11px] font-semibold text-slate-400">Tính vào chi:</span>

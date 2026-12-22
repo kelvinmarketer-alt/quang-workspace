@@ -17,9 +17,10 @@ const BANK = {
 };
 const setTxCat = vi.fn(async () => {});
 const setTxNote = vi.fn(async () => {});
+const setTxCatMany = vi.fn(async () => {});
 const clearBankExcept = vi.fn(async () => {});
 const deleteAccount = vi.fn(async () => {});
-vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), setTxNote: (...a) => setTxNote(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
+vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCached: vi.fn(async () => BANK), setTxCat: (...a) => setTxCat(...a), setTxNote: (...a) => setTxNote(...a), setTxCatMany: (...a) => setTxCatMany(...a), clearBankExcept: (...a) => clearBankExcept(...a), deleteAccount: (...a) => deleteAccount(...a) }));
 vi.mock("../src/components/ConfirmDialog.jsx", async (orig) => ({ ...(await orig()), ask: vi.fn(async () => true) }));
 afterEach(() => { cleanup(); localStorage.clear(); DATA = makeData(); vi.clearAllMocks(); });
 
@@ -103,5 +104,27 @@ describe("Trang Quỹ mới (chủ)", () => {
     await act(async () => { fireEvent.click(screen.getByLabelText("Xoá Techcombank cũ")); });
     expect(deleteAccount).toHaveBeenCalledWith("2666");
     expect(screen.getByLabelText("Xoá TPBank")).toBeTruthy();
+  });
+});
+
+describe("22/12 gán nhiều khoản một lượt", () => {
+  it("Chọn nhiều → chọn tất cả khoản chi → chọn loại → ghi 1 lệnh cho cả loạt, khoản thu giữ nguyên", async () => {
+    BANK.txs.push({ id: 3, msg_id: "sepay:3", bank: "TPB", account_tail: "8888", amount: -150000, balance: 9850000, content: "QUANG chuyen tien", sent_at: now });
+    try {
+      DATA = makeData({ spendCats: [{ id: "c1", name: "Ăn uống" }] });
+      await mount();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Chọn nhiều" })); });
+      const apply = () => screen.getByRole("button", { name: /^Xếp \d+ khoản$/ });
+      expect(apply().disabled).toBe(true);
+      await act(async () => { fireEvent.click(screen.getByLabelText(/Chọn tất cả 2 khoản chi/)); });
+      expect(apply().disabled).toBe(true); // chưa chọn loại
+      await act(async () => { fireEvent.change(screen.getByLabelText("Loại chi cho các khoản đã chọn"), { target: { value: "Ăn uống" } }); });
+      await act(async () => { fireEvent.click(apply()); });
+      expect(setTxCatMany).toHaveBeenCalledTimes(1);
+      expect([...setTxCatMany.mock.calls[0][0]].sort()).toEqual([2, 3]);
+      expect(setTxCatMany.mock.calls[0][1]).toBe("Ăn uống");
+      expect(screen.getByText(/Cần anh gán · 1 khoản/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Chọn nhiều" })).toBeNull();
+    } finally { BANK.txs.pop(); }
   });
 });

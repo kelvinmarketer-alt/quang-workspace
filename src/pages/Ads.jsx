@@ -1,4 +1,5 @@
 import { Card, StatCard } from "../components/ui.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
 import { AlertTriangle, Eye, Loader2, Megaphone, MessageCircle, RefreshCw, Sparkles, Target, TrendingUp, Wallet } from "lucide-react";
 import { RangePicker, makePeriod, usePeriod } from "./Web.jsx";
 import { SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
@@ -22,7 +23,7 @@ const LS_ADS = "qws_ads_last";
 const adsSaved = (u) => { try { const o = JSON.parse(lsGet(LS_ADS) || "null"); return o && o.key && o.v && o.u === u ? o : null; } catch { return null; } }; // u = email đang đăng nhập: không hiện số của tài khoản khác trên cùng máy
 
 export default function Ads() {
-  const { isOwner, ownerId, perms = [], settings = {}, adsResults = [], myEmail = "" } = useData();
+  const { isOwner, ownerId, ownerPending, perms = [], settings = {}, adsResults = [], myEmail = "" } = useData();
   const canView = isOwner || (!!ownerId && perms.includes("ads")); // tài khoản phụ có quyền Quảng cáo: xem số liệu (máy chủ chỉ cho chế độ đọc)
   const [period, setPeriod] = usePeriod("7d"); // nhớ chung với Website / Fanpage; chưa chọn bao giờ → 7 ngày (09/12: "Hôm nay" quá ít số, cảnh báo nhảy lung tung)
   const [compare, setCompare] = useState(true);
@@ -130,6 +131,7 @@ export default function Ads() {
       setAiState((s) => ({ ...s, [key]: { text } }));
     } catch (e) { setAiState((s) => ({ ...s, [key]: { err: e.message || String(e) } })); }
   };
+  if (ownerPending) return <OwnerWait />;
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Quảng cáo.</div></Card>;
 
   return (

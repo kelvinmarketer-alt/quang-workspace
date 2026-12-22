@@ -1029,7 +1029,9 @@ export function DataProvider({ children }) {
       // Không được tạo / xoá khách mới (ngoài phạm vi chủ giao)
       for (const m of ["addCustomer", "addCustomers", "deleteCustomer", "deleteCustomers", "importParsed"]) if (m in guarded) guarded = { ...guarded, [m]: () => setToast({ text: "Bạn chỉ làm việc trong dự án được giao — nhờ chủ thêm khách mới", at: Date.now() }) };
     }
-    return { ...guarded, ...scoped, ...vApi, vault, settings: settingsView, isOwner, perms, editable, canEdit, scope, scopeNames, myEmail: email, ownerId, setToast, undoLast: api.undoLast };
+    // 22/12: đã đăng nhập mà chưa tải xong "ai là chủ" → trang riêng của chủ phải chờ (OwnerWait), đừng coi là thiếu quyền
+    const ownerPending = !!user && !ownerId;
+    return { ...guarded, ...scoped, ...vApi, vault, settings: settingsView, isOwner, ownerPending, perms, editable, canEdit, scope, scopeNames, myEmail: email, ownerId, setToast, undoLast: api.undoLast };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, vaultApi, vaultMem, privAvail, ownerId, accessInfo, settingsView, scopedView]);
 

@@ -48,13 +48,14 @@ function Spark({ data, color = "#6366f1" }) {
   );
 }
 
-function Kpi({ label, value, delta, deltaGood = true, sub, spark, color, bar }) {
+function Kpi({ label, value, delta, deltaGood = true, sub, spark, color, bar, note }) {
   const up = delta != null && delta >= 0, good = delta == null ? null : up === deltaGood;
   return (
     <div className="card flex min-w-0 flex-col gap-1 p-4 lg:col-span-2">
       <div className="text-[11px] font-bold uppercase leading-tight text-slate-400 sm:tracking-wide">{label}</div>
       <div className="truncate text-xl font-extrabold tabular-nums text-slate-900 xl:text-2xl" title={typeof value === "number" ? formatVND(value) : undefined}>{typeof value === "number" ? formatShort(value) : value}</div>
       <div className={`truncate text-[12px] font-bold ${good == null ? "text-slate-400" : good ? "text-emerald-600" : "text-rose-500"}`}>{delta != null ? `${up ? "▲" : "▼"} ${Math.abs(Math.round(delta))}% ` : ""}<span className="font-medium text-slate-400">{sub}</span></div>
+      {note && <div className="text-[11px] leading-snug text-slate-400">{note}</div>}
       {spark && <Spark data={spark} color={color} />}
       {bar && <div className="relative mt-2 h-1.5 rounded-full bg-slate-100" role="img" aria-label={`Đạt ${Math.round(bar.pct)}% mục tiêu, năm đã qua ${Math.round(bar.mark)}%`} title={`Năm đã qua ${Math.round(bar.mark)}%`}>
         <i className={`block h-full rounded-full ${bar.pct >= bar.mark ? "bg-emerald-500" : "bg-amber-400"}`} style={{ width: `${Math.min(100, Math.max(0, bar.pct))}%` }} />
@@ -190,7 +191,7 @@ export default function Dashboard() {
           {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
           {urgent.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgent.map((u) => (
             <Link key={u.k} to={u.to} className="flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-slate-100 hover:ring-indigo-200">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="truncate text-[13px] font-semibold text-slate-800">{u.title}</div><div className="truncate text-[11.5px] text-slate-400">{u.sub}</div></div>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="truncate text-[13px] font-semibold text-slate-800">{u.title}</div><div className="break-words text-[11.5px] leading-snug text-slate-400">{u.sub}</div></div>
             </Link>))}{Array.from({ length: holdN }, (_, i) => (
             <div key={"hold" + i} aria-hidden="true" className="flex items-center gap-2.5 rounded-xl bg-white/50 px-3 py-2 ring-1 ring-slate-100">
               <span className="h-2 w-2 shrink-0 rounded-full bg-slate-200" /><div className="min-w-0 flex-1"><div className="h-[19.5px] py-1"><div className="h-full w-2/3 animate-pulse rounded bg-slate-100" /></div><div className="h-[17px] py-1"><div className="h-full w-1/2 animate-pulse rounded bg-slate-100" /></div></div>
@@ -229,7 +230,7 @@ export default function Dashboard() {
         {/* 13/11: dự án đã thành Lương → doanh thu = LN gộp; gộp thành Thu nhập năm + Thu nhập tháng gần nhất (so tháng trước) */}
         <Kpi label={`Thu nhập ${year === curY ? `T1–T${curM}` : year}`} value={tot.gp} delta={pctOf(tot.gp, prevTot.gp)} sub={`so ${year - 1}`} spark={shown.filter((m) => !(year === curY && m.month === curM)).map((m) => m.grossProfit)} /* 09/12: bỏ tháng đang chạy khỏi đường nhỏ (trước tụt về 0) */ color="#10b981" />
         {(() => { const last = shown[shown.length - 1], before = shown[shown.length - 2]; const running = year === curY && last?.month === curM; // tháng đang chạy dở → không so % với cả tháng trước (dễ hiểu nhầm là giảm)
-          return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : ""} color="#6366f1" />; })()}
+          return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : ""} color="#6366f1" note="Theo đợt job, kể cả chưa thu" />; })()}
         {/* 09/12: "Công nợ tới hạn" trùng ô "Cần thu" ở Việc hôm nay → chủ đã đặt mục tiêu năm thì ô này là TIẾN ĐỘ NĂM (gộp khối Tiến độ năm) */}
         {isOwner && yp.hasTarget
           ? <Kpi label={`Tiến độ năm ${curY}`} value={`${Math.round(yp.revenuePct)}%`} sub={`mục tiêu ${formatShort(yp.target)}`} delta={null} bar={{ pct: yp.revenuePct, mark: yp.timePct }} />

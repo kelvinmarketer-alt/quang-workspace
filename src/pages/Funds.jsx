@@ -1,5 +1,6 @@
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, BarChart3, BellRing, CalendarClock, Camera, ChevronDown, ClipboardCheck, Pencil, PiggyBank, Plus, Power, Repeat, Search, SkipForward, Sparkles, Trash2, X } from "lucide-react";
 import { Badge, Card, SectionTitle, formatShort, formatVND } from "../components/ui.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import FundRecon from "./FundRecon.jsx";
 import BankAccounts from "../components/funds/BankAccounts.jsx";
@@ -499,7 +500,7 @@ const FUND_TABS = [["funds", "Quỹ", PiggyBank], ["recon", "Đối soát", Clip
 const fundTabLS = () => { try { const v = localStorage.getItem("qws_funds_tab"); return FUND_TABS.some(([k]) => k === v) ? v : "funds"; } catch { return "funds"; } };
 // 01/11: Quỹ gộp thành tab "Dòng tiền" trong Kế toán — thanh chuyển Quỹ / Thống kê chi tiêu dạng viên nhỏ cùng kiểu app
 export default function Funds({ initialTab }) {
-  const { fundSchedules, isOwner } = useData(); // 11/12: chủ → trang Quỹ mới (Quỹ công ty = TPBank); tài khoản phụ giữ trang cũ
+  const { fundSchedules, isOwner, ownerPending } = useData(); // 11/12: chủ → trang Quỹ mới (Quỹ công ty = TPBank); tài khoản phụ giữ trang cũ
   // Có lịch chuyển quỹ đến hạn → mở tab Quỹ (banner xác nhận nằm ở đó, link từ "Hôm nay" trỏ về /quy)
   const hasDue = (fundSchedules || []).some((sc) => pendingOccs(sc, todayISO()).length > 0);
   const startTab = () => { if (initialTab && FUND_TABS.some(([k]) => k === initialTab)) return initialTab; if (hasDue) return "funds"; return fundTabLS(); };
@@ -508,6 +509,7 @@ export default function Funds({ initialTab }) {
   const setTab = (v) => { setTab0(v); try { localStorage.setItem("qws_funds_tab", v); } catch {} };
   // Mở từ link khác (vd /ke-toan → /chi-phi) khi trang đang mở sẵn → chuyển đúng tab
   useEffect(() => { setTab0(startTab());   }, [initialTab]);
+  if (ownerPending) return <OwnerWait />;
   if (isOwner) return <CompanyCash />; // 11/12: trang mới gọn 1 màn, bỏ thanh Quỹ / Đối soát kiểu cũ (dữ liệu quỹ cũ sếp cho xoá)
   return (
     <div className="space-y-4 sm:space-y-5">

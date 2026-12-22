@@ -79,3 +79,20 @@ describe("03/12 Bot thật", () => {
     expect(screen.getByRole("button", { name: /Thử lại/ })).toBeTruthy();
   });
 });
+
+describe("22/12 ghi chú vốn tính lệnh lớn hơn ví", () => {
+  const st = (extra) => ({ ...status(15), mode: "live", risk: 1.5, dailyStop: 20, wallet: { balance: 265.11, avail: 265.11 }, ...extra });
+  it("vốn 500$, ví 265$ → nói mức thật so với ví", async () => {
+    Q = [{ st: st({ settings: { capitalCap: 500 } }) }];
+    await mount();
+    const t = screen.getByText(/Các % trên tính theo vốn/).textContent;
+    expect(t).toContain("ví đang $265");
+    expect(t).toContain("$7,50 (2,8% ví)");
+    expect(t).toContain("lỗ $100 (38% ví)");
+  });
+  it("không đặt vốn tính lệnh → không hiện", async () => {
+    Q = [{ st: st({ settings: { capitalCap: 0 } }) }];
+    await mount();
+    expect(screen.queryByText(/Các % trên tính theo vốn/)).toBeNull();
+  });
+});

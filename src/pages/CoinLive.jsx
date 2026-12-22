@@ -225,6 +225,12 @@ export default function CoinLive({ active }) {
           </div>
         </div>
         <div className="mt-1 text-[11.5px] text-slate-500">Rủi ro {fmtNum(st.risk, 2, 0)}%/lệnh{Object.keys(st.cfgSummary?.riskBySetup || {}).length ? ` (${Object.entries(st.cfgSummary?.riskBySetup).map(([k, x]) => `${k} ${fmtNum(Math.min(x, st.risk), 2, 0)}%`).join(", ")})` : ""}{st.riskNow != null && st.riskNow < st.risk ? <b className="text-amber-700"> (đang thua {st.lossRun} lệnh liền → {fmtNum(st.riskNow, 2, 0)}% tới khi thắng lại)</b> : ""} · tối đa {st.maxOpen} lệnh · {Number(st.dailyStop) === 0 ? "không dừng ngày" : `dừng ngày -${fmtNum(st.dailyStop ?? 6, 2, 0)}%`}{st.lastScan ? ` · quét tín hiệu ${ago(st.lastScan.at)}` : ""}{st.lastScan?.halted ? <b className="text-rose-600"> · {st.lastScan.halted}</b> : ""}<span className="text-slate-400"> · app đọc lúc {hms(loadedAt)}{fast ? " (đang đọc nhanh 3 giây/lần)" : ""}</span></div>
+        {(() => { // 22/12: bot tính % theo "Vốn tính lệnh tối đa" (sếp chốt 14/11). Vốn đó lớn hơn ví thì phải nói ra mức thật so với ví — chỉ hiển thị, không đổi cách bot chạy
+          const cap = Number(st.settings?.capitalCap) || 0, bal = Number(st.wallet?.balance) || 0;
+          if (!(cap > 0 && bal > 0 && cap > bal + 0.5)) return null;
+          const risk = (Number(st.risk) || 0) / 100 * cap, stop = (Number(st.dailyStop ?? 6) || 0) / 100 * cap;
+          return <div className="mt-1 rounded-lg bg-amber-50 px-2 py-1.5 text-[11.5px] font-semibold leading-snug text-amber-800">Các % trên tính theo vốn {fmtUsd(cap, 0)}, trong khi ví đang {fmtUsd(bal, 0)}: mỗi lệnh thua mất tới {fmtUsd(risk)} ({fmtPct((risk / bal) * 100)} ví){stop > 0 ? <> · dừng ngày khi lỗ {fmtUsd(stop, 0)} ({fmtPct((stop / bal) * 100, 0)} ví)</> : null}.</div>;
+        })()}
         {closing && (
           <div className="mt-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-[12px] text-rose-800">
             <b>Bước 2/2 — xác nhận đóng hết:</b> huỷ mọi lệnh chờ + đóng {nLeft ? `${nLeft} lệnh/vị thế` : "mọi vị thế"} của bot bằng giá thị trường, rồi bot DỪNG. Gõ <b>ĐÓNG HẾT</b> vào ô dưới.

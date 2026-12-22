@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { RefreshCw, Printer, Sparkles, Loader2, ChevronDown, ArrowLeft, Check, Copy, Link2, ExternalLink, AlertTriangle, Columns3 } from "lucide-react";
 import { Badge, FitMoney, formatShort } from "../components/ui.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
 import { useData } from "../lib/store.jsx";
 import BrandJump from "../components/BrandJump.jsx";
 import { useReportData, buildBrandRows, linkChannels, monthKey, missingMeasure, reportCompleteness, completenessText, lateTasksFor, reportStatus } from "../lib/reports.js";
@@ -82,7 +83,8 @@ function OwnerOnly() {
 
 export default function Reports() {
   const { id } = useParams();
-  const { isOwner } = useData();
+  const { isOwner, ownerPending } = useData();
+  if (ownerPending) return <OwnerWait />;
   if (!isOwner) return <OwnerOnly />;
   return id ? <Brand360 id={id} /> : <ReportMatrix />;
 }

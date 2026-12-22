@@ -3,6 +3,7 @@ import { featOn } from "../lib/features.js";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Gem, Sprout, Wallet, HandCoins, Receipt, ArrowUp, ArrowDown, Calendar, BarChart3, CreditCard, PiggyBank, ChevronDown, Check, Search, Trash2, History } from "lucide-react";
 import { Card, SectionTitle, Badge, MoneyInput, DateField, FitMoney, formatVND, formatShort } from "../components/ui.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
 import { useData } from "../lib/store.jsx";
 import { installmentsInRange, sumInstallments, monthlySeriesInRange, allInstallments, collectedInRange, debtToDate } from "../lib/selectors.js";
 import { Fold } from "../components/Fold.jsx";
@@ -549,7 +550,7 @@ const OWNER_TABS = ["assets", "passive"];
 
 const ktTabLS = () => { try { const v = tabOf(localStorage.getItem("qws_kt_tab")); return TABS.some(([k]) => k === v) || OWNER_TABS.includes(v) ? v : "report"; } catch { return "report"; } };
 export default function Ketoan({ initialTab, fundsTab }) {
-  const { isOwner, settings, projects } = useData();
+  const { isOwner, ownerPending, settings, projects } = useData();
   const debtNow = useMemo(() => debtToDate(projects || [], vnToday()), [projects]);
   const tabs = isOwner ? [...TABS, ASSET_TAB, ...(featOn(settings, "passive") ? [PASSIVE_TAB] : [])] : TABS; // 09/12: tắt "Thu nhập thụ động" ở Cài đặt → ẩn tab
   // Route chỉ định tab (vd /chi-phi) → theo route; /ke-toan → mở lại tab đã xem lần trước (nhớ localStorage)
@@ -573,7 +574,7 @@ export default function Ketoan({ initialTab, fundsTab }) {
           ))}
         </div>
       </div>
-      {cur === "report" ? <>
+      {ownerPending && OWNER_TABS.includes(tab) ? <OwnerWait /> : cur === "report" ? <>
         <KetoanReport />
         {/* 11/12: Công nợ gộp vào Thu nhập (phần thu nhập khách chưa trả, cùng các job) */}
         <section id="cong-no" className="scroll-mt-20"><Fold ns="qws_kt_fold" id="debt" icon={HandCoins} title="Công nợ" summary={debtNow > 0 ? `khách còn nợ ${formatShort(debtNow)}` : "không ai nợ"} def={debtNow > 0} force={initialTab === "debt"}><DebtPanel /></Fold></section>

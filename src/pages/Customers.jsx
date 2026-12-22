@@ -282,13 +282,13 @@ export default function Customers() {
           )}
         </div>
         {/* MOBILE: dropdown lọc */}
-        <div className="mt-2.5 grid grid-cols-2 gap-2 sm:hidden">
-          <select value={typeF} onChange={(e) => setTypeF(e.target.value)} aria-label="Lọc khách theo trạng thái" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold">
+        <div className="mt-2.5 flex flex-wrap gap-2 sm:hidden">
+          <select value={typeF} onChange={(e) => setTypeF(e.target.value)} aria-label="Lọc khách theo trạng thái" className="max-w-full flex-auto rounded-xl border border-slate-200 px-2 py-2 text-sm font-semibold">
             {[["all", "Đang hợp tác", counts.active], ["off", "Off", counts.off]].map(([v, l, n]) => (
               <option key={v} value={v}>{l}{n > 0 ? ` (${n})` : ""}</option>
             ))}
           </select>
-          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sắp xếp" className="min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold">
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} aria-label="Sắp xếp" className="max-w-full flex-auto rounded-xl border border-slate-200 px-2 py-2 text-sm font-semibold">
             <option value="recent">Thu gần đây</option>
             <option value="profit">Lãi nhiều nhất</option>
           </select>
