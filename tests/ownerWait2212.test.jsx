@@ -48,3 +48,18 @@ describe("22/12 phiếu thu gần đây", () => {
     expect(card.textContent).not.toContain("quá hạn");
   }, 30000);
 });
+
+describe("22/12 Tổng quan lúc chờ biết ai là chủ", () => {
+  it("máy từng là của chủ → vẽ ngay giao diện chủ, số chưa có thì để chờ", async () => {
+    DATA = makeData({ isOwner: false, ownerId: null, ownerPending: true, perms: [], myEmail: "chu@example.com" });
+    localStorage.setItem("qws_dash_owner_chu@example.com", "1");
+    const Dashboard = (await import("../src/pages/Dashboard.jsx")).default;
+    await act(async () => { render(<MemoryRouter><Dashboard /></MemoryRouter>); });
+    const text = document.body.textContent;
+    expect(text).toContain("Cần chú ý");
+    expect(text).toContain("Quảng cáo 30 ngày");
+    expect(text).toContain("Đang lấy số các kênh…");
+    expect(text).not.toContain("Top khách hàng");
+    expect(text).not.toContain("Chưa có thương hiệu đang chạy");
+  }, 30000);
+});

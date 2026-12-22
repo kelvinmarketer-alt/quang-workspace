@@ -150,8 +150,11 @@ export default function Dashboard() {
   const localKey = `qws_dash_layout_${(myEmail || "").toLowerCase()}`;
   const [localLayout, setLocalLayout] = useState(() => { try { return JSON.parse(localStorage.getItem(localKey) || "null"); } catch { return null; } });
   const [customizing, setCustomizing] = useState(false);
-  const layout = withDefaults(isOwner ? layoutFor(settings, myEmail) : normalizeLayout(localLayout));
-  const avail = DEFAULT_ORDER.filter((id) => !(id === "coin" && !coinOk) && !(id === "year" && !isOwner));
+  // 22/12: vẽ theo ownerUi (nhớ từ lần trước trên máy) ngay từ khung đầu — trước vẽ giao diện tài khoản phụ ~0,2 giây rồi mới đổi, cả trang giật.
+  // Quyền & số liệu vẫn theo isOwner thật; lúc chờ (ownerWait) chỉ hiện ô giữ chỗ.
+  const ownerWait = ownerUi && !isOwner;
+  const layout = withDefaults(ownerUi ? layoutFor(settings, myEmail) : normalizeLayout(localLayout));
+  const avail = DEFAULT_ORDER.filter((id) => !(id === "coin" && !coinOk) && !(id === "year" && !ownerUi));
   const vis = visibleBlocks(layout, avail);
   const dflt = isDefaultOrder(layout); // thứ tự mặc định → giữ nguyên cách xếp riêng cho máy tính bảng
   const saveLayout = (l0) => {
@@ -165,7 +168,7 @@ export default function Dashboard() {
   const mdPair = dflt && vis.includes("week") && vis.includes("health"); // máy tính bảng: Tuần này | Sức khoẻ cạnh nhau
   // Điện thoại: ô thứ PHONE_FIRST+1 trở đi gập vào nút "Xem thêm"
   const cls = (id, md) => `${vis.indexOf(id) >= PHONE_FIRST && !phoneRest ? "max-sm:hidden" : ""} ${dflt ? md : ""}`;
-  const restNames = vis.slice(PHONE_FIRST).map((id) => (id === "health" && !isOwner ? "top khách" : (DASH_BLOCKS.find((b) => b.id === id)?.label || "").toLowerCase()));
+  const restNames = vis.slice(PHONE_FIRST).map((id) => (id === "health" && !ownerUi ? "top khách" : (DASH_BLOCKS.find((b) => b.id === id)?.label || "").toLowerCase()));
 
   const BLOCKS = {
     // Việc của hôm nay
@@ -184,8 +187,8 @@ export default function Dashboard() {
             {tasksOn(settings, tasks)
               ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : ""} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
               : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện 7 ngày" value={week7} />}
-            {isOwner
-              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={rep.loading && !rep.data?.at ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={rep.data?.errors?.length ? "chưa lấy được số kênh" : `/ ${health.length} thương hiệu`} tone={attention.length ? "text-rose-600" : "text-emerald-600"} />
+            {ownerUi
+              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={ownerWait ? "" : rep.data?.errors?.length ? "chưa lấy được số kênh" : `/ ${health.length} thương hiệu`} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
               : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}
           </div>
           {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
@@ -221,7 +224,7 @@ export default function Dashboard() {
         <button type="button" onClick={() => setPhoneMore((v) => !v)} aria-expanded={phoneMore} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
           {phoneMore ? "Thu gọn" : "Xem thêm"} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
         </button>
-        <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={isOwner} uid={isOwner ? ownerId : null} miss={miss} /></div>
+        <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={ownerUi} uid={isOwner ? ownerId : null} miss={miss} /></div>
       </div>
     ),
     // 4 số chính — điện thoại 2 ô/hàng; máy tính wrapper "contents" để 4 ô vẫn nằm thẳng trong lưới 12 cột
@@ -232,10 +235,10 @@ export default function Dashboard() {
         {(() => { const last = shown[shown.length - 1], before = shown[shown.length - 2]; const running = year === curY && last?.month === curM; // tháng đang chạy dở → không so % với cả tháng trước (dễ hiểu nhầm là giảm)
           return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : ""} color="#6366f1" note="Theo đợt job, kể cả chưa thu" />; })()}
         {/* 09/12: "Công nợ tới hạn" trùng ô "Cần thu" ở Việc hôm nay → chủ đã đặt mục tiêu năm thì ô này là TIẾN ĐỘ NĂM (gộp khối Tiến độ năm) */}
-        {isOwner && yp.hasTarget
+        {ownerUi && yp.hasTarget
           ? <Kpi label={`Tiến độ năm ${curY}`} value={`${Math.round(yp.revenuePct)}%`} sub={`mục tiêu ${formatShort(yp.target)}`} delta={null} bar={{ pct: yp.revenuePct, mark: yp.timePct }} />
           : <Kpi label="Công nợ tới hạn" value={debt} sub={notDue > 0 ? `+ ${formatShort(notDue)} chưa tới hạn` : ""} />}
-        {isOwner
+        {ownerUi
           ? <Kpi label="Quảng cáo 30 ngày" value={adsErr ? "?" : adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? "chưa lấy được số" : "so kỳ trước"} />
           : <Kpi label="Khách hàng" value={String(customerList.length)} />}
       </div>
@@ -243,7 +246,7 @@ export default function Dashboard() {
     // Sức khoẻ thương hiệu (chủ) / Top khách (tài khoản phụ)
     health: (c) => (
       <div key="health" className={`card p-4 ${mdPair ? "" : "md:col-span-2"} lg:col-span-8 ${c}`}>
-        {isOwner ? <>
+        {ownerUi ? <>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="text-[12px] font-semibold text-slate-400">5/{health.length}</span> : null}
             <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
@@ -256,7 +259,10 @@ export default function Dashboard() {
               {/* 01/11: chữ thay màu — ai khó phân biệt xanh / đỏ vẫn đọc được kênh nào đang dưới chỉ tiêu */}
               {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="text-[11px] font-semibold leading-snug text-rose-600">Dưới chỉ tiêu: {bad.join(", ")}</span> : null; })()}
             </button>))}
-            {!health.length && <div className="col-span-full text-[13px] text-slate-400">{rep.loading ? "Đang lấy số các kênh…" : "Chưa có thương hiệu đang chạy."}</div>}</div>
+            {/* 22/12: chưa có số → 5 ô chờ đúng chiều cao ô thật, số về không đẩy phần dưới */}
+            {!health.length && (ownerWait || rep.loading
+              ? <><span className="sr-only">Đang lấy số các kênh…</span>{Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" className="h-[68px] animate-pulse rounded-2xl bg-slate-50" />)}</>
+              : <div className="col-span-full text-[13px] text-slate-400">Chưa có thương hiệu đang chạy.</div>)}</div>
           {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />đạt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />dưới chỉ tiêu</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
         </> : <>
           <h3 className="mb-3 text-[15px] font-extrabold text-slate-800">Top khách hàng</h3>
@@ -322,7 +328,7 @@ export default function Dashboard() {
         {!vis.length && <div className="card col-span-full p-6 text-center text-[13px] text-slate-500">Đang ẩn hết các ô. <button onClick={() => setCustomizing(true)} className="font-bold text-indigo-600">Bấm Tuỳ chỉnh để bật lại</button></div>}
       </div>
 
-      {customizing && <DashLayoutDialog layout={layout} avail={avail} labels={isOwner ? {} : { health: { label: "Top khách hàng", hint: "Khách có doanh thu cao nhất" } }} onSave={saveLayout} onClose={() => setCustomizing(false)} />}
+      {customizing && <DashLayoutDialog layout={layout} avail={avail} labels={ownerUi ? {} : { health: { label: "Top khách hàng", hint: "Khách có doanh thu cao nhất" } }} onSave={saveLayout} onClose={() => setCustomizing(false)} />}
     </div>
   );
 }
