@@ -284,7 +284,7 @@ export default function Dashboard() {
         <div className="space-y-1.5">{recent.map((x) => (
           <div key={x.key} className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-2.5 py-2">
             <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-indigo-50 text-[11px] font-bold text-indigo-600">{(x.customerName || "?").slice(0, 2).toUpperCase()}</div>
-            <div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{x.projectName}{x.label ? ` · ${x.label}` : ""}</div><div className="truncate text-[11px] text-slate-400">{x.customerName} · {dueText(x.date, today)}</div></div>
+            <div className="min-w-0 flex-1"><div className="break-words text-[13px] font-semibold leading-snug text-slate-800">{x.projectName}{x.label ? ` · ${x.label}` : ""}</div><div className="break-words text-[11px] leading-snug text-slate-400">{x.customerName} · đã thu {fmtDateVI(x.date)}</div></div>
             <b className="shrink-0 text-[13px] tabular-nums text-slate-800">{formatShort(x.amount)}</b>
           </div>))}
           {!recent.length && <div className="text-[13px] text-slate-400">Chưa có phiếu thu.</div>}</div>
@@ -372,7 +372,7 @@ function Feed({ rows, recent, isOwner, uid, miss = [] }) {
           {alerts && !alertErr && !alerts.length && !down.length && !miss.length && <div className="py-2 text-[12.5px] text-emerald-600">Không có cảnh báo 48 giờ qua.</div>}
         </div>
       ) : (
-        <div className="space-y-1.5">{recent.slice(0, 4).map((x) => <div key={x.key} className="flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px]"><span className="min-w-0 flex-1 truncate text-slate-700">{x.customerName} · {x.projectName}</span><b className="tabular-nums">{formatShort(x.amount)}</b></div>)}
+        <div className="space-y-1.5">{recent.slice(0, 4).map((x) => <div key={x.key} className="flex items-center gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px]"><span className="min-w-0 flex-1 break-words leading-snug text-slate-700">{x.customerName} · {x.projectName}</span><b className="tabular-nums">{formatShort(x.amount)}</b></div>)}
           {!recent.length && <div className="py-2 text-[12.5px] text-slate-400">Chưa có khoản đã thu.</div>}</div>
       )}
     </div>

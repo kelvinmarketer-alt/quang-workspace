@@ -34,3 +34,17 @@ describe("22/12 chờ biết ai là chủ", () => {
     expect(document.getElementById("cong-no")).toBeNull();
   }, 30000);
 });
+
+describe("22/12 phiếu thu gần đây", () => {
+  it("khoản ĐÃ THU ghi 'đã thu ngày …', không ghi 'quá hạn'", async () => {
+    const projects = [{ id: "p1", customerId: "c1", customerName: "Khách A", name: "Job A", status: "doing", installments: [{ id: "i1", date: "2026-01-05", amount: 1000000, collected: 1000000, payments: [{ id: "x", amount: 1000000, date: "2026-01-05" }] }] }];
+    DATA = makeData({ projects, isOwner: false, ownerId: "o1", ownerPending: false, myEmail: "p@example.com" });
+    localStorage.setItem("qws_dash_layout_p@example.com", JSON.stringify({ hidden: [], v: 2 })); // ô này mặc định ẩn → bật lên
+    const Dashboard = (await import("../src/pages/Dashboard.jsx")).default;
+    await act(async () => { render(<MemoryRouter><Dashboard /></MemoryRouter>); });
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
+    const card = screen.getByText("Phiếu thu gần đây").closest(".card");
+    expect(card.textContent).toContain("đã thu");
+    expect(card.textContent).not.toContain("quá hạn");
+  }, 30000);
+});

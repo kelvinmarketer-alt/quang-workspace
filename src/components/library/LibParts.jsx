@@ -76,7 +76,7 @@ export function TreeNode({ node, depth, selected, onSelect, expanded, toggle, co
         </button>
         <button type="button" onClick={() => onSelect(node.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left">
           <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${col.dot}`} />
-          <span className="truncate">{node.name}</span>
+          <span className="min-w-0 break-words leading-snug">{node.name}</span>
         </button>
         <span className="shrink-0 text-[11px] font-semibold text-slate-400">{counts.total.get(node.id) || 0}</span>
       </div>
