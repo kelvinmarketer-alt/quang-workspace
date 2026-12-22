@@ -24,8 +24,11 @@ export function Fold({ ns, id, icon: I, title, summary, def = false, force = fal
     <Card className="!p-3">
       <button type="button" onClick={() => setOpen(!shown)} aria-expanded={shown} aria-controls={`fold-${id}`} className="flex w-full items-center gap-2 text-left text-[13.5px] font-extrabold text-slate-800">
         {I && <I size={16} className="shrink-0 text-indigo-500" />}
-        <span className="shrink-0 whitespace-nowrap">{title}</span>
-        {summary != null && summary !== "" && <span className="min-w-0 truncate text-[11.5px] font-semibold text-slate-400">{summary}</span>}
+        {/* 22/12: tóm tắt không đủ chỗ thì xuống hàng dưới tiêu đề — trước bị cắt mất số trên điện thoại */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+          <span className="whitespace-nowrap">{title}</span>
+          {summary != null && summary !== "" && <span className="min-w-0 text-[11.5px] font-semibold text-slate-400">{summary}</span>}
+        </span>
         <ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition ${shown ? "rotate-180" : ""}`} />
       </button>
       {shown && <div id={`fold-${id}`} className="mt-3">{children}</div>}
