@@ -19,9 +19,11 @@
     <meta name="apple-mobile-web-app-title" content="Quang WS" />
   </head>
   <body>
-    <!-- 22/12: vòng chờ viết sẵn — hiện ngay khi CSS về, không phải đợi mã app (React vẽ đè lên khi chạy) -->
+    <!-- 22/12: vòng chờ viết sẵn — hiện ngay khi trang về (file CSS đứng cuối body), React vẽ đè lên khi chạy -->
     <div id="root"><div role="status" style="position:fixed;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font:600 13px system-ui,sans-serif;color:#64748b"><div style="width:28px;height:28px;border-radius:50%;border:2px solid rgba(148,163,184,.3);border-top-color:#94a3b8;animation:qws-boot .8s linear infinite"></div>Đang mở…</div></div>
     <style>@keyframes qws-boot{to{transform:rotate(360deg)}}</style>
+    <!-- Nền vòng chờ đúng giao diện đang chọn (khớp lib/theme.js: chưa chọn = tối) → người dùng nền tối không bị chớp trắng -->
+    <script>try{if(localStorage.getItem("qws_theme")!=="light")document.querySelector("#root>div").style.background={aurora:"#09081a",terminal:"#06080e",neon:"#060a13"}[localStorage.getItem("qws_skin")]||"#0b0c0f"}catch(_){}</script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
