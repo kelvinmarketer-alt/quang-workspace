@@ -229,7 +229,7 @@ export function AdsTodo({ diag, onPick, who = "" }) {
       <div className="grid gap-2 md:grid-cols-3">{top.map((x, i) => (
         <button key={i} type="button" onClick={() => onPick(x.id)} className="flex gap-2.5 rounded-2xl bg-slate-50 p-3 text-left transition hover:bg-slate-100">
           <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[12px] font-extrabold ${x.tone}`}>{i + 1}</span>
-          <span className="min-w-0"><span className="block text-[13px] font-bold text-slate-800">{x.t}</span><span className="block truncate text-[11.5px] text-slate-400">{x.s}</span></span>
+          <span className="min-w-0"><span className="block text-[13px] font-bold text-slate-800">{x.t}</span><span className="block break-words text-[11.5px] leading-snug text-slate-400">{x.s}</span></span>
         </button>))}</div>
     </Card>
   );

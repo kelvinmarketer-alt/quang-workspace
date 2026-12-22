@@ -194,7 +194,7 @@ export default function Dashboard() {
           {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
           {urgent.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgent.map((u) => (
             <Link key={u.k} to={u.to} className="flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-slate-100 hover:ring-indigo-200">
-              <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="truncate text-[13px] font-semibold text-slate-800">{u.title}</div><div className="break-words text-[11.5px] leading-snug text-slate-400">{u.sub}</div></div>
+              <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="break-words text-[13px] font-semibold leading-snug text-slate-800">{u.title}</div><div className="break-words text-[11.5px] leading-snug text-slate-400">{u.sub}</div></div>
             </Link>))}{Array.from({ length: holdN }, (_, i) => (
             <div key={"hold" + i} aria-hidden="true" className="flex items-center gap-2.5 rounded-xl bg-white/50 px-3 py-2 ring-1 ring-slate-100">
               <span className="h-2 w-2 shrink-0 rounded-full bg-slate-200" /><div className="min-w-0 flex-1"><div className="h-[19.5px] py-1"><div className="h-full w-2/3 animate-pulse rounded bg-slate-100" /></div><div className="h-[17px] py-1"><div className="h-full w-1/2 animate-pulse rounded bg-slate-100" /></div></div>
