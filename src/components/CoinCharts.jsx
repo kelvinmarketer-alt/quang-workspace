@@ -225,6 +225,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
       // Điện thoại: vuốt dọc = cuộn trang (không bị biểu đồ "nuốt"), vuốt ngang = kéo nến, 2 ngón = phóng to
       handleScroll: SCROLL,
     });
+    box.current.querySelector("table")?.setAttribute("role", "presentation"); // bảng dựng khung của thư viện, không phải bảng số liệu
     const candle = chart.addSeries(CandlestickSeries, { upColor: "#10b981", downColor: "#f43f5e", borderVisible: false, wickUpColor: "#10b981", wickDownColor: "#f43f5e" });
     const vol = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
@@ -483,7 +484,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     <div className={wrapClass}>
       <div ref={box} className={className} style={hUser ? { height: hUser, minHeight: 0 } : undefined} />
       <div className={`absolute ${resizeKey ? "bottom-9" : "bottom-7"} right-16 z-10 flex items-center gap-1`}>
-        <button type="button" onClick={togglePan} disabled={panDefault} aria-pressed={pan} title={pan ? "Đang kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc (không cuộn trang). Bấm để tắt" : "Bật kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc như TradingView (đang tắt: vuốt dọc = cuộn trang)"} aria-label="Kéo tự do trên biểu đồ"
+        <button type="button" onClick={togglePan} disabled={panDefault} aria-pressed={pan} title={pan ? "Đang kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc (không cuộn trang). Bấm để tắt" : "Bật kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc như TradingView (đang tắt: vuốt dọc = cuộn trang)"} aria-label="Cuộn hay kéo tự do trên biểu đồ"
           className={`flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-bold shadow-sm sm:hidden ${pan ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 bg-white/90 text-slate-500"}`}>
           <Hand size={12} />{pan ? "Kéo" : "Cuộn"}
         </button>

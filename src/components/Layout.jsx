@@ -340,7 +340,7 @@ function SearchButton({ onOpen }) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label="Tìm mọi thứ"
+      aria-label={`Tìm mọi thứ… ${KBD_HINT}`}
       className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-sm text-slate-400 transition hover:border-indigo-200 hover:text-slate-600 sm:px-3"
     >
       <Search size={18} className="text-slate-500 sm:hidden" />

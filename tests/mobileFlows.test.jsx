@@ -37,7 +37,7 @@ describe("điện thoại · biểu đồ Thị trường", () => {
     const M = (await import("../src/pages/CoinMarket.jsx")).default;
     await mount(<M />);
     // Nút Kéo/Cuộn (chỉ điện thoại) → nhớ lựa chọn
-    const pan = screen.getByRole("button", { name: "Kéo tự do trên biểu đồ" });
+    const pan = screen.getByRole("button", { name: "Cuộn hay kéo tự do trên biểu đồ" });
     await safely(() => fireEvent.click(pan));
     expect(localStorage.getItem("qws_chart_pan")).toBe("1");
     // Thanh đổi chiều cao có mặt; bấm đúp = về mặc định (không lỗi)
