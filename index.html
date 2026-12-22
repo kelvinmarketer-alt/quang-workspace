@@ -19,7 +19,9 @@
     <meta name="apple-mobile-web-app-title" content="Quang WS" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 22/12: vòng chờ viết sẵn — hiện ngay khi CSS về, không phải đợi mã app (React vẽ đè lên khi chạy) -->
+    <div id="root"><div aria-hidden="true" style="position:fixed;inset:0;display:grid;place-items:center"><div style="width:28px;height:28px;border-radius:50%;border:2px solid rgba(148,163,184,.3);border-top-color:#94a3b8;animation:qws-boot .8s linear infinite"></div></div></div>
+    <style>@keyframes qws-boot{to{transform:rotate(360deg)}}</style>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
