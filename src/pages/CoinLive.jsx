@@ -469,7 +469,9 @@ function LiveResults({ hist, st, session, demoSess }) {
   // 13/11: lịch lãi/lỗ theo ngày đóng lệnh — theo chế độ đang chọn (không cộng tiền Testnet với tiền thật), ô tách theo setup
   const calItems = useMemo(() => list.filter((t) => t.exitAt != null && t.pnl != null).map((t) => ({ t: t.exitAt, v: t.pnl, src: t.setup, label: `${t.side === 1 ? "LONG" : "SHORT"} ${t.coin} ${TF[t.tf] || t.tf} · ${setupName(t.setup)}` })), [list]);
   const calSources = useMemo(() => [...new Set(calItems.map((x) => x.src))].map((k) => ({ k, l: setupName(k) })), [calItems]);
-  const S = useMemo(() => liveSummary(list, m === st.mode ? st.lastScan?.eq : null), [list, m, st.mode, st.lastScan?.eq]);
+  // 22/12: lastScan.eq là "vốn tính lệnh" (trần 500$), không phải tiền trong ví (265$) → sụt giảm tối đa bị hiện thấp gần một nửa
+  const eqNow = st.wallet?.balance ?? st.lastScan?.eq;
+  const S = useMemo(() => liveSummary(list, m === st.mode ? eqNow : null), [list, m, st.mode, eqNow]);
   const coins = useMemo(() => [...new Set(list.map((t) => t.coin))].sort(), [list]);
   const streams = useMemo(() => [...new Set(list.map((t) => `${t.coin}|${t.tf}`))].sort(), [list]);
   const shown = useMemo(() => list

@@ -125,16 +125,25 @@ function AssetModal({ initial, assets, onClose, onSave }) {
   );
 }
 
+// 22/12: trang mở lâu (PWA) giữ số dư quỹ cũ trong khi giá coin vẫn chạy → mốc ngày ghi số quỹ của hôm trước (21/12).
+// Đọc lại khi quay lại tab + 10 phút/lần; số dư đọc quá 15 phút thì không ghi mốc.
+export const BANK_FRESH_MS = 15 * 60_000;
 // 03/12: đọc số dư ngân hàng thật cho gợi ý (bộ nhớ đệm dùng chung với tab Dòng tiền) — có trạng thái đang tải / lỗi / thử lại
 function useBankAccounts(enabled) {
-  const [st, setSt] = useState({ data: null, err: "", busy: false });
+  const [st, setSt] = useState({ data: null, err: "", busy: false, at: 0 });
   const load = useCallback(async (force = false) => {
     if (!enabled) return;
     setSt((x) => ({ ...x, busy: true }));
-    try { const data = await loadBankCached(120, { force }); setSt({ data, err: "", busy: false }); }
+    try { const data = await loadBankCached(120, { force }); setSt({ data, err: "", busy: false, at: Date.now() }); }
     catch (e) { setSt((x) => ({ ...x, err: e?.message || "Không đọc được ngân hàng", busy: false })); }
   }, [enabled]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const again = () => { if (document.visibilityState === "visible") load(); };
+    const t = setInterval(again, 10 * 60_000);
+    document.addEventListener("visibilitychange", again);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", again); };
+  }, [load]);
   const accounts = useMemo(() => (st.data ? accountsView(st.data.accounts, st.data.txs, vnMonth()) : []), [st.data]);
   return { ...st, accounts, reload: () => load(true) };
 }
@@ -142,6 +151,9 @@ function useBankAccounts(enabled) {
 // 09/12: ngày ĐỔI CÁCH TÍNH tách riêng 1 dòng "Đổi cách tính" — 07/12 bỏ khoản ngân hàng nhập tay (~331,4tr) thay bằng số dư quỹ (~314,3tr)
 // nên lịch hiện −19,97tr, trong đó ~−17,1tr KHÔNG phải mất tiền.
 const CALC_CHANGES = { "2026-12-07": { v: -17_120_000, label: "Đổi cách tính (ước tính): khoản ngân hàng nhập tay → số dư quỹ — không phải mất tiền" } };
+// 22/12: 11→14/12 số dư quỹ đang xoá rồi nhập lại (mốc 11/12 ghi quỹ = 0) → lịch hiện −312tr rồi +274tr. Phần quỹ các ngày này
+// đánh dấu, KHÔNG cộng vào biến động; dữ liệu mốc giữ nguyên.
+const BAD_DAYS = new Set(["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]);
 
 export default function Assets() {
   const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay, setToast } = useData();
@@ -198,10 +210,11 @@ export default function Assets() {
     // 07/12: chờ đọc xong số dư quỹ — chưa đọc thì tổng thiếu phần quỹ, ghi mốc sẽ thành một vết tụt giả
     if (!isOwner || !inv.ready || inv.missing || !bank.data || (!assets.length && !investVnd && !fundsVnd)) return;
     const now = Date.now(), m = monthNow(), d = vnToday(now);
+    if (now - bank.at > BANK_FRESH_MS) return; // số dư quỹ đã cũ (chưa đọc lại được) → chờ đọc mới rồi ghi
     const row = { total: S.net, invest: investVnd, at: now };
     if (shouldSnap(assetHistory.find((x) => x.m === m), row, now)) snapAssets?.({ m, ...row });
     if (shouldSnap(assetDaily.find((x) => x.d === d), row, now)) snapAssetDay?.({ d, ...row });
-  }, [isOwner, inv.ready, inv.missing, S.net, investVnd, !!bank.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOwner, inv.ready, inv.missing, S.net, investVnd, !!bank.data, bank.at]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveModal = (v) => {
     if (!modal?.id) return addAsset(withAssetLog(null, v, "thêm"));
@@ -219,6 +232,10 @@ export default function Assets() {
       const cc = CALC_CHANGES[h[i].d];
       if (cc) out.push({ d: h[i].d, v: cc.v, src: "calc", label: cc.label });
       const dm2 = cc ? dm - cc.v : dm;
+      if (BAD_DAYS.has(h[i].d)) {
+        if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", skip: true, label: "Số dư quỹ đang nhập lại, app ghi nhầm" });
+        continue;
+      }
       if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", label: "Quỹ cá nhân & khoản nhập tay" });
     }
     return out;
@@ -299,7 +316,7 @@ export default function Assets() {
           <SectionTitle action={<button onClick={() => inv.sync()} disabled={inv.syncing} className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[12px] font-bold text-slate-600 hover:bg-slate-200 disabled:opacity-60">{inv.syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Đồng bộ</button>}>Tiền đầu tư Coin</SectionTitle>
           {!inv.ready ? <div className="flex items-center gap-2 py-4 text-sm text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang lấy ví Binance và giá…</div> : (
             <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Ví Binance (Spot + Earn + Futures)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.binance)}</b><span className="block text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.binance * vnd))}</span></span></div>
+              <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Ví Binance (Spot + Earn + Funding + Futures)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.binance)}</b><span className="block text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.binance * vnd))}</span></span></div>
               {inv.manual > 0 && <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Coin nhập tay (ngoài Binance)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.manual)}</b><span className="block text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.manual * vnd))}</span></span></div>}
               <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-sm font-extrabold text-slate-700">Cộng vào tổng tài sản</span><b className="tabular-nums text-amber-600">{formatVND(investVnd)}</b></div>
               <div className="text-[11px] text-slate-400">Tỉ giá {Math.round(vnd).toLocaleString("vi-VN")}đ/USD · giá cập nhật mỗi phút{inv.at ? ` · ví đồng bộ ${new Date(inv.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}</div>
@@ -381,7 +398,7 @@ export default function Assets() {
 
       <PnlCalendar title="Lịch biến động tài sản" items={calItems} base="VND" rate={vnd} unit="lần đổi" word="Biến động" sources={[{ k: "coin", l: "Đầu tư Coin" }, { k: "manual", l: "Quỹ & khoản nhập tay" }, { k: "calc", l: "Đổi cách tính" }]}
         empty="Bắt đầu ghi từ hôm nay — mỗi ngày anh mở trang Tài sản app ghi 1 mốc, lịch hiện chênh lệch so với mốc trước."
-        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp. 07/12: ~−17,1tr là do đổi cách tính (ngân hàng nhập tay → số dư quỹ), không phải mất tiền." />
+        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp. 07/12: ~−17,1tr là do đổi cách tính (ngân hàng nhập tay → số dư quỹ), không phải mất tiền. Ngày có chấm vàng (11–14/12): số dư quỹ đang nhập lại nên phần quỹ không tính." />
 
       {/* Theo tháng */}
       {hist.length > 0 && (

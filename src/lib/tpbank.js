@@ -4,7 +4,7 @@
 //  • "Nội bộ" (tự chuyển giữa tài khoản của mình, hoàn tiền) không tính thu / chi.
 // Phân loại lưu ở cột `cat` của qws_bank_tx: "job:<id dự án>" | THU_KHAC | NOI_BO | <tên danh mục chi>. Gợi ý tự động KHÔNG ghi xuống
 // máy chủ, tính lại mỗi lần mở (sếp đổi → lúc đó mới ghi). File thuần, không gọi mạng — có test.
-import { contentKey, internalIds, vnMonth } from "./bank.js";
+import { learnKey, ownNames, internalIds, vnMonth } from "./bank.js";
 
 // 14/12: sếp nối nhiều tài khoản SePay (TPBank ••8888, BIDV, MB, Vietinbank…), thống kê gộp hết. TOTAL = tài khoản chính (••8888) — nơi ghi khoản chi tay / thu từ dự án.
 export const TOTAL = { bank: "TPB", tail: "8888" };
@@ -15,15 +15,15 @@ export const jobCat = (id) => `job:${id}`;
 
 export const norm = (s) => ` ${String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim()} `;
 
-// Bảng tra đã học: nội dung (3 chữ đầu) → job, từ các khoản sếp đã gán
-export function learnJobs(txs) {
+// Bảng tra đã học: khoá nội dung (learnKey) → job, từ các khoản sếp đã gán
+export function learnJobs(txs, own = ownNames(txs)) {
   const idx = new Map();
-  for (const t of txs || []) if (t.amount > 0 && isJobCat(t.cat)) { const k = contentKey(t.content); if (k && !idx.has(k)) idx.set(k, t.cat.slice(4)); }
+  for (const t of txs || []) if (t.amount > 0 && isJobCat(t.cat)) { const k = learnKey(t.content, t.amount, own); if (k && !idx.has(k)) idx.set(k, t.cat.slice(4)); }
   return idx;
 }
 export function learnCats(txs) {
   const idx = new Map();
-  for (const t of txs || []) if (t.amount < 0 && t.cat) { const k = contentKey(t.content); if (k && !idx.has(k)) idx.set(k, t.cat); }
+  for (const t of txs || []) if (t.amount < 0 && t.cat) { const k = learnKey(t.content, t.amount); if (k && !idx.has(k)) idx.set(k, t.cat); }
   return idx;
 }
 
@@ -31,9 +31,9 @@ const unpaid = (p) => (p.installments || []).map((i) => (Number(i.amount) || 0) 
 const keyOk = (k) => k.trim().length >= 4; // bỏ tên quá ngắn dễ khớp nhầm
 
 // Khoản tiền vào → { id, how } nếu chắc chắn; { candidates } nếu có vài job khả dĩ; null nếu không thấy gì
-export function matchJob(t, projects, learned) {
+export function matchJob(t, projects, learned, own) {
   if (!(t?.amount > 0)) return null;
-  const k = contentKey(t.content);
+  const k = learnKey(t.content, t.amount, own);
   if (k && learned?.has(k) && (projects || []).some((p) => p.id === learned.get(k))) return { id: learned.get(k), how: "học" };
   const c = norm(t.content);
   const has = (n) => { const x = norm(n); return keyOk(x) && c.includes(x); };
@@ -61,12 +61,12 @@ export function classify(t, ctx) {
   if (dir === "in") {
     if (isJobCat(t.cat)) return { dir, kind: "job", jobId: t.cat.slice(4), auto: false };
     if (t.cat === THU_KHAC) return { dir, kind: "khac", auto: false };
-    const m = matchJob(t, ctx.projects, ctx.learnedJobs);
+    const m = matchJob(t, ctx.projects, ctx.learnedJobs, ctx.own);
     if (m?.id) return { dir, kind: "job", jobId: m.id, auto: true, how: m.how };
     return { dir, kind: "can", candidates: m?.candidates || [] };
   }
   if (t.cat) return { dir, kind: "chi", cat: t.cat, auto: false };
-  const k = contentKey(t.content);
+  const k = learnKey(t.content, t.amount);
   const g = k && ctx.learnedCats?.get(k);
   if (g === NOI_BO) return { dir, kind: "noibo", auto: true };
   if (g) return { dir, kind: "chi", cat: g, auto: true };
@@ -103,7 +103,8 @@ function unmatchedReceipts(receipts, mine) {
 export function monthBook(txs, projects, month, scope = null) {
   const all = (txs || []).filter((t) => isBankTx(t) && t.amount);
   const internal = internalIds(all, [...new Set(all.map((t) => t.account_tail))]);
-  const ctx = { projects, learnedJobs: learnJobs(all), learnedCats: learnCats(all), internal };
+  const own = ownNames(all);
+  const ctx = { projects, own, learnedJobs: learnJobs(all, own), learnedCats: learnCats(all), internal };
   const mine = scope ? all.filter((t) => t.account_tail === scope) : all;
   const rows = mine.filter((t) => vnMonth(t.sent_at) === month).map((t) => ({ t, ...classify(t, ctx) }));
   const projRows = (scope && scope !== TOTAL.tail ? [] : unmatchedReceipts(projectReceipts(projects, month), all.filter((t) => t.amount > 0 && t.cat !== NOI_BO)))

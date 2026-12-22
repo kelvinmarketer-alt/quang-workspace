@@ -5,6 +5,7 @@ import { fmtNum, fmtUsdSigned } from "../lib/format.js";
 
 // 13/11/2026 — "Lịch lãi/lỗ" kiểu Binance (sếp gửi ảnh Báo cáo tài sản): dùng chung cho Bot demo, Bot thật/Testnet, Forex MT5, Tài sản.
 // items: [{ t?: ms | d?: "YYYY-MM-DD", v: số tiền (theo base), src: khoá nguồn, label?: mô tả lệnh }]
+//   skip: true = số ghi nhầm — không cộng vào tổng, ngày đó có chấm vàng, bấm vào vẫn thấy số app đã ghi.
 // sources: [{ k, l }] — các ô tách nguồn bên dưới. base: "USD" | "VND". rate: 1 USD = ? VND.
 const dayKey = (t) => new Date(Number(t) + 7 * 3600000).toISOString().slice(0, 10); // ngày giờ VN
 const todayKey = () => dayKey(Date.now());
@@ -33,11 +34,11 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
   const conv = (v) => (cur === base ? v : cur === "VND" ? v * rate : v / rate);
 
   const rows = useMemo(() => items.filter((x) => x && isFinite(x.v)).map((x) => ({ ...x, d: x.d || dayKey(x.t) })), [items]);
-  const byDay = useMemo(() => { const m = new Map(); for (const x of rows) { const y = m.get(x.d) || { v: 0, n: 0 }; y.v += x.v; y.n++; m.set(x.d, y); } return m; }, [rows]);
+  const byDay = useMemo(() => { const m = new Map(); for (const x of rows) { const y = m.get(x.d) || { v: 0, n: 0, mark: false }; if (x.skip) y.mark = true; else { y.v += x.v; y.n++; } m.set(x.d, y); } return m; }, [rows]);
   const firstMonth = useMemo(() => rows.reduce((a, x) => (x.d < a ? x.d : a), todayKey()).slice(0, 7), [rows]);
 
   const [rFrom, rTo] = range === "custom" ? [from <= to ? from : to, from <= to ? to : from] : [addDays(todayKey(), -(range - 1)), todayKey()];
-  const inRange = useMemo(() => rows.filter((x) => x.d >= rFrom && x.d <= rTo), [rows, rFrom, rTo]);
+  const inRange = useMemo(() => rows.filter((x) => !x.skip && x.d >= rFrom && x.d <= rTo), [rows, rFrom, rTo]);
   const total = inRange.reduce((s, x) => s + x.v, 0);
   const bySrc = sources.map((s) => { const g = inRange.filter((x) => x.src === s.k); return { ...s, n: g.length, v: g.reduce((a, x) => a + x.v, 0) }; });
 
@@ -85,9 +86,10 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
           const x = byDay.get(d), future = d > today;
           const bg = !x ? "" : x.v > 0 ? "bg-emerald-50" : x.v < 0 ? "bg-rose-50" : "bg-slate-50";
           return (
-            <button key={d} disabled={!x} onClick={() => setPick(pick === d ? null : d)} className={`flex min-h-[3.1rem] min-w-0 flex-col items-center justify-center rounded-lg py-1 ${bg} ${pick === d ? "ring-2 ring-indigo-400" : ""} ${d === today ? "outline outline-1 outline-slate-300" : ""}`}>
+            <button key={d} disabled={!x} onClick={() => setPick(pick === d ? null : d)} className={`relative flex min-h-[3.1rem] min-w-0 flex-col items-center justify-center rounded-lg py-1 ${bg} ${pick === d ? "ring-2 ring-indigo-400" : ""} ${d === today ? "outline outline-1 outline-slate-300" : ""}`}>
               <span className={`text-[12.5px] font-bold ${future ? "text-slate-300" : "text-slate-700"}`}>{Number(d.slice(8))}</span>
-              {x && <span className={`whitespace-nowrap text-[10px] font-bold tracking-tight tabular-nums sm:text-[11px] ${tone(x.v)}`}>{compact(conv(x.v), cur)}</span>}
+              {x?.mark && <span aria-label="Số ghi nhầm, không tính" className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-500" />}
+              {x && x.n > 0 && <span className={`whitespace-nowrap text-[10px] font-bold tracking-tight tabular-nums sm:text-[11px] ${tone(x.v)}`}>{compact(conv(x.v), cur)}</span>}
             </button>
           );
         })}
@@ -98,8 +100,8 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
           <div className="mb-1 flex items-center text-[12px] font-bold text-slate-600">Ngày {pick.slice(8)}/{pick.slice(5, 7)}<span className={`ml-auto tabular-nums ${tone(byDay.get(pick)?.v)}`}>{full(conv(byDay.get(pick)?.v || 0), cur)}</span></div>
           <div className="max-h-56 divide-y divide-slate-100 overflow-y-auto">{picked.map((x, i) => (
             <div key={i} className="flex items-center gap-2 py-1.5 text-[12px]">
-              <span className="min-w-0 flex-1 truncate text-slate-600">{x.label || sources.find((s) => s.k === x.src)?.l || "—"}</span>
-              <span className={`shrink-0 font-extrabold tabular-nums ${tone(x.v)}`}>{full(conv(x.v), cur)}</span>
+              <span className={`min-w-0 flex-1 text-slate-600 ${x.skip ? "" : "truncate"}`}>{x.label || sources.find((s) => s.k === x.src)?.l || "—"}{x.skip && <span className="block text-[11px] text-amber-600">Không tính · app ghi {full(conv(x.v), cur)}</span>}</span>
+              {!x.skip && <span className={`shrink-0 font-extrabold tabular-nums ${tone(x.v)}`}>{full(conv(x.v), cur)}</span>}
             </div>
           ))}</div>
         </div>

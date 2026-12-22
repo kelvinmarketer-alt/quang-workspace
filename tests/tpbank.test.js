@@ -99,3 +99,41 @@ describe("Quỹ công ty TPBank", () => {
     expect(one.chi).toBe(0); expect(one.rows[0].kind).toBe("noibo");
   });
 });
+
+// 22/12: gán 1 khoản "TRINH XUAN QUANG chuyen tien" là Ăn uống từng kéo 21 khoản chuyển tiền khác (9,48tr) thành Ăn uống
+describe("không học từ nội dung mặc định của app ngân hàng", () => {
+  const book = (txs) => Object.fromEntries(monthBook(txs, P, "2026-12").rows.map((r) => [r.t.id, r]));
+  it("chuyển tiền tên chính chủ: khoản khác để Cần xếp, khoản đã gán tay giữ nguyên", () => {
+    const r = book([
+      T(1, -330000, "TRINH XUAN QUANG chuyen tien", undefined, { cat: "Ăn uống" }),
+      T(2, -5100000, "TRINH XUAN QUANG chuyen tien"),
+      T(3, -499000, "Trinh Xuan Quang chuyen tien QR"),
+    ]);
+    expect(r[1]).toMatchObject({ kind: "chi", cat: "Ăn uống", auto: false });
+    expect(r[2].kind).toBe("can");
+    expect(r[3].kind).toBe("can");
+  });
+  it("tiền vào mang tên chính chủ không tự gán job; nội dung mặc định của khách vẫn học được", () => {
+    const r = book([
+      T(1, -50000, "TRINH XUAN QUANG chuyen tien"), T(2, -60000, "TRINH XUAN QUANG chuyen tien"),
+      T(3, 19000000, "TRINH XUAN QUANG chuyen tien", undefined, { cat: "job:p2" }),
+      T(4, 49051, "TRINH XUAN QUANG chuyen"),
+      T(5, 6000000, "DO VAN LUAN chuyen tien", undefined, { cat: "job:p3" }),
+      T(6, 6000000, "DO VAN LUAN chuyen tien"),
+    ]);
+    expect(r[4].kind).toBe("can");
+    expect(r[6]).toMatchObject({ kind: "job", jobId: "p3", auto: true });
+  });
+  it("quẹt thẻ học theo nơi mua; nạp ví không học", () => {
+    const r = book([
+      T(1, -1000000, "GIAO DICH THE 2883 TAI OPENAI+14158799686US", undefined, { cat: "Tools" }),
+      T(2, -500000, "GIAO DICH THE 1762 TAI OPENAI+14158799686US"),
+      T(3, -90000, "GIAO DICH THE 2883 TAI PLX_HA NOI_CH 53HA NOIVN"),
+      T(4, -34000, "NAP TIEN VI MOMO - 0900000000 - 111", undefined, { cat: "Ăn uống" }),
+      T(5, -98000, "NAP TIEN VI MOMO - 0900000000 - 222"),
+    ]);
+    expect(r[2]).toMatchObject({ kind: "chi", cat: "Tools", auto: true });
+    expect(r[3].kind).toBe("can");
+    expect(r[5].kind).toBe("can");
+  });
+});

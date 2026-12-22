@@ -93,18 +93,39 @@ export function monthSummary(txs, month, internal = new Set()) {
 
 // Gợi ý danh mục: giao dịch cũ đã gắn danh mục có nội dung giống (bỏ số, so 3 từ đầu)
 export const contentKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z ]+/g, " ").trim().split(/\s+/).slice(0, 3).join(" ");
+// 22/12: khoá để HỌC xếp loại (khác contentKey — hàm đó còn tạo mã chống trùng, không được đổi).
+// Trước đây gán 1 khoản "TRINH XUAN QUANG chuyen tien" là Ăn uống → 21 khoản chuyển tiền khác (9,48tr) thành Ăn uống theo.
+// Nội dung mặc định của app ngân hàng / nạp ví không nói lên mục đích → không học. Quẹt thẻ học theo tên nơi mua.
+const plainMemo = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
+const DEFAULT_MEMO = /^(?:([a-z]+(?: [a-z]+){0,5}) )?chuyen(?: tien| khoan)?(?: qr)?$/;
+const memoName = (s) => { const m = plainMemo(s).match(DEFAULT_MEMO); return m ? m[1] || "" : null; };
+// Tên chính chủ = tên đứng trong nội dung mặc định của tiền RA (gặp từ 2 lần) → tiền VÀO mang tên này là tự chuyển, không phải khách
+export function ownNames(txs) {
+  const n = new Map();
+  for (const t of txs || []) if (t.amount < 0) { const who = memoName(t.content); if (who) n.set(who, (n.get(who) || 0) + 1); }
+  return new Set([...n].filter(([, c]) => c >= 2).map(([who]) => who));
+}
+export function learnKey(content, amount, own) {
+  const s = plainMemo(content);
+  const card = s.match(/^giao dich the .*?\btai (.+)$/);
+  if (card) { const k = contentKey(card[1].split(/\d/)[0]); return k ? "the " + k : ""; }
+  if (s.startsWith("nap tien vi ")) return "";
+  const who = memoName(content);
+  if (who !== null && (amount < 0 || !who || own?.has(who))) return "";
+  return contentKey(content);
+}
 // 02/12: dựng sẵn bảng tra (nội dung → danh mục mới nhất) 1 lần cho cả danh sách — trước mỗi dòng quét lại toàn bộ (chậm khi nhiều giao dịch)
 export function catIndex(txs) {
   const idx = new Map();
-  for (const x of txs || []) if (x.cat && x.amount < 0) { const k = contentKey(x.content); if (k && !idx.has(k)) idx.set(k, x.cat); }
+  for (const x of txs || []) if (x.cat && x.amount < 0) { const k = learnKey(x.content, x.amount); if (k && !idx.has(k)) idx.set(k, x.cat); }
   return idx;
 }
 export function suggestCat(t, txs, idx) {
   if (t.cat || t.amount >= 0) return null;
-  const k = contentKey(t.content);
+  const k = learnKey(t.content, t.amount);
   if (!k) return null;
   if (idx) return idx.get(k) || null;
-  const hit = (txs || []).find((x) => x.id !== t.id && x.cat && x.amount < 0 && contentKey(x.content) === k);
+  const hit = (txs || []).find((x) => x.id !== t.id && x.cat && x.amount < 0 && learnKey(x.content, x.amount) === k);
   return hit ? hit.cat : null;
 }
 // Giao dịch đã có cùng tài khoản + cùng ngày + cùng số tiền → có thể sếp đang ghi trùng

@@ -263,12 +263,19 @@ export async function mergeCmd(patch, fallback, { stamp = true } = {}) {
 
 
 // ---------- Tổng tiền đầu tư Coin (13/11, cho trang Tài sản) ----------
-// Pure: ví Binance (Spot + Earn + Futures ví + lãi/lỗ đang mở) + coin nhập tay, theo giá USDT. missing = số mã chưa có giá.
+// Pure: ví Binance (Spot + Earn + Funding + Futures ví + lãi/lỗ đang mở) + coin nhập tay, theo giá USDT. missing = số mã chưa có giá.
 export function investTotals(bn, coins, prices) {
   const px = (a) => { const s = String(a || "").toUpperCase(); return STABLES.has(s) ? 1 : prices?.[s]?.price; };
   let binance = 0, manual = 0, missing = 0;
   for (const b of bn?.balances || []) {
     const qty = b.totalQty != null ? Number(b.totalQty) || 0 : (Number(b.qty) || 0) + (Number(b.earnQty) || 0);
+    if (!qty) continue;
+    const p = px(b.asset);
+    if (p == null) { missing++; continue; }
+    binance += qty * p;
+  }
+  for (const b of bn?.extra?.funding?.assets || []) { // 22/12: trang Coin có cộng ví Funding, Tài sản thì chưa
+    const qty = Number(b.qty) || 0;
     if (!qty) continue;
     const p = px(b.asset);
     if (p == null) { missing++; continue; }
@@ -283,7 +290,7 @@ export function investTotals(bn, coins, prices) {
 export function useInvestTotal(enabled, coins) {
   const w = useBinance(enabled, true);
   const [prices, setPrices] = useState(null);
-  const syms = [...(w.bn?.balances || []).map((b) => b.asset), ...(coins || []).map((c) => c.symbol)].map((s) => String(s || "").toUpperCase()).filter(Boolean);
+  const syms = [...(w.bn?.balances || []).map((b) => b.asset), ...(w.bn?.extra?.funding?.assets || []).map((b) => b.asset), ...(coins || []).map((c) => c.symbol)].map((s) => String(s || "").toUpperCase()).filter(Boolean);
   const key = [...new Set(syms)].sort().join(",");
   useEffect(() => {
     if (!enabled) return undefined;

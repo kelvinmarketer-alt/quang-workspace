@@ -25,6 +25,10 @@ describe("tính tổng tài sản", () => {
     const t = investTotals(bn, [{ symbol: "eth", qty: 1 }], { BTC: { price: 100000 }, ETH: { price: 3000 } });
     expect(t.binance).toBe(100 + 2000 + 40); expect(t.manual).toBe(3000); expect(t.usd).toBe(5140); expect(t.missing).toBe(1);
   });
+  it("22/12: cộng cả ví Funding như trang Coin", () => {
+    const bn = { balances: [{ asset: "USDT", qty: 100 }], extra: { funding: { assets: [{ asset: "USDT", qty: 25 }, { asset: "BTC", qty: 0.001 }] } } };
+    expect(investTotals(bn, [], { BTC: { price: 100000 } }).binance).toBe(225);
+  });
 });
 
 describe("trang Tài sản", () => {

@@ -10,7 +10,7 @@ import { num } from "./fundUtil.js";
 import { aiReadBankBalances, aiReadBankTx, imageToDataUrl } from "../../lib/ai.js";
 import { ask, guardClose, markDirty } from "../ConfirmDialog.jsx";
 import { usePasteImages } from "../../lib/paste.js";
-import { addBankTx, contentKey, findDup, matchBalanceRows, saveBalanceSnapshot, toBankTxRow, txTimeISO, vnDay } from "../../lib/bank.js";
+import { addBankTx, learnKey, findDup, matchBalanceRows, saveBalanceSnapshot, toBankTxRow, txTimeISO, vnDay } from "../../lib/bank.js";
 
 const rid = () => Math.random().toString(36).slice(2, 9);
 const accLabel = (a) => (String(a.name || "").includes(a.tail) ? a.name : `${a.name} ••${a.tail}`);
@@ -204,7 +204,7 @@ export function BankTxImageModal({ accounts, txs, tail, cats, settings, onManage
   const defTail = tail || accs[0]?.tail || "";
   const known = new Set((accounts || []).map((a) => a.tail));
   // Gợi ý danh mục theo giao dịch cũ có nội dung giống
-  const guessCat = (note) => { const k = contentKey(note); return (k && (txs || []).find((x) => x.cat && x.amount < 0 && contentKey(x.content) === k)?.cat) || ""; };
+  const guessCat = (note) => { const k = learnKey(note, -1); return (k && (txs || []).find((x) => x.cat && x.amount < 0 && learnKey(x.content, x.amount) === k)?.cat) || ""; };
 
   const blank = (patch = {}) => ({ id: rid(), fromImage: false, tail: defTail, type: "out", amount: "", date: vnDay(new Date().toISOString()), time: "", note: "", cat: defCat, ...patch });
 
