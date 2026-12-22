@@ -331,7 +331,8 @@ function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }
   const body = <>
     <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} />{label}</span>
     <span className={`text-xl font-extrabold tabular-nums ${tone}`}>{value}</span>
-    {sub ? <span className="truncate text-[11.5px] text-slate-400">{sub}</span> : null}
+    {/* 22/12: luôn chừa dòng phụ — số về trễ thì dòng này hiện thêm làm cả khối bên dưới nhảy 20px */}
+    <span className="truncate text-[11.5px] text-slate-400">{sub || "\u00a0"}</span>
   </>;
   // to = false → không có quyền vào trang đích: hiện số, không bấm được
   if (!to) return <div className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100">{body}</div>;
