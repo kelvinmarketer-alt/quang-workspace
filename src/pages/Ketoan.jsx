@@ -38,7 +38,7 @@ function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
     <div className="card p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[12px]">{label}</div>
+          <div className="line-clamp-2 text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-400 sm:text-[12px]">{label}</div>
           <div className="mt-0.5 text-lg font-extrabold leading-tight tracking-tight text-slate-900 sm:mt-1 sm:text-2xl">
             <FitMoney value={value} />
           </div>

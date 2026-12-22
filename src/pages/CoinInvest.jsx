@@ -173,7 +173,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
           <div className="flex items-center gap-1.5">
             <span className="truncate font-extrabold text-slate-800">{r.symbol}</span>
             {r.manual && <Badge tone="slate">tay</Badge>}
-            {r.chg != null && <Badge tone={r.chg >= 0 ? "emerald" : "rose"}><span title="Biến động giá 24 giờ">{sPct(r.chg)} <span className="font-semibold opacity-70">24h</span></span></Badge>}
+            {r.chg != null && <Badge tone={r.chg >= 0 ? "emerald" : "rose"}><span title="Biến động giá 24 giờ">{sPct(r.chg)} <span className="font-semibold">24h</span></span></Badge>}
             {btns && <span className="ml-auto hidden gap-0.5 sm:flex">{btns}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
@@ -207,7 +207,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
             <div className="truncate text-[12px] font-bold tabular-nums text-slate-600">{usdPx(r.avgCost)}</div>
           </div>
           <div className={`min-w-0 rounded-lg px-2 py-1.5 ${priceTone}`}>
-            <div className="truncate text-[10px] font-semibold opacity-70">Giá hiện tại</div>
+            <div className="truncate text-[10px] font-semibold">Giá hiện tại</div>
             <div className="truncate text-[12px] font-bold tabular-nums">{r.price != null ? usdPx(r.price) : "…"}</div>
           </div>
         </div>

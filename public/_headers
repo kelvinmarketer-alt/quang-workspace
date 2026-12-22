@@ -1,0 +1,6 @@
+# 22/12/2026: chặn trang khác nguồn lồng app vào khung (lừa bấm) + buộc trình duyệt dùng HTTPS.
+# SAMEORIGIN vì chính app vẫn lồng trang cùng nguồn (/qt-auto, /van-phong).
+/*
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+  Strict-Transport-Security: max-age=31536000
