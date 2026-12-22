@@ -43,7 +43,7 @@ export default function DonutChart({ items, empty = "Chưa có khoản nào tron
           </div>
         </div>
       </div>
-      <ul className="max-h-56 w-full min-w-0 flex-1 space-y-0.5 overflow-y-auto">
+      <ul className="w-full min-w-0 flex-1 space-y-0.5">
         {slices.map((s) => (
           <li key={s.name}>
             <button type="button" onMouseEnter={() => setOn(s.i)} onMouseLeave={() => setOn(null)} onFocus={() => setOn(s.i)} onBlur={() => setOn(null)} onClick={() => setOn(on === s.i ? null : s.i)}

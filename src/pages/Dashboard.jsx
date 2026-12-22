@@ -251,10 +251,10 @@ export default function Dashboard() {
           {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")} — kênh lỗi đang để xám, đừng đọc là “đạt”.</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
-              <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="truncate text-[13px] font-bold text-slate-800">{r.name}</span></span>
+              <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="min-w-0 break-words text-[13px] font-bold leading-tight text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
               {/* 01/11: chữ thay màu — ai khó phân biệt xanh / đỏ vẫn đọc được kênh nào đang dưới chỉ tiêu */}
-              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="truncate text-[11px] font-semibold text-rose-600">Dưới chỉ tiêu: {bad.join(", ")}</span> : null; })()}
+              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="text-[11px] font-semibold leading-snug text-rose-600">Dưới chỉ tiêu: {bad.join(", ")}</span> : null; })()}
             </button>))}
             {!health.length && <div className="col-span-full text-[13px] text-slate-400">{rep.loading ? "Đang lấy số các kênh…" : "Chưa có thương hiệu đang chạy."}</div>}</div>
           {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />đạt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />dưới chỉ tiêu</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
@@ -315,7 +315,7 @@ export default function Dashboard() {
           // 10/11: điện thoại — ô sau ô thứ 4 gập lại (trang dài hơn 3 màn hình); máy tính giữ nguyên
           i === PHONE_FIRST - 1 && vis.length > PHONE_FIRST ? (
             <button key="phone-rest" type="button" onClick={() => setPhoneRest((o) => !o)} aria-expanded={phoneRest} className={`flex w-full items-center justify-center gap-1.5 rounded-2xl bg-white px-3 py-3 text-[13px] font-bold text-slate-600 ring-1 ring-slate-100 sm:hidden ${phoneRest ? "order-last" : ""}`}>
-              <span className="truncate">{phoneRest ? "Thu gọn" : `Xem thêm: ${restNames.join(", ")}`}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
+              <span className="min-w-0 leading-snug">{phoneRest ? "Thu gọn" : `Xem thêm: ${restNames.join(", ")}`}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
             </button>
           ) : null,
         ])}

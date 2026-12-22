@@ -72,12 +72,15 @@ function loadHiddenCats() {
 function Bars({ items, total, tone }) {
   if (!items.length) return <div className="py-4 text-center text-xs text-slate-400">Chưa có khoản nào trong tháng</div>;
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2.5">
       {items.map(([k, v, muted]) => (
-        <div key={k} className="flex items-center gap-2 text-xs">
-          <span className={`w-32 shrink-0 truncate ${muted ? "italic text-slate-400" : "text-slate-600"}`} title={k}>{k}</span>
-          <span className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${muted ? "bg-slate-300" : tone}`} style={{ width: `${Math.max(3, (v / (total || 1)) * 100)}%` }} /></span>
-          <span className="w-16 shrink-0 text-right font-bold tabular-nums text-slate-700">{formatShort(v)}</span>
+        // 22/12: tên job nằm riêng 1 dòng trên thanh (trước ô tên 128px cắt mất tên khách / job)
+        <div key={k} className="text-xs">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className={`min-w-0 break-words leading-snug ${muted ? "italic text-slate-400" : "text-slate-600"}`}>{k}</span>
+            <span className="shrink-0 font-bold tabular-nums text-slate-700">{formatShort(v)}</span>
+          </div>
+          <span className="mt-1 block h-2 overflow-hidden rounded-full bg-slate-100"><span className={`block h-full rounded-full ${muted ? "bg-slate-300" : tone}`} style={{ width: `${Math.max(3, (v / (total || 1)) * 100)}%` }} /></span>
         </div>
       ))}
     </div>
@@ -269,7 +272,7 @@ export default function CompanyCash() {
               {pendOut.map((r) => (
                 <label key={r.t.id} className="flex cursor-pointer items-center gap-3 py-2.5">
                   <input type="checkbox" checked={sel.has(r.t.id)} onChange={() => toggleSel(r.t.id)} className="h-4 w-4 shrink-0 accent-amber-600" />
-                  <span className="min-w-0 flex-1"><span className="line-clamp-2 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</span><span className="block text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{r.t.note ? ` · ${r.t.note}` : ""}</span></span>
+                  <span className="min-w-0 flex-1"><span className="line-clamp-3 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</span><span className="block text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{r.t.note ? ` · ${r.t.note}` : ""}</span></span>
                   <span className="shrink-0 text-sm font-extrabold tabular-nums text-rose-600">{signed(r.t.amount)}</span>
                 </label>
               ))}
@@ -289,7 +292,7 @@ export default function CompanyCash() {
             {pend.map((r) => (
               <div key={r.t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center self-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
-                <div className="min-w-0"><div className="line-clamp-2 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</div><div className="text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div></div>
+                <div className="min-w-0"><div className="line-clamp-3 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</div><div className="text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div></div>
                 <span className={`shrink-0 self-center text-sm font-extrabold tabular-nums ${r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
                 {r.dir === "out" && <div className="col-span-2 col-start-2"><NoteField r={r} onSave={saveNote} /></div>}
                 <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-1.5">
@@ -342,7 +345,7 @@ export default function CompanyCash() {
               <div key={r.t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] sm:items-center sm:py-2">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center self-center rounded-full sm:row-span-2 sm:col-start-1 ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
                 <div className="min-w-0 sm:col-start-2 sm:row-start-1">
-                  <div className="line-clamp-2 break-words text-[13px] font-bold leading-snug text-slate-800 sm:truncate sm:text-xs">{r.t.content || "—"}</div>
+                  <div className="line-clamp-3 break-words text-[13px] font-bold leading-snug text-slate-800 sm:line-clamp-2 sm:text-xs" title={r.t.content || undefined}>{r.t.content || "—"}</div>
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 sm:text-[11px]">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{live.length > 1 && !r.fromProject && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{acctName(r.t.account_tail)}</span>}{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
                 </div>
                 <span className={`shrink-0 self-center text-sm font-extrabold tabular-nums sm:col-start-3 sm:row-span-2 sm:row-start-1 ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>

@@ -66,13 +66,13 @@ function PageCard({ p, sum, clk, onOpen, onSeen }) {
   const seenRef = useSeen(onSeen);
   const c = sum?.cur, v = sum?.prev;
   const M = ({ label, val, d }) => (
-    <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{val}</span>{d}</div></div>
+    <div className="min-w-0"><div className="text-[10px] font-bold uppercase leading-tight tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{val}</span>{d}</div></div>
   );
   return (
     <button ref={seenRef} onClick={onOpen} className="card block w-full p-3 text-left transition hover:bg-indigo-50/30">
       <div className="flex items-center gap-2">
         <img src={avatar(p.page_id)} alt="" className="h-8 w-8 shrink-0 rounded-full bg-slate-100" />
-        <div className="min-w-0 flex-1"><div className="truncate text-[13.5px] font-extrabold text-slate-800">{p.name}</div><div className="truncate text-[10.5px] text-slate-400">{p.category} · {int(c?.followers ?? p.fans)} theo dõi</div></div>
+        <div className="min-w-0 flex-1"><div className="break-words text-[13.5px] font-extrabold leading-tight text-slate-800">{p.name}</div><div className="break-words text-[10.5px] leading-snug text-slate-400">{p.category} · {int(c?.followers ?? p.fans)} theo dõi</div></div>
         {sum?.verdict && <span className="shrink-0"><Badge tone={sum.verdict.tone}>{sum.verdict.label}</Badge></span>}
       </div>
       {!sum ? <div className="mt-3 h-16 animate-pulse rounded-lg bg-slate-100" /> : sum.errors.length ? (
