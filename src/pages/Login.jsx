@@ -11,6 +11,7 @@ function viErr(error) {
   if (/email not confirmed/i.test(m)) return "Email chưa được xác nhận — mở hộp thư, bấm link xác nhận rồi đăng nhập lại";
   if (/already registered|already exists/i.test(m)) return "Email này đã có tài khoản — chuyển sang Đăng nhập";
   if (/rate limit|too many|security purposes|429/i.test(m) || error?.status === 429) return "Thử quá nhiều lần — đợi vài phút rồi thử lại";
+  if (/known to be weak|easy to guess|pwned/i.test(m)) return "Mật khẩu này dễ đoán hoặc đã từng bị lộ trên mạng — chọn mật khẩu khác";
   if (/password should be|weak password|at least 6/i.test(m)) return "Mật khẩu quá yếu — tối thiểu 6 ký tự";
   if (/invalid email|unable to validate email/i.test(m)) return "Email không hợp lệ";
   if (/signups? not allowed|signup is disabled/i.test(m)) return "Đăng ký đang bị tắt — nhờ chủ workspace tạo tài khoản";
