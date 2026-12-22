@@ -48,3 +48,10 @@ describe("Quỹ ngân hàng", () => {
   });
   it("tháng theo giờ Việt Nam", () => { expect(vnMonth("2026-11-30T17:30:00Z")).toBe("2026-12"); });
 });
+
+describe("22/12 tài khoản đã ẩn", () => {
+  it("còn giao dịch cũ cũng không hiện lại, không cộng số dư", () => {
+    const v = accountsView([{ tail: "old", name: "Quỹ cũ", hidden: true }], [{ id: 1, account_tail: "old", amount: 1000, balance: 9000, sent_at: "2026-12-01T00:00:00Z" }], "2026-12");
+    expect(v).toEqual([]);
+  });
+});

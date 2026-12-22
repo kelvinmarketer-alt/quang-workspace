@@ -137,3 +137,24 @@ describe("không học từ nội dung mặc định của app ngân hàng", () 
     expect(r[5].kind).toBe("can");
   });
 });
+
+describe("22/12 khách trả gộp / qua tháng không cộng đôi", () => {
+  const job = (id, cust, payments) => ({ id, customerId: cust, customerName: cust, name: id, status: "doing", installments: [{ id: "i1", amount: 0, payments }] });
+  const bank = (id, amount, sent_at) => ({ id, account_tail: "8888", msg_id: `sepay:${id}`, amount, content: "CK", sent_at });
+  it("2 đợt 5tr + 3tr, khách chuyển 1 lần 8tr → chỉ tính 8tr", () => {
+    const PJ = [job("j1", "c1", [{ id: "a", amount: 5000000, date: "2026-12-05" }, { id: "b", amount: 3000000, date: "2026-12-06" }])];
+    const b = monthBook([bank(1, 8000000, "2026-12-06T09:00:00+07:00")], PJ, "2026-12");
+    expect(b.fromProject).toBe(0);
+    expect(b.thu).toBe(8000000);
+  });
+  it("tổng trùng khớp nhưng là 2 khách khác nhau → không gộp", () => {
+    const PJ = [job("j1", "c1", [{ id: "a", amount: 5000000, date: "2026-12-05" }]), job("j2", "c2", [{ id: "b", amount: 3000000, date: "2026-12-06" }])];
+    expect(monthBook([bank(1, 8000000, "2026-12-06T09:00:00+07:00")], PJ, "2026-12").fromProject).toBe(8000000);
+  });
+  it("1 khoản ngân hàng không khớp được 2 lần thu ở 2 tháng", () => {
+    const PJ = [job("j1", "c1", [{ id: "a", amount: 2000000, date: "2026-11-28" }, { id: "b", amount: 2000000, date: "2026-12-03" }])];
+    const tx = [bank(1, 2000000, "2026-11-29T09:00:00+07:00")];
+    expect(monthBook(tx, PJ, "2026-11").fromProject).toBe(0);
+    expect(monthBook(tx, PJ, "2026-12").fromProject).toBe(2000000);
+  });
+});

@@ -419,6 +419,11 @@ async function daily() {
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, addDays(y, -6), y, null, true))),
   ]);
   const gDay = await gadsReport(y, y, null, true);
+  // 22/12: giá mỗi tin nhắn / mỗi lead chỉ lấy tiền của chiến dịch đúng loại (trước lấy TỔNG chi của tài khoản chia cho cả 2 loại)
+  const split = await Promise.all(ACCOUNTS.map(async (a: any) => {
+    if (a.group !== "conv") return null;
+    try { return splitByType(await campaignResults(a, y, y), []).today; } catch (_) { return null; } // không tách được → tính như cũ
+  }));
   const [dd, mm] = [y.slice(8, 10), y.slice(5, 7)];
   const lines: string[] = [];
   for (const group of ["conv", "brand"]) {
@@ -432,8 +437,8 @@ async function daily() {
       if (a.error) { lines.push(`• ${a.name}: lỗi — ${a.error}`); return; }
       const t = a.totals;
       if (group === "conv") {
-        const per = (n: number, unit: string) => (n ? `${n} ${unit} (${fmt(t.spend / n)} / ${unit})` : "");
-        lines.push(`• ${a.name}: ${fmt(t.spend)} · ${[per(t.msgs, "tin nhắn"), per(t.leads, "lead")].filter(Boolean).join(" · ") || "0 kết quả"}`);
+        const per = (n: number, unit: string, b?: { spend: number; n: number }) => (!n ? "" : !b ? `${n} ${unit} (${fmt(t.spend / n)} / ${unit})` : b.n ? `${n} ${unit} (${fmt(b.spend / b.n)} / ${unit})` : `${n} ${unit}`);
+        lines.push(`• ${a.name}: ${fmt(t.spend)} · ${[per(t.msgs, "tin nhắn", split[i]?.msg), per(t.leads, "lead", split[i]?.lead)].filter(Boolean).join(" · ") || "0 kết quả"}`);
       }
       else {
         const w: any = week[i];

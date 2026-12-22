@@ -679,6 +679,14 @@ async function daily() {
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, addDays(y, -6), y, null, true)))
   ]);
   const gDay = await gadsReport(y, y, null, true);
+  const split = await Promise.all(ACCOUNTS.map(async (a) => {
+    if (a.group !== "conv") return null;
+    try {
+      return splitByType(await campaignResults(a, y, y), []).today;
+    } catch (_) {
+      return null;
+    }
+  }));
   const [dd, mm] = [y.slice(8, 10), y.slice(5, 7)];
   const lines = [];
   for (const group of ["conv", "brand"]) {
@@ -695,8 +703,8 @@ async function daily() {
       }
       const t = a.totals;
       if (group === "conv") {
-        const per = (n, unit) => n ? `${n} ${unit} (${fmt(t.spend / n)} / ${unit})` : "";
-        lines.push(`\u2022 ${a.name}: ${fmt(t.spend)} \xB7 ${[per(t.msgs, "tin nh\u1EAFn"), per(t.leads, "lead")].filter(Boolean).join(" \xB7 ") || "0 k\u1EBFt qu\u1EA3"}`);
+        const per = (n, unit, b) => !n ? "" : !b ? `${n} ${unit} (${fmt(t.spend / n)} / ${unit})` : b.n ? `${n} ${unit} (${fmt(b.spend / b.n)} / ${unit})` : `${n} ${unit}`;
+        lines.push(`\u2022 ${a.name}: ${fmt(t.spend)} \xB7 ${[per(t.msgs, "tin nh\u1EAFn", split[i]?.msg), per(t.leads, "lead", split[i]?.lead)].filter(Boolean).join(" \xB7 ") || "0 k\u1EBFt qu\u1EA3"}`);
       } else {
         const w = week[i];
         const f = w && !w.error ? w.totals.frequency : 0;

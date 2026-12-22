@@ -47,9 +47,10 @@ export function internalIds(txs, ownTails) {
 // Mỗi tài khoản: số dư hiện tại (tin báo mới nhất có số dư, không có thì số dư ban đầu), lần biến động cuối, vào/ra trong tháng
 export function accountsView(accounts, txs, month, internal = new Set()) {
   const map = new Map();
-  for (const a of accounts || []) if (!a.hidden) map.set(a.tail, { ...a, txs: [] });
+  const hidden = new Set(); // 22/12: tài khoản đã ẨN thì giao dịch cũ của nó không được dựng lại thành "tài khoản lạ" rồi cộng vào số dư
+  for (const a of accounts || []) if (a.hidden) hidden.add(a.tail); else map.set(a.tail, { ...a, txs: [] });
   for (const t of txs || []) {
-    if (!t.account_tail) continue;
+    if (!t.account_tail || hidden.has(t.account_tail)) continue;
     if (!map.has(t.account_tail)) map.set(t.account_tail, { tail: t.account_tail, bank: t.bank, name: `Tài khoản ••${t.account_tail}`, kind: "main", sort: 99, unknown: true, txs: [] });
     map.get(t.account_tail).txs.push(t);
   }

@@ -82,20 +82,51 @@ export function projectReceipts(projects, month) {
   for (const p of projects || []) for (const inst of p.installments || []) {
     for (const pay of Array.isArray(inst.payments) ? inst.payments : []) {
       const amount = Number(pay?.amount) || 0, date = String(pay?.date || "").slice(0, 10);
-      if (amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && date.slice(0, 7) === month) out.push({ id: `pj:${p.id}:${inst.id || ""}:${pay.id || date + amount}`, jobId: p.id, amount, date, note: String(pay.note || "") });
+      if (amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && date.slice(0, 7) === month) out.push({ id: `pj:${p.id}:${inst.id || ""}:${pay.id || date + amount}`, jobId: p.id, cust: p.customerId || p.customerName || p.id, amount, date, note: String(pay.note || "") });
     }
   }
   return out;
 }
 const MATCH_DAYS = 10;
-function unmatchedReceipts(receipts, mine) {
+const recAt = (r) => Date.parse(`${r.date}T12:00:00+07:00`);
+const gap = (t, r) => Math.abs(Date.parse(t.sent_at) - recAt(r));
+// 2–4 lần thu cộng lại đúng bằng `target` (khách trả gộp); không có → null
+function pickSum(list, target, from = 0, picked = []) {
+  if (target === 0) return picked.length > 1 ? picked : null;
+  if (picked.length >= 4) return null;
+  for (let i = from; i < list.length; i++) {
+    if (list[i].amount > target) continue;
+    const hit = pickSum(list, target - list[i].amount, i + 1, [...picked, list[i]]);
+    if (hit) return hit;
+  }
+  return null;
+}
+function unmatchedReceipts(receipts, mine, custOfJob) {
   const used = new Set();
-  return receipts.filter((r) => {
-    const at = Date.parse(`${r.date}T12:00:00+07:00`);
-    const hit = mine.find((t) => !used.has(t.id) && t.amount === r.amount && Math.abs(Date.parse(t.sent_at) - at) <= MATCH_DAYS * 86400_000);
+  let left = receipts.filter((r) => {
+    let hit = null; // cùng số tiền → lấy khoản gần ngày nhất
+    for (const t of mine) if (!used.has(t.id) && t.amount === r.amount && gap(t, r) <= MATCH_DAYS * 86400_000 && (!hit || gap(t, r) < gap(hit, r))) hit = t;
     if (hit) { used.add(hit.id); return false; }
     return true;
   });
+  // 22/12: khách chuyển GỘP nhiều đợt 1 lần → tổng các lần thu còn lại của CÙNG khách = số tiền vào thì cũng là 1 khoản (trước bị cộng đôi)
+  for (const t of mine) {
+    if (used.has(t.id) || t.cat === THU_KHAC) continue;
+    const owner = String(t.cat || "").startsWith("job:") ? custOfJob.get(t.cat.slice(4)) : null; // đã gán job khách khác thì không lấy
+    const near = left.filter((r) => gap(t, r) <= MATCH_DAYS * 86400_000 && (owner == null || r.cust === owner));
+    for (const cust of new Set(near.map((r) => r.cust))) {
+      const hit = pickSum(near.filter((r) => r.cust === cust).slice(0, 12), t.amount);
+      if (hit) { used.add(t.id); left = left.filter((r) => !hit.includes(r)); break; }
+    }
+  }
+  return left;
+}
+// Lần thu ghi ở dự án của `month` mà chưa thấy tiền về. So cả tháng liền trước / sau để 1 khoản ngân hàng không khớp 2 lần qua 2 tháng.
+function pendingReceipts(projects, month, incoming) {
+  const [y, m] = month.split("-").map(Number);
+  const near = [-1, 0, 1].map((d) => new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7));
+  const custOfJob = new Map((projects || []).map((p) => [String(p.id), p.customerId || p.customerName || p.id]));
+  return unmatchedReceipts(near.flatMap((x) => projectReceipts(projects, x)), incoming, custOfJob).filter((r) => r.date.slice(0, 7) === month);
 }
 
 // Tổng hợp 1 tháng của tài khoản tổng
@@ -107,7 +138,7 @@ export function monthBook(txs, projects, month, scope = null) {
   const ctx = { projects, own, learnedJobs: learnJobs(all, own), learnedCats: learnCats(all), internal };
   const mine = scope ? all.filter((t) => t.account_tail === scope) : all;
   const rows = mine.filter((t) => vnMonth(t.sent_at) === month).map((t) => ({ t, ...classify(t, ctx) }));
-  const projRows = (scope && scope !== TOTAL.tail ? [] : unmatchedReceipts(projectReceipts(projects, month), all.filter((t) => t.amount > 0 && t.cat !== NOI_BO)))
+  const projRows = (scope && scope !== TOTAL.tail ? [] : pendingReceipts(projects, month, all.filter((t) => t.amount > 0 && t.cat !== NOI_BO)))
     .map((r) => ({ t: { id: r.id, account_tail: TOTAL.tail, msg_id: r.id, amount: r.amount, content: `Thu từ dự án${r.note ? " · " + r.note : ""}`, sent_at: `${r.date}T12:00:00+07:00`, cat: jobCat(r.jobId), fromProject: true }, dir: "in", kind: "job", jobId: r.jobId, auto: false, fromProject: true }));
   rows.push(...projRows);
   const sum = (f) => rows.filter(f).reduce((a, r) => a + Math.abs(r.t.amount), 0);
