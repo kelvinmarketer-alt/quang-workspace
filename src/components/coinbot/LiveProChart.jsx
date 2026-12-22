@@ -62,6 +62,8 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
   const [loading, setLoading] = useState(false), [err, setErr] = useState("");
   const key = `${coin}-${tf}`, keyRef = useRef(key); keyRef.current = key;
   const activeRef = useRef(active); activeRef.current = active;
+  const alive = useRef(true); // màn đã đóng → bỏ kết quả tải về sau
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   // Nến Binance Futures (bot giao dịch ở đây); mã không có trên Futures → Spot. 500 nến để thấy được các lệnh cũ.
   const load = async (silent) => {
@@ -73,9 +75,9 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
         try { got = { c: await fetchKlines(coin, TF[tf].api, 500, { market: m }), market: m }; break; } catch (e) { if (!e.badSymbol) throw e; }
       }
       if (!got) throw new Error(`Không có cặp ${coin}/USDT trên Binance`);
-      if (keyRef.current === k) { setData({ key: k, c: got.c, market: got.market, rev: Date.now() }); setErr(""); }
-    } catch (e) { if (keyRef.current === k && !silent) setErr(e.message || String(e)); }
-    if (!silent && keyRef.current === k) setLoading(false);
+      if (alive.current && keyRef.current === k) { setData({ key: k, c: got.c, market: got.market, rev: Date.now() }); setErr(""); }
+    } catch (e) { if (alive.current && keyRef.current === k && !silent) setErr(e.message || String(e)); }
+    if (alive.current && !silent && keyRef.current === k) setLoading(false);
   };
   useEffect(() => {
     if (!active) return undefined;

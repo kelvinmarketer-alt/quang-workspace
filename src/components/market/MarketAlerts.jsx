@@ -10,13 +10,15 @@ const PriceAlerts = lazy(() => import("./PriceAlerts.jsx"));
 export function usePriceAlerts(active) {
   const [alerts, setAlerts] = useState(null);
   const [err, setErr] = useState(""), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false);
+  const alive = useRef(true); // màn đã đóng → bỏ kết quả tải về sau
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const readCmd = async () => {
     const { data, error } = await supabase.from("qws_live_bot").select("data").eq("id", "command").maybeSingle();
-    if (error) { if (/qws_live_bot|relation|does not exist|schema cache/i.test(error.message)) setMissing(true); throw error; }
-    setMissing(false);
+    if (error) { if (/qws_live_bot|relation|does not exist|schema cache/i.test(error.message) && alive.current) setMissing(true); throw error; }
+    if (alive.current) setMissing(false);
     return data?.data || {};
   };
-  const load = async () => { try { const d = await readCmd(); setAlerts(Array.isArray(d.priceAlerts) ? d.priceAlerts : []); setErr(""); } catch (e) { setErr(e.message || String(e)); } };
+  const load = async () => { try { const d = await readCmd(); if (!alive.current) return; setAlerts(Array.isArray(d.priceAlerts) ? d.priceAlerts : []); setErr(""); } catch (e) { if (alive.current) setErr(e.message || String(e)); } };
   useEffect(() => {
     if (!active) return undefined;
     load();

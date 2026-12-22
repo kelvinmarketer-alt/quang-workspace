@@ -102,6 +102,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const key = `${sym}-${tf}-${mkt}`, aiKey = `${sym}-${tf}`; // AI cache theo coin+khung (giá Futures ≈ Spot)
   const keyRef = useRef(key); keyRef.current = key; // chống kết quả coin cũ về muộn đè coin mới
   const settingsRef = useRef(settings); settingsRef.current = settings;
+  const alive = useRef(true); // màn đã đóng → bỏ kết quả tải về sau
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => { if (pick?.sym) setSym(pick.sym); }, [pick]);
   useEffect(() => { setFeedSym(sym); }, [sym]);
@@ -126,12 +128,12 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         } catch (e) { if (!e.badSymbol) throw e; AVAIL.set(`${m}|${base}`, false); }
       }
       if (!got) throw new Error(fx ? `Sàn MT5 (IC Markets) không có mã ${base}` : `Không có cặp ${base}/USDT trên Binance Futures lẫn Spot`);
-      if (keyRef.current !== k) return; // đã đổi coin/khung → bỏ kết quả cũ
+      if (!alive.current || keyRef.current !== k) return; // đã đóng màn / đổi coin, khung → bỏ kết quả cũ
       setData((d) => ({ key: k, ltf: d.key === k && d.market === got.market ? keepHistory(d.ltf, got.ltf) : got.ltf, htf: got.htf, market: got.market, rev: Date.now() })); // 14/12: làm mới giữ nến cũ đã tải thêm // rev: lượt tải REST mới → phân tích lại
       if (got.t) setTick({ sym: base, market: got.market, ...got.t });
       setErr("");
-    } catch (e) { if (keyRef.current === k && !silent) { setErr(e.message || String(e)); setData({ key: k, ltf: [], htf: [], market: "" }); } }
-    if (!silent && keyRef.current === k) setLoading(false);
+    } catch (e) { if (alive.current && keyRef.current === k && !silent) { setErr(e.message || String(e)); setData({ key: k, ltf: [], htf: [], market: "" }); } }
+    if (alive.current && !silent && keyRef.current === k) setLoading(false);
   };
   useEffect(() => {
     ls.set(K.sym, sym); ls.set(K.tf, tf); if (!fx) ls.set("qws_mkt_market", mkt);
