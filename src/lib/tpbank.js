@@ -4,7 +4,7 @@
 //  • "Nội bộ" (tự chuyển giữa tài khoản của mình, hoàn tiền) không tính thu / chi.
 // Phân loại lưu ở cột `cat` của qws_bank_tx: "job:<id dự án>" | THU_KHAC | NOI_BO | <tên danh mục chi>. Gợi ý tự động KHÔNG ghi xuống
 // máy chủ, tính lại mỗi lần mở (sếp đổi → lúc đó mới ghi). File thuần, không gọi mạng — có test.
-import { learnKey, ownNames, internalIds, vnMonth } from "./bank.js";
+import { learnKey, ownNames, internalIds, vnDay, vnMonth } from "./bank.js";
 
 // 14/12: sếp nối nhiều tài khoản SePay (TPBank ••8888, BIDV, MB, Vietinbank…), thống kê gộp hết. TOTAL = tài khoản chính (••8888) — nơi ghi khoản chi tay / thu từ dự án.
 export const TOTAL = { bank: "TPB", tail: "8888" };
@@ -158,4 +158,32 @@ export function monthBook(txs, projects, month, scope = null) {
     fromProject: projRows.reduce((a, r) => a + r.t.amount, 0), // đã nhận ghi ở dự án, chưa thấy về TPBank
     byJob, byCat, pending,
   };
+}
+
+// 22/12: job đã có tiền ngân hàng về trong tháng mà tháng đó chưa ghi đợt nào (cũng chưa ghi lần thu nào) → nhắc tạo đợt
+export function missingInstallments(book, projects, month) {
+  const got = new Map();
+  for (const r of book.rows) {
+    if (r.kind !== "job" || r.fromProject) continue;
+    const g = got.get(r.jobId) || { amount: 0, date: "", autoTxs: [] };
+    g.amount += r.t.amount;
+    const d = vnDay(r.t.sent_at);
+    if (d > g.date) g.date = d;
+    if (r.auto) g.autoTxs.push(r.t);
+    got.set(r.jobId, g);
+  }
+  const inMonth = (d) => String(d || "").startsWith(month);
+  const out = [];
+  for (const [jobId, g] of got) {
+    const p = (projects || []).find((x) => String(x.id) === String(jobId));
+    if (!p || (p.installments || []).some((i) => inMonth(i.date) || (i.payments || []).some((x) => inMonth(x.date)))) continue;
+    const older = { installments: (p.installments || []).filter((i) => String(i.date || "") < month) }; // đợt của các tháng trước còn thiếu
+    out.push({ id: p.id, ...g, debt: unpaid(older).reduce((a, x) => a + x, 0) });
+  }
+  return out.sort((a, b) => b.amount - a.amount);
+}
+// Đợt lương đã nhận đủ (cùng hình dạng form "Ghi lương tháng"). Không ghi payments[]: tiền đã có sẵn ở giao dịch ngân hàng.
+export function receiptInstallment(amount, date, note = "") {
+  const [y, m] = date.split("-");
+  return { label: `Th${Number(m)}/${y}`, date, amount, feeRate: 0, serviceFee: 0, spend: 0, refund: 0, carry: 0, ctv: 0, costs: [], collected: amount, note: note.trim() };
 }

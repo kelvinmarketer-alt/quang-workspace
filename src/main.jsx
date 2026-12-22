@@ -25,6 +25,7 @@ import "./index.css";
 import "./lib/theme.js"; // áp giao diện sáng/tối đã lưu ngay khi mở app
 // 04/12 sếp: bỏ bộ hiệu ứng cuộn (lib/motion.js) để app nhẹ trên điện thoại
 import { installToggleGuard } from "./lib/toggleGuard.js";
+import { watchNewVersion } from "./lib/preloadNew.js";
 installToggleGuard(); // 01/12: dòng gập/mở bấm 1 lần là mở — bấm đúp/bấm dồn không còn tự đóng lại
 if (!sharedToken()) prefetchRoute(); // tải sẵn mã trang đang mở, song song với kiểm đăng nhập
 
@@ -88,4 +89,5 @@ setTimeout(() => { try { sessionStorage.removeItem("qws-chunk-reload"); } catch 
 // Đăng ký Service Worker (Web Push nền + mở app khi mất mạng)
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  watchNewVersion(); // có bản mới → tải sẵn ngầm
 }

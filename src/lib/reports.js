@@ -114,6 +114,39 @@ export function mergeReport(old, fresh) {
   return v;
 }
 
+// 22/12: nhớ lúc lấy được số của TỪNG nhóm — nhóm nào lỗi thì hiện số cũ kèm giờ, không hiện "?"
+export function okStamps(old, fresh, now = Date.now()) {
+  const v = {};
+  for (const g of Object.keys(GROUPS)) {
+    const before = old?.okAt?.[g] ?? (old?.[g]?.length && !old.failed?.includes(g) ? old.at : null);
+    const got = g in fresh && !fresh.failed.includes(g);
+    const at = got ? now : before;
+    if (at) v[g] = at;
+  }
+  return v;
+}
+// Đang lỗi nhưng mọi nhóm lỗi đều còn số cũ → trả giờ của số cũ nhất; có nhóm chưa từng lấy được → null
+export function staleAt(data) {
+  const f = data?.failed || [];
+  if (!data?.errors?.length || !f.length || !f.every((g) => data.okAt?.[g])) return null;
+  return Math.min(...f.map((g) => data.okAt[g]));
+}
+export function atText(ts, now = new Date()) {
+  const d = new Date(ts), hm = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === now.toDateString() ? hm : `${d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" })} ${hm}`;
+}
+
+// 22/12: đóng / tải lại app giữa lúc đang lấy số → yêu cầu bị huỷ, KHÔNG phải lỗi kênh → đừng nhớ lỗi đó
+let LEAVING = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", () => { LEAVING = true; });
+  window.addEventListener("pagehide", () => { LEAVING = true; });
+  window.addEventListener("pageshow", () => { LEAVING = false; });
+  // beforeunload rồi huỷ (hộp "rời trang?") → người dùng còn ở lại, bấm tiếp là đủ biết
+  window.addEventListener("pointerdown", () => { LEAVING = false; });
+}
+export const isLeaving = () => LEAVING || (typeof document !== "undefined" && document.visibilityState === "hidden");
+
 export function dropReportCache() {
   MEM = null;
   try { Object.keys(localStorage).filter((k) => k.startsWith(CK + ":")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ qua */ }
@@ -169,8 +202,10 @@ export function useReportData(days = 30) {
     // 12/12: bản cùng kỳ, còn trong 60 phút, chỉ vài nhóm lỗi → CHỈ tải lại nhóm lỗi, giữ nguyên số nhóm đã có
     const only = !force && c && c.key === key && c.failed?.length && Date.now() - c.at < TTL ? c.failed : null;
     loadAll(P, settings, adsResults, only).then((d) => {
+      // đang đóng / ẩn app mà có lỗi → bỏ lượt này (giữ bộ nhớ cũ), lần mở sau tải lại
+      if (d.errors.length && isLeaving()) { setSt((s) => ({ ...s, loading: false })); return; }
       const old = readAny(uid);
-      const merged = mergeReport(old, d);
+      const merged = { ...mergeReport(old, d), okAt: okStamps(old, d) };
       const v = d.errors.length
         ? { ...merged, key, uid, at: only ? c.at : Date.now(), errors: d.errors, failed: d.failed, errAt: Date.now() } // lỗi tạm → giữ số cũ nhóm lỗi, 5 phút sau thử lại riêng nhóm đó
         : { ...merged, key, uid, at: only ? c.at : Date.now(), errors: [], failed: [] };
@@ -223,7 +258,11 @@ export const channelError = (data, ch) => (data?.errors || []).some((e) => Strin
 // Chi quảng cáo kỳ báo cáo: { spend, prev, error } — error = kênh quảng cáo lỗi → hiện "?" chứ không hiện 0
 export function adsSpendSummary(data) {
   if (!data) return { spend: null, prev: null, error: false };
-  if (channelError(data, "ads") || (!data.ads && data.errors?.length)) return { spend: null, prev: null, error: true };
+  if (channelError(data, "ads") || (!data.ads && data.errors?.length)) {
+    const at = data.okAt?.ads;
+    if (!at || !data.ads) return { spend: null, prev: null, error: true };
+    return { spend: data.ads.reduce((a, x) => a + (Number(x.spend) || 0), 0), prev: data.ads.reduce((a, x) => a + (Number(x.prevSpend) || 0), 0), error: true, staleAt: at };
+  }
   if (!data.ads) return { spend: null, prev: null, error: false };
   return { spend: data.ads.reduce((a, x) => a + (Number(x.spend) || 0), 0), prev: data.ads.reduce((a, x) => a + (Number(x.prevSpend) || 0), 0), error: false };
 }

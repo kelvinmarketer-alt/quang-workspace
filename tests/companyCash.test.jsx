@@ -24,6 +24,8 @@ vi.mock("../src/lib/bank.js", async (orig) => ({ ...(await orig()), loadBankCach
 vi.mock("../src/components/ConfirmDialog.jsx", async (orig) => ({ ...(await orig()), ask: vi.fn(async () => true) }));
 afterEach(() => { cleanup(); localStorage.clear(); DATA = makeData(); vi.clearAllMocks(); });
 
+// 22/12: mỗi giao dịch 1 dòng — bấm dòng (theo nội dung) mới mở ghi chú / loại chi
+const open = async (text) => { await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: new RegExp(text) })[0]); }); };
 async function mount() {
   const { default: CompanyCash } = await import("../src/components/funds/CompanyCash.jsx");
   await act(async () => { render(<MemoryRouter><CompanyCash /></MemoryRouter>); });
@@ -39,6 +41,8 @@ describe("Trang Quỹ mới (chủ)", () => {
     expect(screen.getAllByText(/^1[03]\.000\.000/).length).toBeGreaterThan(0); // số dư theo ngân hàng
     expect(screen.getAllByText(/Cần anh gán · 2 khoản/).length).toBe(1);
     const p = DATA.projects[0];
+    expect(screen.queryByLabelText("Gán khoản thu vào job")).toBeNull(); // chưa bấm thì chỉ 1 dòng
+    await open("KHACH LA CHUYEN TIEN");
     const sel = screen.getAllByLabelText("Gán khoản thu vào job")[0];
     await act(async () => { fireEvent.change(sel, { target: { value: `job:${p.id}` } }); });
     expect(setTxCat).toHaveBeenCalledWith(1, `job:${p.id}`);
@@ -46,6 +50,7 @@ describe("Trang Quỹ mới (chủ)", () => {
   it("khoản chi có ô ghi chú ngắn ngay trên dòng: gõ rồi ra ngoài là lưu (15/12)", async () => {
     DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
     await mount();
+    await open("THANH TOAN QR");
     const box = screen.getAllByLabelText("Ghi chú khoản chi")[0]; // khoản chi 200.000 đang chờ gán
     await act(async () => { fireEvent.change(box, { target: { value: "  Ăn trưa khách  " } }); fireEvent.blur(box); });
     expect(setTxNote).toHaveBeenCalledWith(2, "Ăn trưa khách");
@@ -63,6 +68,8 @@ describe("Trang Quỹ mới (chủ)", () => {
       expect(chip.getAttribute("aria-pressed")).toBe("false");
       expect(screen.getByText("Tổng chi (đã lọc)")).toBeTruthy();
       expect(screen.getByText(/Không tính: Chạy Ads cho khách/)).toBeTruthy();
+      expect(screen.queryByText(/Khách còn nợ/)).toBeNull(); // chữ giải thích cất sau nút ⓘ
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Cách tính thu, chi" })); });
       expect(screen.getByText(/Chi tiêu thật .* không tính Chạy Ads cho khách/)).toBeTruthy();
       await act(async () => { fireEvent.click(chip); });
       expect(chip.getAttribute("aria-pressed")).toBe("true");
@@ -84,6 +91,7 @@ describe("Trang Quỹ mới (chủ)", () => {
   it("khoản chi chờ gán có nút gán nhanh 1 chạm theo loại hay dùng (16/12)", async () => {
     DATA = makeData({ funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [], spendCats: [{ id: "c1", name: "Ăn uống" }, { id: "c2", name: "Tools" }] });
     await mount();
+    await open("THANH TOAN QR");
     const chip = screen.getAllByRole("button", { name: "Ăn uống" })[0];
     await act(async () => { fireEvent.click(chip); });
     expect(setTxCat).toHaveBeenCalledWith(2, "Ăn uống");
@@ -125,6 +133,37 @@ describe("22/12 gán nhiều khoản một lượt", () => {
       expect(setTxCatMany.mock.calls[0][1]).toBe("Ăn uống");
       expect(screen.getByText(/Cần anh gán · 1 khoản/)).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Chọn nhiều" })).toBeNull();
+    } finally { BANK.txs.pop(); }
+  });
+});
+
+describe("22/12 tiền về chưa ghi đợt", () => {
+  const job = { id: "pX", customerId: "cX", customerName: "Khách Thử", name: "Ads thử", status: "doing", installments: [] };
+  const tx = { id: 9, msg_id: "sepay:9", bank: "TPB", account_tail: "8888", amount: 4200000, balance: 1, content: "CK KHACH THU", sent_at: now, cat: "job:pX" };
+  it("job có tiền về mà tháng chưa có đợt → báo; bấm Tạo đợt → xác nhận → ghi đợt đã nhận đủ", async () => {
+    BANK.txs.push(tx);
+    try {
+      const addInstallment = vi.fn();
+      DATA = makeData({ projects: [job], addInstallment });
+      await mount();
+      expect(screen.getByText(/Tiền về chưa ghi đợt · 1 job/)).toBeTruthy();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Tạo đợt" })); });
+      expect(addInstallment).not.toHaveBeenCalled(); // mới mở hộp xác nhận
+      const dlg = screen.getByRole("dialog", { name: "Tạo đợt từ tiền đã về" });
+      await act(async () => { fireEvent.click(within(dlg).getByRole("button", { name: "Tạo đợt" })); });
+      expect(addInstallment).toHaveBeenCalledTimes(1);
+      expect(addInstallment.mock.calls[0][0]).toBe("pX");
+      expect(addInstallment.mock.calls[0][1]).toMatchObject({ amount: 4200000, collected: 4200000 });
+    } finally { BANK.txs.pop(); }
+  });
+  it("Bỏ qua → nhớ theo job + tháng", async () => {
+    BANK.txs.push(tx);
+    try {
+      const setSettings = vi.fn();
+      DATA = makeData({ projects: [job], setSettings, settings: {} });
+      await mount();
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Bỏ qua Khách Thử/ })); });
+      expect(Object.keys(setSettings.mock.calls[0][0].noInstallment)[0]).toMatch(/^pX:\d{4}-\d{2}$/);
     } finally { BANK.txs.pop(); }
   });
 });

@@ -374,3 +374,15 @@ export function monthlyOperatingCost(expenses, today = vnToday()) { // 03/12: h�
     return a;
   }, 0);
 }
+
+// 22/12: nhiều đợt nợ của cùng 1 khách + 1 dự án → gộp thành 1 dòng nhắc (cộng tiền, lấy ngày cũ nhất)
+export function groupReceivables(list) {
+  const m = new Map();
+  for (const x of list || []) {
+    const k = `${x.customerName || ""}|${x.projectName || ""}`;
+    const g = m.get(k);
+    if (!g) m.set(k, { ...x, count: 1 });
+    else { g.debt += x.debt; g.count += 1; if (x.date && x.date < g.date) g.date = x.date; }
+  }
+  return [...m.values()];
+}

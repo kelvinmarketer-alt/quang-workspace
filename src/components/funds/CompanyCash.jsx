@@ -6,7 +6,7 @@
 //  4) Tài khoản & quỹ khác: ngân hàng / tiết kiệm / MoMo / quỹ — sửa + xoá được hết.
 // Luật phân loại ở src/lib/tpbank.js (có test).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, Landmark, Plus, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, Landmark, Plus, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { Card, formatShort, formatVND } from "../ui.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
@@ -20,6 +20,7 @@ import DonutChart from "./DonutChart.jsx";
 import ManualSpendModal from "./ManualSpendModal.jsx";
 import { SpendCatManager } from "./FundModals.jsx";
 import SePayConnect from "./SePayConnect.jsx";
+import MissingInstallments from "./MissingInstallments.jsx";
 
 const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + d, 1)).toISOString().slice(0, 7); };
@@ -60,6 +61,21 @@ function NoteField({ r, onSave }) {
   useEffect(() => setV(saved), [saved]);
   const commit = () => { if (v.trim() !== saved.trim()) onSave(r.t, v.trim()); };
   return <input id={`ghichu-${r.t.id}`} aria-label="Ghi chú khoản chi" value={v} maxLength={200} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} placeholder="Ghi chú ngắn: chi cho gì, trả ai…" className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-300 sm:py-1 sm:text-[11px]" />;
+}
+
+// 1 giao dịch = 1 dòng gọn (nội dung 1 hàng + giờ / loại); bấm để mở hết nội dung, ghi chú, loại chi
+function TxHead({ r, open, onToggle, icon, meta, amountClass }) {
+  const body = <>
+    {icon}
+    <span className="min-w-0 flex-1">
+      <span className={`block text-[13px] font-bold leading-snug text-slate-800 sm:text-xs ${open ? "break-words" : "truncate"}`} title={r.t.content || undefined}>{r.t.content || "—"}</span>
+      <span className={`block text-xs text-slate-400 sm:text-[11px] ${open ? "" : "truncate"}`}>{meta}</span>
+    </span>
+    <span className={`shrink-0 text-sm font-extrabold tabular-nums ${amountClass}`}>{signed(r.t.amount)}</span>
+    {onToggle ? <ChevronDown size={14} className={`shrink-0 text-slate-300 transition-transform ${open ? "rotate-180" : ""}`} /> : <span className="w-3.5 shrink-0" />}
+  </>;
+  if (!onToggle) return <div className="flex items-center gap-3 py-2">{body}</div>;
+  return <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 py-2 text-left">{body}</button>;
 }
 
 const HIDE_KEY = "qws.chiAn";
@@ -107,6 +123,10 @@ export default function CompanyCash() {
   const [picking, setPicking] = useState(false);
   const [sel, setSel] = useState(() => new Set());
   const [bulkCat, setBulkCat] = useState("");
+  // 22/12 (sếp duyệt): mỗi giao dịch 1 dòng, bấm mới mở ghi chú + loại chi; chữ giải thích cất sau nút ⓘ
+  const [openRow, setOpenRow] = useState(null);
+  const [info, setInfo] = useState(false);
+  const toggleRow = (k) => setOpenRow((o) => (o === k ? null : k));
 
   const need = Math.max(400, daysToCover(month)); // khoản chưa gán của các tháng trước cũng phải hiện
   const load = useCallback(async (force = false) => {
@@ -216,7 +236,8 @@ export default function CompanyCash() {
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Landmark size={16} className="text-indigo-600" /> Tiền các tài khoản</div>
+            <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Landmark size={16} className="text-indigo-600" /> Tiền các tài khoản
+              <button type="button" onClick={() => setInfo((v) => !v)} aria-expanded={info} aria-label="Cách tính thu, chi" title="Cách tính thu, chi" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></div>
             <div className="text-[11px] text-slate-400">{scoped ? scoped.name : live.length > 1 ? `Gộp ${live.length} tài khoản ngân hàng` : `${total?.name || "TPBank"} ••${TOTAL.tail}`} · tự ghi từ SePay{lastTx ? ` · giao dịch mới nhất ${timeVN(lastTx.sent_at)}` : ""}</div>
             {(() => { const bal = scoped ? scoped.balance : sumBal; const at = scoped ? scoped.balanceAt : null; return (<>
               <div className="mt-2 text-3xl font-extrabold tabular-nums text-slate-900">{bal != null ? formatVND(bal) : "—"}</div>
@@ -231,16 +252,17 @@ export default function CompanyCash() {
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <div className="rounded-xl bg-emerald-50 p-2.5"><div className="text-[10px] font-bold uppercase text-emerald-700">Thu vào</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-emerald-700">{formatShort(book.thu)}</div></div>
-          <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Chi ra</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(book.chi)}</div></div>
+          <div className="rounded-xl bg-rose-50 p-2.5"><div className="text-[10px] font-bold uppercase text-rose-700">Chi ra</div><div className="mt-0.5 text-base font-extrabold tabular-nums text-rose-700">{formatShort(book.chi)}</div>{hiddenSum > 0 && <div className="text-[10px] font-semibold text-rose-700">thật {formatShort(Math.max(0, book.chi - hiddenSum))}</div>}</div>
           <div className="rounded-xl bg-slate-50 p-2.5"><div className="text-[10px] font-bold uppercase text-slate-500">Còn lại</div><div className={`mt-0.5 text-base font-extrabold tabular-nums ${net < 0 ? "text-rose-700" : "text-slate-900"}`}>{net < 0 ? "−" : ""}{formatShort(Math.abs(net))}</div></div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+        {info && <div className="mt-2 flex flex-col gap-1 rounded-xl bg-slate-50 px-3 py-2 text-[11px] text-slate-500">
           {hiddenSum > 0 && <span className="font-semibold text-slate-700">Chi tiêu thật {formatShort(Math.max(0, book.chi - hiddenSum))} · không tính {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)})</span>}
           {book.noiBo > 0 && <span>Chuyển nội bộ {formatShort(book.noiBo)} (không tính thu / chi)</span>}
           {book.fromProject > 0 && <span className="font-semibold text-emerald-700">Thu vào gồm {formatShort(book.fromProject)} đã nhận ghi ở dự án, chưa thấy về TPBank</span>}
           <span>Thu vào là tiền đã nhận. Ô “Thu nhập” ở Tổng quan cộng các đợt job (kể cả chưa thu) nên khác số này.</span>
           <span>Khách còn nợ {formatShort(debt)} · chỉ tham khảo, không cộng vào quỹ</span>
-        </div>
+          {book.pending.length > 0 && <span>“Cần anh gán”: gán 1 lần, lần sau nội dung giống vậy tự gán. Riêng nạp ví và chuyển tiền chỉ ghi "… chuyen tien" thì máy không tự học được.</span>}
+        </div>}
         {live.length > 1 && (
           <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Chọn tài khoản xem">
             {[[null, "Tất cả", sumBal], ...live.map((a) => [a.tail, a.name, a.balance])].map(([k, name, bal]) => (
@@ -253,14 +275,13 @@ export default function CompanyCash() {
         <SePayConnect setToast={setToast} hasTx={hasTotalTx} />
       </Card>
 
+      {!scope && <MissingInstallments book={book} month={month} jobLabel={jobLabel} onPick={pick} />}
+
       {/* 2. Cần anh gán */}
       {book.pending.length > 0 && (
         <Card className="border-amber-200 bg-amber-50/40">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-sm font-extrabold text-amber-900">Cần anh gán · {book.pending.length} khoản</div>
-              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán. Riêng nạp ví và chuyển tiền chỉ ghi "… chuyen tien" thì máy không tự học được.</div>
-            </div>
+            <div className="text-sm font-extrabold text-amber-900">Cần anh gán · {book.pending.length} khoản</div>
             {pendOut.length > 1 && <button type="button" onClick={() => (picking ? closePicking() : setPicking(true))} className="shrink-0 self-start whitespace-nowrap rounded-lg bg-white px-2.5 py-1.5 text-[12px] font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100">{picking ? "Thôi" : "Chọn nhiều"}</button>}
           </div>
           {bulkOn && (
@@ -289,19 +310,24 @@ export default function CompanyCash() {
             </div>
           )}
           {!bulkOn && <div className="mt-2 divide-y divide-amber-100">
-            {pend.map((r) => (
-              <div key={r.t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5">
-                <span className={`grid h-7 w-7 shrink-0 place-items-center self-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
-                <div className="min-w-0"><div className="line-clamp-3 break-words text-[13px] font-bold leading-snug text-slate-800 sm:text-xs">{r.t.content || "—"}</div><div className="text-xs text-slate-500 sm:text-[11px]">{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}</div></div>
-                <span className={`shrink-0 self-center text-sm font-extrabold tabular-nums ${r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
-                {r.dir === "out" && <div className="col-span-2 col-start-2"><NoteField r={r} onSave={saveNote} /></div>}
-                <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-1.5">
-                  {(r.candidates || []).slice(0, 2).map((id) => <button key={id} onClick={() => pick(r.t, jobCat(id))} className="max-w-full truncate rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-600 hover:bg-indigo-100 sm:px-2 sm:py-1 sm:text-[11px]" title="Gán vào job này">✓ {jobLabel(id)}</button>)}
-                  {r.dir === "out" && quickCats.map((c) => <button key={c} onClick={() => pick(r.t, c)} className="max-w-full truncate rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 sm:px-2 sm:py-1 sm:text-[11px]" title="Xếp khoản chi này vào loại này">{c}</button>)}
-                  <AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} />
+            {pend.map((r) => {
+              const k = `p:${r.t.id}`, on = openRow === k;
+              return (
+                <div key={r.t.id}>
+                  <TxHead r={r} open={on} onToggle={() => toggleRow(k)} amountClass={r.dir === "in" ? "text-emerald-600" : "text-rose-600"}
+                    icon={<span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.dir === "in" ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>}
+                    meta={<>{timeVN(r.t.sent_at)}{vnMonth(r.t.sent_at) !== month && ` · ${monthVi(vnMonth(r.t.sent_at))}`}{r.t.note ? ` · ${r.t.note}` : ""}</>} />
+                  {on && <div className="space-y-1.5 pb-3 pl-10">
+                    {r.dir === "out" && <NoteField r={r} onSave={saveNote} />}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(r.candidates || []).slice(0, 2).map((id) => <button key={id} onClick={() => pick(r.t, jobCat(id))} className="max-w-full truncate rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-600 hover:bg-indigo-100 sm:px-2 sm:py-1 sm:text-[11px]" title="Gán vào job này">✓ {jobLabel(id)}</button>)}
+                      {r.dir === "out" && quickCats.map((c) => <button key={c} onClick={() => pick(r.t, c)} className="max-w-full truncate rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 sm:px-2 sm:py-1 sm:text-[11px]" title="Xếp khoản chi này vào loại này">{c}</button>)}
+                      <AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} />
+                    </div>
+                  </div>}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>}
           {!bulkOn && book.pending.length > 8 && <button onClick={() => setShowAllPend((v) => !v)} className="mt-1 w-full rounded-xl bg-white/70 py-2 text-[12px] font-bold text-amber-800 hover:bg-white">{showAllPend ? "Thu gọn" : `Xem thêm ${book.pending.length - 8} khoản`}</button>}
         </Card>
@@ -341,16 +367,16 @@ export default function CompanyCash() {
           {rows.length === 0 && <div className="py-6 text-center text-xs text-slate-400">Chưa có giao dịch trong {monthVi(month).toLowerCase()}.</div>}
           {(showAllTx ? rows : rows.slice(0, 15)).map((r) => {
             const label = r.kind === "job" ? jobLabel(r.jobId) : r.kind === "khac" ? THU_KHAC : r.kind === "noibo" ? "Nội bộ" : r.kind === "chi" ? r.cat : r.dir === "in" ? "Chưa gán job" : "Chưa xếp loại";
+            const k = `t:${r.t.id}`, on = openRow === k;
             return (
-              <div key={r.t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] sm:items-center sm:py-2">
-                <span className={`grid h-7 w-7 shrink-0 place-items-center self-center rounded-full sm:row-span-2 sm:col-start-1 ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>
-                <div className="min-w-0 sm:col-start-2 sm:row-start-1">
-                  <div className="line-clamp-3 break-words text-[13px] font-bold leading-snug text-slate-800 sm:line-clamp-2 sm:text-xs" title={r.t.content || undefined}>{r.t.content || "—"}</div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 sm:text-[11px]">{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{live.length > 1 && !r.fromProject && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{acctName(r.t.account_tail)}</span>}{r.auto && <span className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}</div>
-                </div>
-                <span className={`shrink-0 self-center text-sm font-extrabold tabular-nums sm:col-start-3 sm:row-span-2 sm:row-start-1 ${r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}`}>{signed(r.t.amount)}</span>
-                {r.kind === "chi" && !r.fromProject && <div className="col-span-2 col-start-2 sm:col-span-1 sm:col-start-2 sm:row-start-2"><NoteField r={r} onSave={saveNote} /></div>}
-                {!r.fromProject && <div className="col-span-2 col-start-2 flex items-center gap-1 sm:col-span-1 sm:col-start-4 sm:row-span-2 sm:row-start-1 sm:self-center"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact />{isStat(r.t) && <button onClick={() => delManualSpend(r.t)} aria-label="Xoá khoản chi ghi tay" title="Xoá khoản chi này (ghi nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}</div>}
+              <div key={r.t.id}>
+                <TxHead r={r} open={on} onToggle={r.fromProject ? null : () => toggleRow(k)} amountClass={r.kind === "noibo" ? "text-slate-400" : r.dir === "in" ? "text-emerald-600" : "text-rose-600"}
+                  icon={<span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${r.kind === "noibo" ? "bg-slate-100 text-slate-500" : r.dir === "in" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>{r.kind === "noibo" ? <Repeat size={13} /> : r.dir === "in" ? <ArrowDownLeft size={14} /> : <ArrowUpRight size={14} />}</span>}
+                  meta={<>{timeVN(r.t.sent_at)} · <span className={r.kind === "can" ? "font-bold text-amber-600" : "text-slate-600"}>{label}</span>{live.length > 1 && !r.fromProject && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500">{acctName(r.t.account_tail)}</span>}{r.auto && <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 text-[10px] font-bold text-indigo-500" title={r.how ? `Tự gán theo ${r.how}` : "Tự xếp theo lần trước"}><Sparkles size={9} /> tự</span>}{r.fromProject && <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 text-[10px] font-bold text-emerald-600" title="Lần thu ghi ở dự án, chưa thấy tiền về TPBank. Sửa hoặc xoá ở Khách & Dự án">từ dự án</span>}{isStat(r.t) && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-[10px] font-bold text-slate-500" title="Sếp ghi tay để thống kê, không đổi số dư TPBank">ghi tay</span>}{r.t.note ? ` · ${r.t.note}` : ""}</>} />
+                {on && <div className="space-y-1.5 pb-3 pl-10">
+                  {r.kind === "chi" && <NoteField r={r} onSave={saveNote} />}
+                  <div className="flex items-center gap-1"><AssignSelect r={r} projects={projects} jobLabel={jobLabel} cats={spendCats} onPick={pick} compact />{isStat(r.t) && <button onClick={() => delManualSpend(r.t)} aria-label="Xoá khoản chi ghi tay" title="Xoá khoản chi này (ghi nhầm)" className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={13} /></button>}</div>
+                </div>}
               </div>
             );
           })}

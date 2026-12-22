@@ -38,10 +38,22 @@ export function preloadMap(bundle) {
 export const preloadScript = ({ files, routes }) =>
   `(function(){try{if(!Object.keys(localStorage).some(function(k){return/^sb-.+-auth-token/.test(k)}))return;var F=${JSON.stringify(files)},R=${JSON.stringify(routes)},s=location.pathname.split("/")[1]||"";if(!Object.prototype.hasOwnProperty.call(R,s))return;R[s].forEach(function(i){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.setAttribute("fetchpriority","low");l.href=F[i];document.head.appendChild(l)})}catch(_){}})()`;
 
+// 22/12: file CSS chính đứng CUỐI body (sau vòng chờ viết sẵn) → chữ "Đang mở…" hiện ngay khi HTML về, không đợi CSS tải xong.
+// Mã app (type=module) vẫn chạy sau khi CSS đã về nên không có cảnh giao diện trơn.
+export function cssAfterShell(html) {
+  const links = [];
+  const rest = html.replace(/[ \t]*<link rel="stylesheet"[^>]*href="\/assets\/[^"]+\.css"[^>]*>\n?/g, (m) => { links.push(m.trim()); return ""; });
+  return links.length ? rest.replace("</body>", () => `  ${links.join("\n    ")}\n  </body>`) : html;
+}
+
 export default function routePreload() {
   return {
     name: "qws-route-preload",
     apply: "build",
+    // 22/12: danh sách file của bản đang chạy — app mở lâu đọc để tải sẵn bản mới (src/lib/preloadNew.js)
+    generateBundle(_, bundle) {
+      this.emitFile({ type: "asset", fileName: "asset-list.json", source: JSON.stringify(Object.keys(bundle).filter((f) => /^assets\/.+\.(js|css)$/.test(f)).map((f) => "/" + f)) });
+    },
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
@@ -49,7 +61,7 @@ export default function routePreload() {
         const mark = '<link rel="manifest"';
         if (!ctx.bundle) return html;
         if (!html.includes(mark)) throw new Error("routePreload: index.html không còn thẻ manifest để chèn trước");
-        return html.replace(mark, () => `<script>${preloadScript(preloadMap(ctx.bundle))}</script>\n    ${mark}`);
+        return cssAfterShell(html).replace(mark, () => `<script>${preloadScript(preloadMap(ctx.bundle))}</script>\n    ${mark}`);
       },
     },
   };

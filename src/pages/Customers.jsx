@@ -171,6 +171,8 @@ export default function Customers() {
   const [modal, setModal] = useState(null);       // customer add/edit
   const [bulk, setBulk] = useState(false);
   const [picked, setPicked] = useState(() => new Set());
+  const [picking, setPicking] = useState(false); // 22/12: ô chọn từng khách chỉ hiện sau khi bấm "Chọn"
+  const togglePicking = () => { setPicking((v) => !v); setPicked(new Set()); };
   const [typeF, setTypeF] = useState("all");
   const [expanded, setExpanded] = useState(() => new Set());
   const [projModal, setProjModal] = useState(null);   // project add/edit
@@ -264,8 +266,8 @@ export default function Customers() {
           {canW && <AddMenu onOne={() => setModal({ name: "", phone: "", zalo: "", email: "", address: "", logo: "", note: "", active: true })} onBulk={() => setBulk(true)} onAi={() => setAiOpen(true)} />}
           {/* MOBILE: Chọn nằm cùng hàng nút */}
           {canW && rows.length > 0 && (
-            <button onClick={toggleAll} className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 sm:hidden">
-              {allPicked ? <CheckSquare size={16} className="text-indigo-600" /> : <Square size={16} />} Chọn
+            <button onClick={togglePicking} aria-pressed={picking} className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 sm:hidden">
+              {picking ? <X size={16} /> : <CheckSquare size={16} />} {picking ? "Thôi" : "Chọn"}
             </button>
           )}
           {!canW && <span className="shrink-0 rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-600">Chỉ xem</span>}
@@ -276,8 +278,8 @@ export default function Customers() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên / SĐT / Zalo / dự án…" className="w-full min-w-0 text-sm outline-none" />
           </div>
           {canW && rows.length > 0 && (
-            <button onClick={toggleAll} className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 sm:flex">
-              {allPicked ? <CheckSquare size={16} className="text-indigo-600" /> : <Square size={16} />} Chọn
+            <button onClick={togglePicking} aria-pressed={picking} className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 sm:flex">
+              {picking ? <X size={16} /> : <CheckSquare size={16} />} {picking ? "Thôi" : "Chọn"}
             </button>
           )}
         </div>
@@ -303,12 +305,12 @@ export default function Customers() {
             <option value="profit">Lãi nhiều nhất</option>
           </select>
         </div>
-        {picked.size > 0 && (
+        {picking && rows.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50 px-3 py-2.5 sm:px-4">
             <span className="text-sm font-bold text-indigo-700">Đã chọn {picked.size} khách</span>
             <div className="ml-auto flex gap-2">
-              <button onClick={() => setPicked(new Set())} className="rounded-lg px-3 py-1.5 text-sm font-bold text-slate-500 hover:bg-white">Bỏ chọn</button>
-              <button onClick={async () => { if (await ask(`Xoá ${picked.size} khách đã chọn?\nToàn bộ DỰ ÁN và TÀI NGUYÊN (tài khoản, mật khẩu) của các khách này cũng bị xoá theo. Có thể bấm "Hoàn tác" trong 10 giây.`)) { deleteCustomers([...picked]); setPicked(new Set()); } }} className="flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-rose-600"><Trash2 size={14} /> Xoá đã chọn</button>
+              <button onClick={toggleAll} className="rounded-lg px-3 py-1.5 text-sm font-bold text-indigo-600 hover:bg-white">{allPicked ? "Bỏ chọn" : "Chọn tất cả"}</button>
+              {picked.size > 0 && <button onClick={async () => { if (await ask(`Xoá ${picked.size} khách đã chọn?\nToàn bộ DỰ ÁN và TÀI NGUYÊN (tài khoản, mật khẩu) của các khách này cũng bị xoá theo. Có thể bấm "Hoàn tác" trong 10 giây.`)) { deleteCustomers([...picked]); setPicked(new Set()); setPicking(false); } }} className="flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-rose-600"><Trash2 size={14} /> Xoá đã chọn</button>}
             </div>
           </div>
         )}
@@ -328,7 +330,7 @@ export default function Customers() {
               <div key={c.id} id={"cust-" + c.id} className={`card overflow-hidden !p-0 transition ${isPicked ? "ring-2 ring-indigo-400" : hi === c.id ? "ring-2 ring-amber-400" : ""} ${!c.active ? "opacity-70" : ""}`}>
                 {/* DÒNG KHÁCH */}
                 <div className="flex items-center gap-2 p-3 sm:gap-3 sm:p-3.5">
-                  {canW && (
+                  {canW && picking && (
                     <button onClick={() => toggle(c.id)} aria-label={isPicked ? `Bỏ chọn ${c.name}` : `Chọn ${c.name}`} aria-pressed={isPicked} className="-m-1.5 shrink-0 p-1.5 text-slate-300 hover:text-indigo-600 sm:m-0 sm:p-0">
                       {isPicked ? <CheckSquare size={20} className="text-indigo-600" /> : <Square size={20} />}
                     </button>

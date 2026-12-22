@@ -12,12 +12,14 @@ import { Badge, formatVND, formatShort } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { tasksOn } from "../lib/features.js";
-import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtToDate, allInstallments, recentReceipts } from "../lib/selectors.js";
+import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtToDate, allInstallments, recentReceipts, groupReceivables } from "../lib/selectors.js";
 import { MONTHS_VI, fmtDateVI, todayISO, dueText } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
-import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, reportStatus, peekAlerts, rememberAlerts, alertsFresh } from "../lib/reports.js";
+import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt, atText, reportStatus, peekAlerts, rememberAlerts, alertsFresh } from "../lib/reports.js";
 import { vnToday } from "../lib/vnTime.js";
+import { peekBankSnap } from "../lib/bank.js";
+import { missingInstallments, monthBook } from "../lib/tpbank.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
 import { BrandAvatar } from "../components/ReportKit.jsx";
@@ -104,7 +106,9 @@ export default function Dashboard() {
   const attention = useMemo(() => health.filter((r) => r.state === "b"), [health]);
   const health5 = useMemo(() => [...health].sort((a, b) => badN(b) - badN(a)).slice(0, 5), [health]);
   const miss = useMemo(() => (isOwner ? missingMeasure(rows, rep.data, settings.measureSkip || {}) : NONE), [isOwner, rows, rep.data, settings.measureSkip]);
-  const { spend: adsSpend, prev: adsPrev, error: adsErr } = adsSpendSummary(rep.data); // kênh quảng cáo lỗi → "?" (không hiện 0)
+  // kênh lỗi → hiện số lần trước kèm giờ; chưa từng có số mới hiện "?" (không bao giờ hiện 0)
+  const { spend: adsSpend, prev: adsPrev, error: adsErr, staleAt: adsAt } = adsSpendSummary(rep.data);
+  const oldAt = staleAt(rep.data), noNum = !!rep.data?.errors?.length && !oldAt;
 
   const topCust = useMemo(() => customerList.map((c) => ({ c, v: customerProjectSummary(projects, c.id).revenue })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 6), [customerList, projects]);
   const vToday = vnToday();
@@ -126,9 +130,17 @@ export default function Dashboard() {
   }, [myEmail]);
   const repUnsent = reportStatus(rows, settings.reportLog || {}).unsent; // cùng cách đếm với Trung tâm báo cáo
   const recvN = T.has("customers") ? T.receivables.length : 0, taskN = T.has("tasks") ? T.dueTasks.length : 0;
+  // 22/12: job có tiền ngân hàng về trong tháng mà chưa ghi đợt — đọc bản ngân hàng nhớ trên máy (không gọi mạng ở đây)
+  const noInst = useMemo(() => {
+    const snap = isOwner ? peekBankSnap(ownerId) : null;
+    if (!snap?.txs) return 0;
+    const m = vToday.slice(0, 7), skip = settings.noInstallment || {};
+    return missingInstallments(monthBook(snap.txs, projects, m), projects, m).filter((x) => !skip[`${x.id}:${m}`]).length;
+  }, [isOwner, ownerId, projects, settings.noInstallment, vToday]);
   const urgent = [
+    ...(noInst > 0 ? [{ k: "noinst", to: "/quy", tone: "bg-sky-500", title: `${noInst} job có tiền về chưa ghi đợt`, sub: "Mở Thu chi → Tạo đợt" }] : []),
     ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Việc ${dueText(t.date, today)}` : "Việc hôm nay" })) : []),
-    ...(T.has("customers") ? T.receivables.slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${dueText(x.date, today)}` })) : []),
+    ...(T.has("customers") ? groupReceivables(T.receivables).slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${x.count > 1 ? `${x.count} đợt · ` : ""}${dueText(x.date, today)}` })) : []),
     // 11/11: việc theo chiến dịch quảng cáo — lấy từ lần mở trang Quảng cáo gần nhất (trong 24 giờ), không tải Meta ở đây
     ...(isOwner ? adsTodo.slice(0, 2).map((x, i) => ({ k: "a" + i, to: "/quang-cao", tone: "bg-sky-500", title: x.t, sub: `${x.s} · số lúc ${adsTodoAt}` })) : []),
     // 10/11: từ ngày 25, còn thương hiệu chưa gửi báo cáo tháng → nhắc 1 dòng
@@ -188,7 +200,7 @@ export default function Dashboard() {
               ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : ""} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
               : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện 7 ngày" value={week7} />}
             {ownerUi
-              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : rep.data?.errors?.length ? "?" : attention.length} sub={ownerWait ? "" : rep.data?.errors?.length ? "chưa lấy được số kênh" : `/ ${health.length} thương hiệu`} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
+              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : noNum ? "?" : attention.length} sub={ownerWait ? "" : noNum ? "chưa lấy được số kênh" : oldAt ? `số lúc ${atText(oldAt)}` : `/ ${health.length} thương hiệu`} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
               : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}
           </div>
           {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
@@ -239,7 +251,7 @@ export default function Dashboard() {
           ? <Kpi label={`Tiến độ năm ${curY}`} value={`${Math.round(yp.revenuePct)}%`} sub={`mục tiêu ${formatShort(yp.target)}`} delta={null} bar={{ pct: yp.revenuePct, mark: yp.timePct }} />
           : <Kpi label="Công nợ tới hạn" value={debt} sub={notDue > 0 ? `+ ${formatShort(notDue)} chưa tới hạn` : ""} />}
         {ownerUi
-          ? <Kpi label="Quảng cáo 30 ngày" value={adsErr ? "?" : adsSpend == null ? "…" : adsSpend} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? "chưa lấy được số" : "so kỳ trước"} />
+          ? <Kpi label="Quảng cáo 30 ngày" value={adsSpend != null ? adsSpend : adsErr ? "?" : "…"} delta={adsSpend != null ? pctOf(adsSpend, adsPrev) : null} deltaGood={false} sub={adsErr ? (adsAt ? `số lúc ${atText(adsAt)}` : "chưa lấy được số") : "so kỳ trước"} />
           : <Kpi label="Khách hàng" value={String(customerList.length)} />}
       </div>
     ),
@@ -251,7 +263,7 @@ export default function Dashboard() {
             <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
-          {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")} — kênh lỗi đang để xám, đừng đọc là “đạt”.</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
+          {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số mới: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")}{oldAt ? ` — đang hiện số lúc ${atText(oldAt)}.` : " — kênh lỗi đang để xám, đừng đọc là “đạt”."}</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="min-w-0 break-words text-[13px] font-bold leading-tight text-slate-800">{r.name}</span></span>
