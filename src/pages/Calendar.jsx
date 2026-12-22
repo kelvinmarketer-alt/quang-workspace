@@ -254,7 +254,7 @@ export default function Calendar() {
                 <button key={i} onClick={() => setSelected(k)} aria-pressed={isSel} aria-label={`Ngày ${d.getDate()}/${month + 1}, âm ${l.day}/${l.month}${evs.length ? `, ${evs.length} sự kiện` : ""}${isToday ? ", hôm nay" : ""}`} className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-center transition ${isSel ? "border-indigo-500 bg-indigo-50" : "border-transparent hover:bg-slate-50"} ${isToday && !isSel ? "bg-slate-100" : ""}`}>
                   <span className={`text-sm font-bold ${isToday ? "text-indigo-600" : "text-slate-700"}`}>{d.getDate()}</span>
                   <span className={`text-[10px] ${isFirstOfLunarMonth ? "font-bold text-rose-500" : "text-slate-400"}`}>{l.day === 1 ? `${l.day}/${l.month}` : l.day}</span>
-                  {evs.length > 0 && <span className="mt-0.5 hidden w-full truncate px-1 text-[10px] font-semibold leading-tight text-slate-600 sm:block" title={evs.map((e) => e.title).join(" · ")}>{evs[0].title}{evs.length > 1 ? ` +${evs.length - 1}` : ""}</span>}{/* 09/12: máy tính đọc được tên sự kiện ngay trên ô */}
+                  {evs.length > 0 && <span className="mt-0.5 hidden w-full break-words px-1 text-[10px] font-semibold leading-tight text-slate-600 sm:line-clamp-2" title={evs.map((e) => e.title).join(" · ")}>{evs[0].title}{evs.length > 1 ? ` +${evs.length - 1}` : ""}</span>}{/* 09/12: máy tính đọc được tên sự kiện ngay trên ô */}
                   {evs.length > 0 && (
                     <span className="absolute bottom-1 flex gap-0.5 sm:hidden">
                       {evs.slice(0, 3).map((e, j) => (<span key={j} className={`h-1.5 w-1.5 rounded-full ${KIND_COLOR[e.type] || "bg-slate-400"}`} />))}
