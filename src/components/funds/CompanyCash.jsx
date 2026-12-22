@@ -237,7 +237,7 @@ export default function CompanyCash() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-sm font-extrabold text-amber-900">Cần anh gán · {book.pending.length} khoản</div>
-              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán.</div>
+              <div className="text-[11px] text-amber-700">Tiền vào chưa khớp được job, tiền ra chưa biết chi cho việc gì. Gán 1 lần, lần sau nội dung giống vậy tự gán. Riêng nạp ví và chuyển tiền chỉ ghi "… chuyen tien" thì gán từng khoản.</div>
             </div>
           </div>
           <div className="mt-2 divide-y divide-amber-100">
