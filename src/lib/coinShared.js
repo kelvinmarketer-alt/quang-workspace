@@ -64,8 +64,10 @@ let VND = 26000, vP = null;
 export function useUsdVnd() {
   const [v, setV] = useState(VND);
   useEffect(() => {
+    let off = false; // fetch không huỷ (dùng chung mọi nơi) — chỉ bỏ kết quả nếu màn đã đóng
     vP ||= fetch("https://open.er-api.com/v6/latest/USD").then((r) => r.json()).then((d) => { if (d?.rates?.VND) VND = d.rates.VND; return VND; }).catch(() => VND);
-    vP.then(setV);
+    vP.then((x) => { if (!off) setV(x); });
+    return () => { off = true; };
   }, []);
   return v;
 }
