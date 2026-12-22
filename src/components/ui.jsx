@@ -48,16 +48,17 @@ export function StatCard({ icon: Icon, label, value, sub, tone = "indigo", money
     <div className="card p-3.5 sm:p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[10px] font-semibold uppercase tracking-wide text-slate-400 sm:text-[12px]">{label}</div>
+          <div className="text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-400 sm:text-[12px]">{label}</div>
           <div className="mt-0.5 text-lg font-extrabold leading-tight tracking-tight text-slate-900 sm:mt-1 sm:text-2xl">
             {money ? <FitMoney value={value} /> : value}
           </div>
-          {sub && <div className="mt-0.5 truncate text-[11px] font-medium text-slate-400 sm:mt-1 sm:text-[12px]">{sub}</div>}
         </div>
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-11 sm:w-11">{/* 09/12 (đợt 3): ô icon 1 màu nhấn — trước 5 gradient tím/xanh/lục/cam/hồng theo `tone` */}
           <Icon size={16} className="sm:hidden" /><Icon size={20} className="hidden sm:block" />
         </div>
       </div>
+      {/* 22/12: dòng phụ trải hết bề ngang thẻ và được xuống dòng — trước bị cột icon ép còn ~99px, số "Kỳ trước …" bị cắt */}
+      {sub && <div className="mt-0.5 break-words text-[11px] font-medium leading-snug text-slate-400 sm:mt-1 sm:text-[12px]">{sub}</div>}
     </div>
   );
 }

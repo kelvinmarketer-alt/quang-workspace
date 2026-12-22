@@ -164,7 +164,7 @@ export default function AccountsManager({ total, others, accounts, onChanged, se
         {all.map((a) => (
           <div key={a.tail} className="flex items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-bold text-slate-800">{a.name}{a.isTotal && <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">Quỹ công ty</span>}</div>
+              <div className="break-words text-sm font-bold leading-snug text-slate-800">{a.name}{a.isTotal && <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">Quỹ công ty</span>}</div>
               <div className="text-[11px] text-slate-400">{TYPE_LABEL[typeOf(a)]}{typeOf(a) === "bank" ? ` · ${bankName(a)} ••${a.tail}` : ""}{a.balanceAt ? ` · cập nhật ${timeVN(a.balanceAt)}` : ""}</div>
             </div>
             <div className="shrink-0 text-right text-sm font-extrabold tabular-nums text-slate-900">{a.balance != null ? formatVND(a.balance) : <span className="text-xs font-bold text-slate-400">Chưa có số dư</span>}</div>

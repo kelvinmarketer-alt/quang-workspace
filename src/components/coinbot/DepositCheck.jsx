@@ -98,9 +98,10 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
 
   return (
     <Card className="!p-3 sm:!p-4">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-x-2 text-left">
         <span className="text-[13.5px] font-extrabold text-slate-800">Đối chiếu tiền nạp ↔ tài sản</span>
-        <span className="min-w-0 truncate text-[11.5px] font-semibold text-slate-400">bỏ vào {fmtUsd(inUsd)} · còn {fmtUsd(now)} · chênh <span className={diff >= 0 ? "text-emerald-600" : "text-rose-600"}>{fmtUsdSigned(diff)}</span></span>
+        {/* 22/12: trên điện thoại tóm tắt xuống hàng riêng — trước bị cắt mất phần "chênh" */}
+        <span className="order-last w-full min-w-0 text-[11.5px] font-semibold text-slate-400 sm:order-none sm:w-auto">bỏ vào {fmtUsd(inUsd)} · còn {fmtUsd(now)} · chênh <span className={diff >= 0 ? "text-emerald-600" : "text-rose-600"}>{fmtUsdSigned(diff)}</span></span>
         <ChevronDown size={16} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (

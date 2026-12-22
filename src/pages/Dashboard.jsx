@@ -52,7 +52,7 @@ function Kpi({ label, value, delta, deltaGood = true, sub, spark, color, bar }) 
   const up = delta != null && delta >= 0, good = delta == null ? null : up === deltaGood;
   return (
     <div className="card flex min-w-0 flex-col gap-1 p-4 lg:col-span-2">
-      <div className="truncate text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
+      <div className="text-[11px] font-bold uppercase leading-tight text-slate-400 sm:tracking-wide">{label}</div>
       <div className="truncate text-xl font-extrabold tabular-nums text-slate-900 xl:text-2xl" title={typeof value === "number" ? formatVND(value) : undefined}>{typeof value === "number" ? formatShort(value) : value}</div>
       <div className={`truncate text-[12px] font-bold ${good == null ? "text-slate-400" : good ? "text-emerald-600" : "text-rose-500"}`}>{delta != null ? `${up ? "▲" : "▼"} ${Math.abs(Math.round(delta))}% ` : ""}<span className="font-medium text-slate-400">{sub}</span></div>
       {spark && <Spark data={spark} color={color} />}

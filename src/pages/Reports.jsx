@@ -402,7 +402,7 @@ function Brand360({ id }) {
 }
 
 function Row({ t, s, b }) {
-  return <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{t}</div><div className="truncate text-[11.5px] text-slate-400">{s}</div></div>{b}</div>;
+  return <div className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5"><div className="min-w-0 flex-1"><div className="truncate text-[13px] font-semibold text-slate-800">{t}</div><div className="break-words text-[11.5px] leading-snug text-slate-400">{s}</div></div>{b}</div>;
 }
 
 function AiReport({ ai, err, busy, onRetry, onClose, beforeCopy }) {

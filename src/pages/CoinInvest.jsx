@@ -199,8 +199,8 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
         <div className="mt-2 grid grid-cols-3 gap-1.5 sm:hidden">
           <div className="min-w-0 rounded-lg bg-indigo-50 px-2 py-1.5">
             <div className="truncate text-[10px] font-semibold text-indigo-500">Vốn đang giữ</div>
-            <div className="truncate text-[12px] font-bold tabular-nums text-indigo-700">{r.invested != null ? fmtUsd(r.invested) : "—"}</div>
-            {r.invested != null && <div className="truncate text-[10px] font-semibold text-indigo-500">≈ {formatVND(r.invested * vnd)}</div>}
+            <div className="break-words text-[12px] font-bold tabular-nums text-indigo-700">{r.invested != null ? fmtUsd(r.invested) : "—"}</div>
+            {r.invested != null && <div className="break-words text-[10px] font-semibold leading-tight text-indigo-500">≈ {formatVND(r.invested * vnd)}</div>}
           </div>
           <div className="min-w-0 rounded-lg bg-slate-100 px-2 py-1.5">
             <div className="truncate text-[10px] font-semibold text-slate-400">Giá vốn TB</div>

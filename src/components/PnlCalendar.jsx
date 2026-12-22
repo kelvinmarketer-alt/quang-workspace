@@ -16,8 +16,9 @@ const tone = (v) => (v > 0 ? "text-emerald-600" : v < 0 ? "text-rose-600" : "tex
 function compact(v, cur) {
   const s = v > 0 ? "+" : v < 0 ? "-" : "", a = Math.abs(v);
   if (cur === "VND") {
-    if (a >= 1e9) return `${s}${fmtNum(a / 1e9, 2)}tỷ`;
-    if (a >= 1e6) return `${s}${fmtNum(a / 1e6, a >= 1e8 ? 0 : 2)}tr`;
+    // 22/12: ô ngày trên điện thoại chỉ ~44px → làm tròn gọn (1 số lẻ khi dưới 10 triệu); số đầy đủ xem khi bấm vào ngày
+    if (a >= 1e9) return `${s}${fmtNum(a / 1e9, 1, 0)}tỷ`;
+    if (a >= 999500) return `${s}${fmtNum(a / 1e6, a >= 9950000 ? 0 : 1, 0)}tr`;
     if (a >= 1e3) return `${s}${fmtNum(a / 1e3, 0)}K`;
     return `${s}${fmtNum(a, 0)}`;
   }
@@ -84,9 +85,9 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
           const x = byDay.get(d), future = d > today;
           const bg = !x ? "" : x.v > 0 ? "bg-emerald-50" : x.v < 0 ? "bg-rose-50" : "bg-slate-50";
           return (
-            <button key={d} disabled={!x} onClick={() => setPick(pick === d ? null : d)} className={`flex min-h-[3.1rem] min-w-0 flex-col items-center justify-center rounded-lg px-0.5 py-1 ${bg} ${pick === d ? "ring-2 ring-indigo-400" : ""} ${d === today ? "outline outline-1 outline-slate-300" : ""}`}>
+            <button key={d} disabled={!x} onClick={() => setPick(pick === d ? null : d)} className={`flex min-h-[3.1rem] min-w-0 flex-col items-center justify-center rounded-lg py-1 ${bg} ${pick === d ? "ring-2 ring-indigo-400" : ""} ${d === today ? "outline outline-1 outline-slate-300" : ""}`}>
               <span className={`text-[12.5px] font-bold ${future ? "text-slate-300" : "text-slate-700"}`}>{Number(d.slice(8))}</span>
-              {x && <span className={`w-full truncate text-[10px] font-bold tabular-nums sm:text-[11px] ${tone(x.v)}`}>{compact(conv(x.v), cur)}</span>}
+              {x && <span className={`whitespace-nowrap text-[10px] font-bold tracking-tight tabular-nums sm:text-[11px] ${tone(x.v)}`}>{compact(conv(x.v), cur)}</span>}
             </button>
           );
         })}

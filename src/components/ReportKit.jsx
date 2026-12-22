@@ -46,7 +46,7 @@ export function Leaderboard({ title, hint, rows, onPick, empty = "Chưa có số
               <span className="text-[12px] font-bold tabular-nums text-slate-400">{i + 1}</span>
               <span className="flex min-w-0 items-center gap-2">
                 {r.icon}
-                <span className="min-w-0"><span className="block truncate text-[13px] font-bold text-slate-800">{r.name}</span>{r.sub && <span className="block truncate text-[11px] text-slate-400">{r.sub}</span>}</span>
+                <span className="min-w-0"><span className="block truncate text-[13px] font-bold text-slate-800">{r.name}</span>{r.sub && <span className="block break-words text-[11px] leading-snug text-slate-400">{r.sub}</span>}</span>
               </span>
               <span className="relative col-span-2 col-start-2 row-start-2 h-2 rounded-full bg-slate-100 sm:col-span-1 sm:col-start-3 sm:row-start-1">
                 <span className={`bar-x absolute inset-y-0 left-0 rounded-full ${FILL[r.tone] || FILL.a}`} style={{ width: `${Math.max(2, ((r.value || 0) / max) * 100)}%` }} />
