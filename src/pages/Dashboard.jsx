@@ -25,7 +25,7 @@ import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
 import { BrandAvatar } from "../components/ReportKit.jsx";
 import YearProgress from "../components/YearProgress.jsx";
 import DashLayoutDialog from "../components/DashLayoutDialog.jsx";
-import { DASH_BLOCKS, DEFAULT_ORDER, PHONE_FIRST, normalizeLayout, isDefaultOrder, visibleBlocks, layoutFor, layoutPatch, withDefaults, LAYOUT_V } from "../lib/dashLayout.js";
+import { DEFAULT_ORDER, PHONE_FIRST, normalizeLayout, isDefaultOrder, visibleBlocks, layoutFor, layoutPatch, withDefaults, LAYOUT_V } from "../lib/dashLayout.js";
 import { yearProgress, yearRevenueToDate } from "../lib/yearProgress.js";
 
 const KLBL = { ads: "Quảng cáo", web: "Website", fp: "Fanpage", seo: "SEO" };
@@ -180,7 +180,6 @@ export default function Dashboard() {
   const mdPair = dflt && vis.includes("week") && vis.includes("health"); // máy tính bảng: Tuần này | Sức khoẻ cạnh nhau
   // Điện thoại: ô thứ PHONE_FIRST+1 trở đi gập vào nút "Xem thêm"
   const cls = (id, md) => `${vis.indexOf(id) >= PHONE_FIRST && !phoneRest ? "max-sm:hidden" : ""} ${dflt ? md : ""}`;
-  const restNames = vis.slice(PHONE_FIRST).map((id) => (id === "health" && !ownerUi ? "top khách" : (DASH_BLOCKS.find((b) => b.id === id)?.label || "").toLowerCase()));
 
   const BLOCKS = {
     // Việc của hôm nay
@@ -193,14 +192,14 @@ export default function Dashboard() {
             <h2 className="text-[15px] font-extrabold text-slate-800">Việc của hôm nay</h2>
             <button onClick={() => setMore((v) => !v)} aria-expanded={more} aria-label={more ? "Thu gọn chi tiết hôm nay" : "Xem chi tiết hôm nay"} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-[12.5px] font-bold text-white hover:bg-slate-700">{more ? "Thu gọn" : "Chi tiết"} <ChevronDown size={14} className={more ? "rotate-180" : ""} /></button>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2.5 md:grid-cols-3">
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-2.5">
             {/* 03/12: ô chỉ là liên kết khi có quyền vào trang đích (tài khoản phụ bấm vào trang không được cấp → bị đẩy về trang đầu) */}
             <MiniTile to={can("customers") && "/khach-hang"} icon={HandCoins} label="Cần thu" value={recvN ? formatShort(T.receivableTotal) : "0"} sub={recvN > 1 ? `${recvN} khoản` : ""} tone={recvN ? "text-rose-600" : "text-emerald-600"} />
             {tasksOn(settings, tasks)
               ? <MiniTile to={can("tasks") && "/cong-viec"} icon={ListChecks} label="Việc" value={taskN} sub={T.overdueCount ? `${T.overdueCount} quá hạn` : ""} tone={T.overdueCount ? "text-rose-600" : "text-slate-900"} />
-              : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện 7 ngày" value={week7} />}
+              : <MiniTile to={can("tasks") && "/lich"} icon={CalendarDays} label="Sự kiện" value={week7} sub="7 ngày tới" />}
             {ownerUi
-              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : noNum ? "?" : attention.length} sub={ownerWait ? "" : noNum ? "chưa lấy được số kênh" : oldAt ? `số lúc ${atText(oldAt)}` : `/ ${health.length} thương hiệu`} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
+              ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : noNum ? "?" : `${attention.length}/${health.length}`} sub={ownerWait ? "" : noNum ? "chưa có số" : oldAt ? `lúc ${atText(oldAt)}` : "thương hiệu"} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
               : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}
           </div>
           {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
@@ -264,7 +263,7 @@ export default function Dashboard() {
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
           {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số mới: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")}{oldAt ? ` — đang hiện số lúc ${atText(oldAt)}.` : " — kênh lỗi đang để xám, đừng đọc là “đạt”."}</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{health5.map((r) => (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2 md:max-lg:[&>button:last-child:nth-child(odd)]:col-span-2">{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="min-w-0 break-words text-[13px] font-bold leading-tight text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
@@ -333,7 +332,7 @@ export default function Dashboard() {
           // 10/11: điện thoại — ô sau ô thứ 4 gập lại (trang dài hơn 3 màn hình); máy tính giữ nguyên
           i === PHONE_FIRST - 1 && vis.length > PHONE_FIRST ? (
             <button key="phone-rest" type="button" onClick={() => setPhoneRest((o) => !o)} aria-expanded={phoneRest} className={`flex w-full items-center justify-center gap-1.5 rounded-2xl bg-white px-3 py-3 text-[13px] font-bold text-slate-600 ring-1 ring-slate-100 sm:hidden ${phoneRest ? "order-last" : ""}`}>
-              <span className="min-w-0 leading-snug">{phoneRest ? "Thu gọn" : `Xem thêm: ${restNames.join(", ")}`}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
+              <span className="min-w-0 leading-snug">{phoneRest ? "Thu gọn" : "Xem thêm"}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
             </button>
           ) : null,
         ])}
@@ -347,14 +346,14 @@ export default function Dashboard() {
 
 function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }) {
   const body = <>
-    <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} />{label}</span>
+    <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-wide text-slate-400"><Icon size={13} className="shrink-0 max-sm:hidden" />{label}</span>
     <span className={`text-xl font-extrabold tabular-nums ${tone}`}>{value}</span>
     {/* 22/12: luôn chừa dòng phụ — số về trễ thì dòng này hiện thêm làm cả khối bên dưới nhảy 20px */}
     <span className="truncate text-[11.5px] text-slate-400">{sub || "\u00a0"}</span>
   </>;
   // to = false → không có quyền vào trang đích: hiện số, không bấm được
-  if (!to) return <div className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100">{body}</div>;
-  return <Link to={to} className="grid gap-0.5 rounded-2xl bg-white p-3 ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:ring-indigo-200">{body}</Link>;
+  if (!to) return <div className="grid min-w-0 gap-0.5 rounded-2xl bg-white p-2.5 ring-1 ring-slate-100 sm:p-3">{body}</div>;
+  return <Link to={to} className="grid min-w-0 gap-0.5 rounded-2xl bg-white p-2.5 sm:p-3 ring-1 ring-slate-100 transition hover:-translate-y-0.5 hover:ring-indigo-200">{body}</Link>;
 }
 
 // Thông báo: Cảnh báo (quảng cáo 48 giờ + kênh đi xuống) · Thu tiền gần đây

@@ -300,12 +300,11 @@ export default function Assets() {
                 <span className="min-w-0 flex-1 break-words font-semibold text-slate-700">{f.name}<span className="block text-[11px] font-normal text-slate-400">{isMomo(f) ? "MoMo" : `${bankName(f)} ••${f.tail}`}</span></span>
                 <span className="shrink-0 tabular-nums font-bold text-slate-800">{formatVND(Math.round(f.balance))}</span>
                 <button type="button" onClick={() => setFundEdit({ tail: f.tail, name: f.name, value: Math.round(f.balance), cur: f.balance })} aria-label={`Sửa quỹ ${f.name}`} title="Sửa tên / số dư" className="shrink-0 self-center rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={13} /></button>
-                {(f.kind !== "main" || isMomo(f) || !f.last) && <button type="button" onClick={() => hideFund(f)} aria-label={`Ẩn quỹ ${f.name}`} title="Ẩn quỹ (thôi cộng vào tài sản)" className="shrink-0 self-center rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"><Trash2 size={13} /></button>}
+                {f.kind !== "main" || isMomo(f) || !f.last ? <button type="button" onClick={() => hideFund(f)} aria-label={`Ẩn quỹ ${f.name}`} title="Ẩn quỹ (thôi cộng vào tài sản)" className="shrink-0 self-center rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"><Trash2 size={13} /></button> : <span aria-hidden="true" className="w-[21px] shrink-0" />}
               </div>
             )))}
             <button type="button" onClick={() => setMomoAdd(true)} className="inline-flex items-center gap-1 text-[12px] font-bold text-indigo-600 hover:underline"><Plus size={12} /> Thêm quỹ tiết kiệm</button>
             <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-sm font-extrabold text-slate-700">Cộng vào tổng tài sản</span><b className="tabular-nums text-sky-600">{formatVND(fundsVnd)}</b></div>
-            <p className="text-[11px] leading-relaxed text-slate-400">Bấm bút chì để sửa tên / số dư ngay tại đây; thùng rác để ẩn quỹ. Số liệu dùng chung với tab <Link to="/quy" className="font-bold text-indigo-600 hover:underline">Quỹ</Link> (sửa bên nào, bên kia tự đổi).</p>
           </div>
         )}
       </Card>
@@ -316,8 +315,8 @@ export default function Assets() {
           <SectionTitle action={<button onClick={() => inv.sync()} disabled={inv.syncing} className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[12px] font-bold text-slate-600 hover:bg-slate-200 disabled:opacity-60">{inv.syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Đồng bộ</button>}>Tiền đầu tư Coin</SectionTitle>
           {!inv.ready ? <div className="flex items-center gap-2 py-4 text-sm text-slate-400"><Loader2 size={15} className="animate-spin" /> Đang lấy ví Binance và giá…</div> : (
             <div className="space-y-2">
-              <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Ví Binance (Spot + Earn + Funding + Futures)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.binance)}</b><span className="block text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.binance * vnd))}</span></span></div>
-              {inv.manual > 0 && <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Coin nhập tay (ngoài Binance)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.manual)}</b><span className="block text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.manual * vnd))}</span></span></div>}
+              <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Ví Binance (Spot + Earn + Funding + Futures)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.binance)}</b><span className="block whitespace-nowrap text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.binance * vnd))}</span></span></div>
+              {inv.manual > 0 && <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-semibold text-slate-600">Coin nhập tay (ngoài Binance)</span><span className="text-right"><b className="tabular-nums text-slate-800">{fmtUsd(inv.manual)}</b><span className="block whitespace-nowrap text-[11px] text-slate-400">≈ {formatVND(Math.round(inv.manual * vnd))}</span></span></div>}
               <div className="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-2"><span className="text-sm font-extrabold text-slate-700">Cộng vào tổng tài sản</span><b className="tabular-nums text-amber-600">{formatVND(investVnd)}</b></div>
               <div className="text-[11px] text-slate-400">Tỉ giá {Math.round(vnd).toLocaleString("vi-VN")}đ/USD · giá cập nhật mỗi phút{inv.at ? ` · ví đồng bộ ${new Date(inv.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}` : ""}</div>
               {inv.err && <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] font-semibold text-amber-700">Chưa đọc được ví Binance ({inv.err}) — đang tính phần coin nhập tay.</div>}
@@ -415,7 +414,10 @@ export default function Assets() {
           </div>
         </Card>
       )}
-      <p className="px-1 text-[11px] leading-relaxed text-slate-400">Giá trị nhà đất, xe, vàng là số anh tự nhập — nhớ sửa khi giá thay đổi. Tiền đầu tư Coin tính theo giá Binance lúc mở trang. Tiền ngân hàng / tiết kiệm lấy tự động từ các quỹ cá nhân (Techcombank + MoMo). Quỹ phân bổ lợi nhuận trong Kế toán là phần chia lợi nhuận (nằm sẵn trong tài khoản ngân hàng) nên không cộng thêm để tránh tính trùng.</p>
+      <details className="px-1 text-[11px] text-slate-400">
+        <summary className="cursor-pointer font-bold">Cách tính tài sản</summary>
+        <p className="mt-1 leading-relaxed">Giá trị nhà đất, xe, vàng là số anh tự nhập — nhớ sửa khi giá thay đổi. Tiền đầu tư Coin tính theo giá Binance lúc mở trang. Tiền ngân hàng / tiết kiệm lấy tự động từ các quỹ cá nhân (Techcombank + MoMo). Quỹ phân bổ lợi nhuận trong Kế toán là phần chia lợi nhuận (nằm sẵn trong tài khoản ngân hàng) nên không cộng thêm để tránh tính trùng.</p>
+      </details>
 
       {momoAdd && <MomoAddModal existing={(bank.accounts || []).map((a) => a.name)} onClose={() => setMomoAdd(false)} onSave={addFund} />}
       {modal && <AssetModal initial={modal.id || modal.name ? modal : null} assets={assets} onClose={() => setModal(null)} onSave={saveModal} />}

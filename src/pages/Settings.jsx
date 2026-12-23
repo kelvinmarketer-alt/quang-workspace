@@ -166,8 +166,8 @@ export default function Settings() {
 
       {cur === "account" && <>
       <Card>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white"><UserCircle size={22} /></div>
             <div className="min-w-0">
               <div className="truncate text-sm font-bold text-slate-800" title={user?.email || ""}>{user?.email || "—"}</div>
@@ -181,8 +181,8 @@ export default function Settings() {
           <div className="mb-1 text-xs font-bold uppercase text-slate-400">Đổi mật khẩu</div>
           {/* 03/12: nhập lại để khớp (gõ nhầm 1 lần là khoá mình ngoài), Enter gửi được, khoá nút khi đang đổi */}
           <form onSubmit={doChangePw} className="flex flex-wrap items-center gap-2">
-            <input type="password" autoComplete="new-password" aria-label="Mật khẩu mới" value={newPw} onChange={(e) => { setNewPw(e.target.value); setPwMsg(null); }} placeholder="Mật khẩu mới (≥6 ký tự)" className="min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
-            <input type="password" autoComplete="new-password" aria-label="Nhập lại mật khẩu mới" value={newPw2} onChange={(e) => { setNewPw2(e.target.value); setPwMsg(null); }} placeholder="Nhập lại" className="min-w-0 flex-1 basis-40 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+            <input type="password" autoComplete="new-password" aria-label="Mật khẩu mới" value={newPw} onChange={(e) => { setNewPw(e.target.value); setPwMsg(null); }} placeholder="Mật khẩu mới (≥6 ký tự)" className="min-w-0 flex-1 basis-full rounded-xl border border-slate-200 px-3 py-2 text-sm sm:basis-40" />
+            <input type="password" autoComplete="new-password" aria-label="Nhập lại mật khẩu mới" value={newPw2} onChange={(e) => { setNewPw2(e.target.value); setPwMsg(null); }} placeholder="Nhập lại" className="min-w-0 flex-1 basis-full rounded-xl border border-slate-200 px-3 py-2 text-sm sm:basis-40" />
             <button type="submit" disabled={pwBusy || !newPw} className="rounded-xl bg-slate-800 px-4 py-2 text-sm font-bold text-white hover:bg-slate-900 disabled:opacity-50">{pwBusy ? "Đang đổi…" : "Đổi"}</button>
           </form>
           {pwMsg && <div role={pwMsg.t === "err" ? "alert" : "status"} className={`mt-2 text-xs font-semibold ${pwMsg.t === "err" ? "text-rose-600" : "text-emerald-600"}`}>{pwMsg.m}</div>}
@@ -213,9 +213,9 @@ export default function Settings() {
 
       {cur === "account" && counts.length > 0 && <Card>
         <SectionTitle action={<Database size={18} className="text-slate-400" />}>Dữ liệu hiện có</SectionTitle>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="flex flex-wrap gap-2 sm:gap-3">
           {counts.map(([l, n]) => (
-            <div key={l} className="rounded-xl bg-slate-50 p-3">
+            <div key={l} className="min-w-24 flex-1 rounded-xl bg-slate-50 p-3">
               <div className="text-2xl font-extrabold text-slate-800">{n}</div>
               <div className="text-[11px] font-semibold text-slate-400">{l}</div>
             </div>

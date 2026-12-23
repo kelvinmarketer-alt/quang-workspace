@@ -26,6 +26,8 @@ afterEach(() => { cleanup(); localStorage.clear(); DATA = makeData(); vi.clearAl
 
 // 22/12: mỗi giao dịch 1 dòng — bấm dòng (theo nội dung) mới mở ghi chú / loại chi
 const open = async (text) => { await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: new RegExp(text) })[0]); }); };
+// 23/12: khối "Tài khoản & quỹ khác" gập 1 dòng — bấm mới xổ danh sách
+const openAccounts = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Tài khoản & quỹ khác/ })); }); };
 async function mount() {
   const { default: CompanyCash } = await import("../src/components/funds/CompanyCash.jsx");
   await act(async () => { render(<MemoryRouter><CompanyCash /></MemoryRouter>); });
@@ -37,6 +39,7 @@ describe("Trang Quỹ mới (chủ)", () => {
     const clearFundsAll = vi.fn();
     DATA = makeData({ clearFundsAll, funds: [{ id: "fund-company", name: "Quỹ công ty", role: "company" }], fundTx: [], fundSchedules: [] });
     await mount();
+    await openAccounts();
     expect(screen.getAllByText("Quỹ công ty").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/^1[03]\.000\.000/).length).toBeGreaterThan(0); // số dư theo ngân hàng
     expect(screen.getAllByText(/Cần anh gán · 2 khoản/).length).toBe(1);
@@ -108,6 +111,8 @@ describe("Trang Quỹ mới (chủ)", () => {
     DATA = makeData({ settings: { fundResetAt: now }, funds: [], fundTx: [], fundSchedules: [] });
     await mount();
     expect(screen.queryByRole("button", { name: /Xoá hết dữ liệu cũ/ })).toBeNull();
+    expect(screen.queryByLabelText("Sửa Techcombank cũ")).toBeNull(); // đang gập
+    await openAccounts();
     expect(screen.getByLabelText("Sửa Techcombank cũ")).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByLabelText("Xoá Techcombank cũ")); });
     expect(deleteAccount).toHaveBeenCalledWith("2666");

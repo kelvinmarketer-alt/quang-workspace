@@ -14,7 +14,7 @@ import { useAuth } from "../../lib/auth.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, peekBankSnap, saveBankSnap, setTxCat, setTxCatMany, setTxNote, toBankTxRow, vnMonth } from "../../lib/bank.js";
-import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook } from "../../lib/tpbank.js";
+import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook, txTitle } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import DonutChart from "./DonutChart.jsx";
 import ManualSpendModal from "./ManualSpendModal.jsx";
@@ -68,7 +68,7 @@ function TxHead({ r, open, onToggle, icon, meta, amountClass }) {
   const body = <>
     {icon}
     <span className="min-w-0 flex-1">
-      <span className={`block text-[13px] font-bold leading-snug text-slate-800 sm:text-xs ${open ? "break-words" : "truncate"}`} title={r.t.content || undefined}>{r.t.content || "—"}</span>
+      <span className={`block text-[13px] font-bold leading-snug text-slate-800 sm:text-xs ${open ? "break-words" : "truncate"}`} title={r.t.content || undefined}>{open ? r.t.content || "—" : txTitle(r.t)}</span>
       <span className={`block text-xs text-slate-400 sm:text-[11px] ${open ? "" : "truncate"}`}>{meta}</span>
     </span>
     <span className={`shrink-0 text-sm font-extrabold tabular-nums ${amountClass}`}>{signed(r.t.amount)}</span>
@@ -272,7 +272,8 @@ export default function CompanyCash() {
             ))}
           </div>
         )}
-        <SePayConnect setToast={setToast} hasTx={hasTotalTx} />
+        {/* 23/12: đã có giao dịch thì nút nối thêm nằm trong khối "Tài khoản & quỹ khác", khỏi lặp 2 chỗ */}
+        {!hasTotalTx && <SePayConnect setToast={setToast} />}
       </Card>
 
       {!scope && <MissingInstallments book={book} month={month} jobLabel={jobLabel} onPick={pick} />}
@@ -351,7 +352,7 @@ export default function CompanyCash() {
             </div>
           )}
           <DonutChart items={catShown} label="Chi theo loại" totalLabel={catHidden.length ? "Tổng chi (đã lọc)" : "Tổng chi"} empty={catHidden.length ? "Mọi loại đang bị ẩn — bấm tên loại ở trên để tính lại" : undefined} />
-          {catHidden.length > 0 && <div className="mt-2 text-[11px] text-slate-400">Không tính: {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)}). Số "Chi ra" ở trên vẫn là tiền thật đã rời tài khoản.</div>}
+          {catHidden.length > 0 && <div className="mt-2 text-[11px] text-slate-400">Không tính: {catHidden.map(([k]) => k).join(", ")} ({formatShort(hiddenSum)})</div>}
         </Card>
       </div>
 
@@ -385,7 +386,7 @@ export default function CompanyCash() {
       </Card>
 
       {/* 5. Tài khoản & quỹ khác */}
-      <AccountsManager total={total} others={others} accounts={data?.accounts || []} onChanged={() => load(true)} setToast={setToast} />
+      <AccountsManager total={total} others={others} accounts={data?.accounts || []} onChanged={() => load(true)} setToast={setToast} collapsible extra={hasTotalTx ? <SePayConnect setToast={setToast} hasTx /> : null} />
 
       {spendOpen && <ManualSpendModal cats={spendCats} onManage={() => setCatMgr(true)} onClose={() => setSpendOpen(false)} onSave={saveManualSpend} defaultDate={month === curM ? undefined : `${month}-15`} />}
       {catMgr && <SpendCatManager cats={spendCats} onAdd={addSpendCat} onUpdate={updateSpendCat} onDelete={deleteSpendCat} onClose={() => setCatMgr(false)} />}

@@ -110,7 +110,7 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
       {!rows.length && <div className="mt-2 text-center text-[12px] text-slate-400">{empty}</div>}
 
       {bySrc.length > 1 && (
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{bySrc.map((s) => (
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2">{bySrc.map((s) => (
           <div key={s.k} className="min-w-0 rounded-xl border border-slate-100 px-3 py-2.5">
             <div className="truncate text-[12.5px] font-bold text-slate-700">{s.l}</div>
             <div className="text-[11px] text-slate-400">{s.n} {unit}</div>
@@ -118,7 +118,7 @@ export default function PnlCalendar({ title = "Lịch lãi/lỗ", items = [], so
           </div>
         ))}</div>
       )}
-      {note && <div className="mt-2 text-[11px] leading-snug text-slate-400">{note}</div>}
+      {note && <details className="mt-2 text-[11px] leading-snug text-slate-400"><summary className="cursor-pointer font-bold">Cách đọc lịch</summary><div className="mt-1">{note}</div></details>}
     </Wrap>
   );
 }

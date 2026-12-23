@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { okStamps, staleAt, adsSpendSummary } from "../src/lib/reports.js";
 import { groupReceivables } from "../src/lib/selectors.js";
-import { missingInstallments, monthBook, receiptInstallment } from "../src/lib/tpbank.js";
+import { missingInstallments, monthBook, receiptInstallment, txTitle } from "../src/lib/tpbank.js";
 import { pickPreload } from "../src/lib/preloadNew.js";
 import { cssAfterShell } from "../vite.routePreload.js";
 
@@ -67,5 +67,21 @@ describe("tải sẵn bản mới", () => {
     const list = ["/assets/Dashboard-bbbbbbbb.js", "/assets/Coin-cccccccc.js", "/assets/react-same1234.js", "/assets/index-n_-w1234.css"];
     const cached = ["/assets/Dashboard-aaaaaaaa.js", "/assets/react-same1234.js", "/assets/index-old-1234.css"];
     expect(pickPreload(list, cached)).toEqual(["/assets/Dashboard-bbbbbbbb.js", "/assets/index-n_-w1234.css"]);
+  });
+});
+
+describe("nội dung giao dịch rút gọn 1 dòng", () => {
+  const out = (content) => txTitle({ content, amount: -1000 });
+  it("nạp ví / quẹt thẻ / câu chuyển tiền mặc định → chữ ngắn", () => {
+    expect(out("NAP TIEN VI MOMO - 0900000000 - 163381578149")).toBe("Nạp ví MoMo");
+    expect(out("GIAO DICH THE 1234 TAI MM* GOOGLE *ADWS12281063VN")).toBe("Thẻ ••1234 · GOOGLE ADWS");
+    expect(out("Nguyen Van An chuyen tien QR")).toBe("Chuyển tiền QR");
+    expect(out("NGUYEN VAN AN chuyen tien")).toBe("Chuyển tiền");
+  });
+  it("nội dung có ý nghĩa và khoản tiền VÀO giữ nguyên", () => {
+    expect(out("Tra no anh Nam chuyen tien")).toBe("Tra no anh Nam chuyen tien");
+    expect(out("ban quang chuc mung")).toBe("ban quang chuc mung");
+    expect(txTitle({ content: "NGUYEN VAN AN chuyen tien", amount: 5000 })).toBe("NGUYEN VAN AN chuyen tien");
+    expect(txTitle({ content: "", amount: -1 })).toBe("—");
   });
 });

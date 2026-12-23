@@ -53,11 +53,11 @@ export function WaterTank({ ml, goal, height = 230, width = 118 }) {
 export function CupRow({ count, total }) {
   const n = Math.min(14, Math.max(total, count));
   return (
-    <div className="flex flex-wrap gap-1" role="img" aria-label={`Đã uống ${count} trên ${total} ly`}>
+    <div className="flex gap-0.5 sm:gap-1" role="img" aria-label={`Đã uống ${count} trên ${total} ly`}>
       {Array.from({ length: n }, (_, i) => {
         const on = i < count;
         return (
-          <svg key={i} width="18" height="22" viewBox="0 0 18 22" className={`sk-cup ${on && i === count - 1 ? "pop" : ""}`} aria-hidden>
+          <svg key={i} width="18" height="22" viewBox="0 0 18 22" className={`sk-cup min-w-0 ${on && i === count - 1 ? "pop" : ""}`} aria-hidden>
             <path d="M2 2 H16 L14 20 H4 Z" fill="none" stroke={on ? "#0ea5e9" : "rgb(148 163 184 / .5)"} strokeWidth="1.6" strokeLinejoin="round" />
             {on && <path d="M3.6 7 H14.4 L13.1 19 H4.9 Z" fill="#38bdf8" />}
           </svg>

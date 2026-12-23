@@ -198,10 +198,11 @@ export default function CoinLive({ active }) {
   // Lãi phần đã chốt (ĐÃ TRỪ PHÍ) — mọi lệnh đã chốt một phần đều có dòng này; số sàn khi có, không thì ước tính (xem lib/botPart.js)
   const partOf = (a) => bookedPart(a, { fills: fills?.botFills?.[a.sym]?.fills, bnbPx: fills?.bnbPx, uPnl: st.posPnl?.[a.sym]?.uPnl, ev: (st.events || []).find((x) => x.ev === "partial" && x.id === a.id) });
   const nPos = Object.keys(st.positions || {}).length, nLeft = Math.max(act.length, nPos);
-  const closes = (st.events || []).filter((e) => e.ev === "close" && e.setup !== "TEST" && !String(e.id || "").startsWith("test-")), wins = closes.filter((e) => e.pnl > 0).length; // bỏ lệnh thử
   const realT = (Array.isArray(hist?.trades) ? hist.trades : []).filter((t) => t && t.setup !== "TEST" && (!t.mode || t.mode === st.mode));
   const lastT = realT.filter((t) => t.exitAt).sort((a, b) => Number(b.exitAt) - Number(a.exitAt))[0];
-  const monthN = realT.filter((t) => t.exitAt && monthOf(t.exitAt) === monthOf(Date.now())).length;
+  const monthT = realT.filter((t) => t.exitAt && monthOf(t.exitAt) === monthOf(Date.now())), monthN = monthT.length;
+  // 23/12: cùng cách tính với thẻ tháng ở "Kết quả lệnh thật" (trước lấy vài sự kiện gần đây → ra 0% bên cạnh 63%)
+  const monthWin = monthT.filter((t) => outcomeOf(t) === 1).length;
   const syncOk = (() => { const demo = session ? cfgOf(session) : null; if (!demo || !st.cfgSummary) return null; const set = st.settings || {}; return !cfgDiff(st.cfgSummary, demo).length && ["riskPct", "maxOpen", "dailyStopPct", "maxLev"].every((k) => set[k] == null || Number(set[k]) === Number(demo[k])) && (!st.rulesHash || !APP_RULES_HASH || st.rulesHash === APP_RULES_HASH) && (!st.learnFrom || Math.abs(st.learnFrom - session.startAt) < 60000); })();
   const closeSent = cmd?.closeAllAt && Date.now() - cmd.closeAllAt < 15 * 60000 ? cmd.closeAllAt : null;
   const todayPnl = st.lastScan?.pnl;
@@ -274,7 +275,7 @@ export default function CoinLive({ active }) {
           : <Num label="Vốn tính lệnh" v={fmtUsd(st.lastScan?.eq)} sub="số dư ví hiện sau khi bot cập nhật bản mới" />}
         <Num label="Lãi/lỗ hôm nay" v={todayPnl == null ? "—" : fmtUsdSigned(todayPnl)} t={tone(todayPnl)} />
         <Num label="Lệnh chờ / đang mở" v={`${act.filter((a) => a.stage === "entry").length} / ${act.filter((a) => a.stage === "open").length}`} />
-        <Num label={`Lệnh ${monthLabel(monthOf(Date.now())).toLowerCase()}`} v={<span className={monthN >= MONTH_TARGET ? "text-emerald-600" : undefined}>{monthN}/{MONTH_TARGET}</span>} sub={closes.length ? `gần đây thắng ${fmtPct((wins / closes.length) * 100, 0)}` : "mục tiêu ≥ 10 lệnh/tháng"} />
+        <Num label={`Lệnh ${monthLabel(monthOf(Date.now())).toLowerCase()}`} v={<span className={monthN >= MONTH_TARGET ? "text-emerald-600" : undefined}>{monthN}</span>} sub={monthN ? `thắng ${fmtPct((monthWin / monthN) * 100, 0)} · mục tiêu ≥ ${MONTH_TARGET}` : `mục tiêu ≥ ${MONTH_TARGET} lệnh/tháng`} />
       </div>
 
       {(() => { // Tóm tắt 1 dòng như tab Demo: đang làm gì · lệnh gần nhất · nhịp lệnh · tiến độ tháng

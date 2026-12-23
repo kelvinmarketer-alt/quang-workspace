@@ -145,7 +145,7 @@ export default function Ads() {
         <div className="mt-2 text-[11px] text-slate-400">
           {dm(since)}{since !== until && " → " + dm(until)}
           {data?.updatedAt && !stale && ` · cập nhật ${new Date(data.updatedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`}
-          {live && " · số hôm nay Meta trễ ~15-30 phút, tự làm mới 5 phút/lần khi đang mở trang"}
+          {live && " · Meta trễ 15–30 phút"}
           {data?.prev && !stale && ` · kỳ trước ${dm(data.prev.since)} → ${dm(data.prev.until)}`}
         </div>
         {/* 03/12: lỗi có nút Thử lại; đang có số cũ thì nói rõ đang hiện số cũ */}

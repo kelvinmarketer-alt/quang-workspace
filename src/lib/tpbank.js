@@ -15,6 +15,23 @@ export const jobCat = (id) => `job:${id}`;
 
 export const norm = (s) => ` ${String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim()} `;
 
+// Nội dung ngân hàng → 1 dòng đọc được (bản gốc vẫn hiện khi mở giao dịch).
+// Tên người chuyển chỉ bỏ ở khoản tiền RA (khi đó luôn là chủ tài khoản); khoản tiền vào giữ nguyên để biết ai trả.
+export function txTitle(t) {
+  const s = String(t?.content || "").trim();
+  if (!s) return "—";
+  if (/^NAP TIEN VI MOMO\b/i.test(s)) return "Nạp ví MoMo";
+  const card = s.match(/^GIAO DICH THE (\d{4}) TAI (.+)$/i);
+  if (card) {
+    const shop = card[2].replace(/^MM\*\s*/i, "").replace(/\*/g, "").replace(/\s*\d{5,}.*$/, "").replace(/\s+/g, " ").trim();
+    return shop ? `Thẻ ••${card[1]} · ${shop}` : `Thẻ ••${card[1]}`;
+  }
+  // câu mặc định ngân hàng tự điền "HO TEN chuyen tien [QR]": họ tên viết hoa từng chữ, không kèm chữ nào khác
+  const auto = Number(t.amount) < 0 && s.match(/^(?:[A-Z][A-Za-z]*\s+){2,5}(?:chuyen|CHUYEN)\s+(?:tien|TIEN|khoan|KHOAN)(\s+QR)?$/);
+  if (auto) return auto[1] ? "Chuyển tiền QR" : "Chuyển tiền";
+  return s;
+}
+
 // Bảng tra đã học: khoá nội dung (learnKey) → job, từ các khoản sếp đã gán
 export function learnJobs(txs, own = ownNames(txs)) {
   const idx = new Map();

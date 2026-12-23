@@ -109,7 +109,8 @@ function SePayGuide() {
   );
 }
 
-export default function AccountsManager({ total, others, accounts, onChanged, setToast }) {
+export default function AccountsManager({ total, others, accounts, onChanged, setToast, collapsible = false, extra = null }) {
+  const [open, setOpen] = useState(!collapsible); // trang Thu chi: gập lại 1 dòng cho gọn
   const [edit, setEdit] = useState(null); // { acc?, isTotal? } | { new: true }
   const [addBank, setAddBank] = useState(false);
   const addSepay = async ({ bank, last4, name }) => {
@@ -149,16 +150,27 @@ export default function AccountsManager({ total, others, accounts, onChanged, se
     onChanged();
   };
 
+  const head = (
+    <div className="min-w-0"><div className="text-sm font-extrabold text-slate-900">Tài khoản &amp; quỹ khác</div><div className="text-[11px] text-slate-400">{others.length ? `Ngoài TPBank ${formatVND(sumOthers)}` : "Ngân hàng, tiết kiệm, MoMo"}</div></div>
+  );
+
+  if (!open) return (
+    <Card>
+      <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="flex w-full items-center justify-between gap-2 text-left">{head}<ChevronDown size={16} className="shrink-0 text-slate-400" /></button>
+    </Card>
+  );
+
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><div className="text-sm font-extrabold text-slate-900">Tài khoản &amp; quỹ khác</div><div className="text-[11px] text-slate-400">Ngân hàng, tiết kiệm, MoMo, quỹ tự đặt · tự cộng vào Tài sản{others.length ? ` · tổng ngoài TPBank ${formatVND(sumOthers)}` : ""}</div></div>
+        {collapsible ? <button type="button" onClick={() => setOpen(false)} aria-expanded className="flex items-center gap-2 text-left">{head}<ChevronDown size={16} className="shrink-0 rotate-180 text-slate-400" /></button> : head}
         <div className="flex flex-wrap gap-1.5">
           <button onClick={() => setAddBank(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700"><Plus size={13} /> Thêm tài khoản SePay</button>
           <button onClick={() => setEdit({ new: true })} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-100"><Plus size={13} /> Thêm quỹ / tài khoản</button>
         </div>
       </div>
       <SePayGuide />
+      {extra}
       <div className="mt-2 divide-y divide-slate-50">
         {all.length === 0 && <div className="py-5 text-center text-xs text-slate-400">Chưa có quỹ nào. Bấm <b>Thêm quỹ / tài khoản</b> để thêm tiết kiệm, MoMo, tiền mặt…</div>}
         {all.map((a) => (
