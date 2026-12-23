@@ -1,7 +1,7 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, BarChart3, MoreHorizontal, Users, CalendarDays, ListChecks,
-  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, Dumbbell, CandlestickChart, Bot, Plug,
+  Menu, X, Bell, BellRing, Search, Settings as SettingsIcon, Calculator, CloudOff, RefreshCw, Coins, KeyRound, FolderOpen, Megaphone, Building2, ExternalLink, Pin, PinOff, Globe, ThumbsUp, Check, ChevronsLeft, ChevronsRight, Palette, Library, Dumbbell, CandlestickChart, Bot, Plug, UtensilsCrossed,
 } from "lucide-react";
 import { lazy, Suspense, useState, useMemo, useEffect, useRef, useCallback } from "react";
 // 01/11: ô tìm kiếm ⌘K + đồng hồ Pomodoro tải thành phần riêng, song song sau khi app hiện (gói code đầu nhẹ hơn)
@@ -74,6 +74,7 @@ const NAV = [
   { to: "/tai-khoan", label: "Tài khoản & Thẻ", icon: KeyRound, ownerOnly: true, group: "me" },
   { to: "/kho-tai-lieu", label: "Kho tài liệu", icon: Library, feat: "library", group: "me" },
   { to: "/suc-khoe", label: "Sức khoẻ", icon: Dumbbell, ownerOnly: true, group: "me" }, // 20/11: uống nước, tập gym, ăn uống (dữ liệu riêng của chủ)
+  { to: "/an-gi", label: "Ăn gì, ở đâu", icon: UtensilsCrossed, ownerOnly: true, group: "me" }, // 23/12: bản đồ quán / khách sạn đã đi, muốn đi
   // 15/12/2026 sếp chốt BỎ Văn phòng AI (đội NV AI dừng): Thương hiệu + Tiến độ & đội ngũ + Kết nối chạy thẳng trong QWS (src/office)
   { to: "/thuong-hieu", label: "Thương hiệu", icon: Building2, ownerOnly: true, group: "biz" },
   { to: "/tien-do", label: "Tiến độ & đội ngũ", icon: ListChecks, ownerOnly: true, group: "biz" },
@@ -89,7 +90,7 @@ const NAV_GROUPS = [
   { id: "biz", label: "Kinh doanh", order: ["/khach-hang", "/thuong-hieu", "/bao-cao"] },
   { id: "fin", label: "Tiền", order: ["/ke-toan"] },
   { id: "inv", label: "Đầu tư", order: ["/coin", "/thi-truong"] },
-  { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe"] },
+  { id: "me", label: "Cá nhân", order: ["/kho-tai-lieu", "/suc-khoe", "/an-gi"] },
   { id: "sys", label: "Hệ thống", order: ["/ket-noi", "/cai-dat", "/automation"] },
 ];
 const navKey = (n) => n.key || n.to || n.href;

@@ -22,6 +22,7 @@ const Fanpage = lazy(PAGE.Fanpage);
 const Reports = lazy(PAGE.Reports);
 const Library = lazy(PAGE.Library);
 const Health = lazy(PAGE.Health);
+const Places = lazy(PAGE.Places);
 const AutomationAdmin = lazy(PAGE.AutomationAdmin); // 15/12: quản trị 2bkin Automation ngay trong QWS
 const OfficePage = lazy(PAGE.OfficePage); // 15/12: Thương hiệu / Tiến độ / Kết nối (mang từ Văn phòng AI)
 const PageLoading = () => (
@@ -79,6 +80,8 @@ export default function App() {
         {/* 20/11: Sức khoẻ — chỉ chủ (dữ liệu cá nhân, bảng qws_health) */}
         {/* 09/12: chưa biết chủ là ai (đang tải ownerId) thì CHỜ, đừng đá về "/" — trước mở thẳng /suc-khoe luôn bị chuyển về Tổng quan */}
         <Route path="/suc-khoe" element={isOwner ? <Health /> : !ownerId ? <PageLoading /> : <Navigate to={firstAllowed(perms)} replace />} />
+        {/* 23/12: Ăn gì, ở đâu — sổ quán / khách sạn của riêng chủ (bản đồ OpenStreetMap) */}
+        <Route path="/an-gi" element={isOwner ? <Places /> : !ownerId ? <PageLoading /> : <Navigate to={firstAllowed(perms)} replace />} />
         {/* 15/12/2026 sếp chốt bỏ Văn phòng AI: Thương hiệu, Tiến độ & đội ngũ, Kết nối chạy thẳng trong QWS (chỉ chủ) */}
         <Route path="/thuong-hieu" element={<OfficePage page="brands" />} />
         <Route path="/thuong-hieu/du-an/:projectId" element={<OfficePage page="brands" />} />

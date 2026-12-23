@@ -1,0 +1,110 @@
+// ĂN GÌ, Ở ĐÂU (23/12/2026) — bản đồ cá nhân: quán ăn / cà phê / khách sạn / chỗ chơi đã đi hoặc muốn đi.
+// File này chỉ có hàm thuần (đọc link Google Maps, lọc, sắp xếp, chọn hộ) — không đụng mạng, kiểm thử được.
+import { fold } from "./text.js";
+
+export const KINDS = { an: { label: "Quán ăn", emoji: "🍜" }, cafe: { label: "Cà phê", emoji: "☕" }, ks: { label: "Khách sạn", emoji: "🏨" }, choi: { label: "Đi chơi", emoji: "🎡" } };
+export const KIND_KEYS = Object.keys(KINDS);
+export const STATUS = { roi: "Đã đi", muon: "Muốn đi" };
+
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+export const validPos = (lat, lng) => lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+export const hasPos = (p) => validPos(p?.lat, p?.lng);
+const COORDS = /^\s*(-?\d{1,2}\.\d{2,})\s*,\s*\+?(-?\d{1,3}\.\d{2,})\s*$/;
+
+// Link rút gọn phải hỏi máy chủ mới biết dẫn tới đâu
+export const SHORT_HOSTS = ["maps.app.goo.gl", "goo.gl", "g.co", "share.google"];
+
+// Điện thoại hay chép cả cụm "Tên quán\nĐịa chỉ\nhttps://maps.app.goo.gl/…" → tách link và phần chữ kèm theo
+export function splitPasted(text) {
+  const s = String(text || "").trim();
+  const m = s.match(/https?:\/\/[^\s]+/i);
+  const url = m ? m[0].replace(/[).,;]+$/, "") : "";
+  const lines = (m ? s.slice(0, m.index) : s).split("\n").map((l) => l.trim()).filter(Boolean);
+  return { url, name: url ? lines[0] || "" : "", addr: url ? lines.slice(1).join(", ") : "" };
+}
+
+export function isShortLink(url) {
+  try { return SHORT_HOSTS.includes(new URL(url).hostname.toLowerCase()); } catch { return false; }
+}
+
+const decode = (s) => { try { return decodeURIComponent(String(s || "").replace(/\+/g, " ")); } catch { return String(s || "").replace(/\+/g, " "); } };
+
+// Đọc 1 link Google Maps ĐẦY ĐỦ (hoặc cặp toạ độ) → { name, addr, lat, lng, approx }. Không có gì → các ô rỗng.
+// approx = true: toạ độ là tâm khung nhìn (@…), không phải đúng ghim của quán.
+export function parseMapUrl(input) {
+  const out = { name: "", addr: "", lat: null, lng: null, approx: false };
+  const raw = String(input || "").trim();
+  const put = (la, ln, approx = false) => { const a = num(la), b = num(ln); if (validPos(a, b) && out.lat == null) { out.lat = a; out.lng = b; out.approx = approx; } };
+  const c = raw.match(COORDS);
+  if (c) { put(c[1], c[2]); return out; }
+  let u; try { u = new URL(raw); } catch { return out; }
+  if (!/(^|\.)google(\.[a-z]{2,3}){1,2}$/i.test(u.hostname)) return out;
+  const full = u.pathname + u.search;
+  const pins = [...full.matchAll(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/g)];
+  if (pins.length) put(pins.at(-1)[1], pins.at(-1)[2]);
+  for (const k of ["q", "query", "ll", "destination"]) {
+    const v = u.searchParams.get(k); if (!v) continue;
+    const m = v.match(COORDS);
+    if (m) put(m[1], m[2]);
+    else if (k !== "ll" && !out.name) { const [first, ...rest] = v.split(","); out.name = first.trim(); out.addr = rest.join(",").trim(); }
+  }
+  const path = u.pathname.match(/\/maps\/(?:search|dir\/)\/?\/?(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/);
+  if (path) put(path[1], path[2]);
+  const place = u.pathname.match(/\/maps\/place\/([^/@]+)/);
+  if (place) { const n = decode(place[1]).trim(); if (n && !/°/.test(n) && !COORDS.test(n)) out.name = n; }
+  const at = u.pathname.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (at) put(at[1], at[2], true);
+  return out;
+}
+
+export function distanceKm(a, b) {
+  if (!hasPos(a) || !hasPos(b)) return null;
+  const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+export const fmtKm = (km) => (km == null ? "" : km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 10 ? 1 : 0).replace(".", ",")} km`);
+export const fmtPrice = (v) => (v > 0 ? (v >= 1e6 ? `${String(+(v / 1e6).toFixed(1)).replace(".", ",")} tr` : `${Math.round(v / 1000)}k`) : "");
+
+export const directionsUrl = (p) => (hasPos(p)
+  ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
+  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.addr].filter(Boolean).join(" "))}`);
+
+export const matchedDishes = (p, q) => { const n = fold(q).trim(); return n ? (p.dishes || []).filter((d) => fold(d.name).includes(n)) : []; };
+
+// f: { q, kind, status, maxPrice, minRating } — gõ tên MÓN cũng ra quán đã ăn món đó
+export function filterPlaces(list, f = {}) {
+  const n = fold(f.q || "").trim();
+  return (list || []).filter((p) => {
+    if (f.kind && f.kind !== "all" && p.kind !== f.kind) return false;
+    if (f.status && f.status !== "all" && p.status !== f.status) return false;
+    if (f.maxPrice && !(p.price > 0 && p.price <= f.maxPrice)) return false;
+    if (f.minRating && !((p.rating || 0) >= f.minRating)) return false;
+    return !n || fold([p.name, p.addr, p.note, ...(p.dishes || []).map((d) => d.name)].join(" ")).includes(n);
+  });
+}
+
+// Điểm dùng để xếp: đang tìm 1 món thì lấy sao của MÓN đó, không có thì sao của quán
+export const scoreOf = (p, q) => { const d = matchedDishes(p, q).map((x) => x.rating || 0); const best = d.length ? Math.max(...d) : 0; return best || p.rating || 0; };
+
+export function sortPlaces(list, by, { here = null, q = "" } = {}) {
+  const out = [...(list || [])];
+  const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+  if (by === "gan" && here) { const d = (p) => distanceKm(here, p) ?? Infinity; out.sort((a, b) => d(a) - d(b) || newest(a, b)); }
+  else if (by === "sao") out.sort((a, b) => scoreOf(b, q) - scoreOf(a, q) || newest(a, b));
+  else if (by === "lau") out.sort((a, b) => String(a.lastAt || "").localeCompare(String(b.lastAt || "")) || newest(a, b)); // chưa ghi ngày đi → lên đầu
+  else out.sort(newest);
+  return out;
+}
+
+// "Chọn hộ": quán nhiều sao dễ trúng hơn, mới đi trong 7 ngày thì ít trúng. Khách sạn / đi chơi chỉ chọn khi đang lọc đúng loại đó.
+export function pickOne(list, { kind = "all", q = "", today = "", rnd = Math.random, not = null } = {}) {
+  let pool = (list || []).filter((p) => (kind === "all" ? p.kind === "an" || p.kind === "cafe" : p.kind === kind));
+  if (pool.length > 1 && not) pool = pool.filter((p) => p.id !== not);
+  if (!pool.length) return null;
+  const weekAgo = today ? new Date(new Date(`${today}T00:00:00Z`).getTime() - 7 * 86400000).toISOString().slice(0, 10) : "";
+  const w = pool.map((p) => { const s = scoreOf(p, q) || 3; return s * s * (weekAgo && p.lastAt > weekAgo ? 0.2 : 1); });
+  let r = rnd() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r < 0) return pool[i]; }
+  return pool.at(-1);
+}

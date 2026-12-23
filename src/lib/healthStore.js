@@ -52,8 +52,10 @@ const withRm = (d, k) => [...(d._rm || []), k].slice(-200);
 async function pull() {
   const u = S.uid; if (!u) return;
   let q = supabase.from(TABLE).select("k, data, updated_at").eq("user_id", u).neq("k", "rs");
+  // 23/12: bảng này còn chứa địa điểm + ảnh của "Ăn gì, ở đâu" (khoá pl:, ph:) → chỉ lấy cfg và các ngày (d:), không tải ảnh quán về trang Sức khoẻ
+  const onlyHealth = (from) => `k.eq.cfg,and(k.gte."d:${from}",k.lt."e")`;
   // 02/12: lùi 10 phút — máy khác chạy đồng hồ chậm ghi updated_at nhỏ hơn mốc của máy này → trước bị bỏ sót vĩnh viễn
-  q = S.sync ? q.gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(`k.eq.cfg,k.gte."d:${dayKeyOf(Date.now() - KEEP_DAYS * 86400000)}"`);
+  q = S.sync ? q.or(onlyHealth("")).gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(onlyHealth(dayKeyOf(Date.now() - KEEP_DAYS * 86400000)));
   const { data, error } = await q;
   if (u !== S.uid) return;
   if (error) { const off = /does not exist|schema cache|404/i.test(error.message || ""); set({ ready: true, cloud: off ? "off" : "error", loadErr: off ? "" : error.message || "Mất mạng" }, false); return; }

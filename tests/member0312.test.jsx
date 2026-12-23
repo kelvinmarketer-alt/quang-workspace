@@ -38,7 +38,7 @@ describe("menu + chuông của thành viên", () => {
     const links = sideLinks();
     expect(links).toContain("/khach-hang");
     expect(links).toContain("/cai-dat");
-    for (const h of ["/", "/bao-cao", "/ke-toan", "/coin", "/thi-truong", "/cong-viec", "/tai-khoan", "/suc-khoe", "/tai-nguyen"]) expect(links, h).not.toContain(h);
+    for (const h of ["/", "/bao-cao", "/ke-toan", "/coin", "/thi-truong", "/cong-viec", "/tai-khoan", "/suc-khoe", "/an-gi", "/tai-nguyen"]) expect(links, h).not.toContain(h);
   });
 
   it("không có quyền Công việc: chuông không hiện việc quá hạn / hôm nay (bấm vào sẽ bị chặn), không có số đỏ", async () => {
@@ -108,7 +108,7 @@ describe("chặn trang theo quyền (App)", () => {
     expect(await screen.findByText(/chỉ dành cho chủ workspace/, {}, { timeout: 4000 })).toBeTruthy();
     errs.mockRestore();
   });
-  for (const path of ["/suc-khoe", "/ke-toan", "/chi-phi", "/tai-san", "/quy", "/coin", "/thi-truong"]) {
+  for (const path of ["/suc-khoe", "/an-gi", "/ke-toan", "/chi-phi", "/tai-san", "/quy", "/coin", "/thi-truong"]) {
     it(`trang tiền / coin / sức khoẻ ${path} không vào được`, async () => {
       OVER = member(["customers", "tasks"]);
       const errs = await mountApp(path);

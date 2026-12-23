@@ -18,6 +18,7 @@ export const PAGE = {
   Reports: () => import("../pages/Reports.jsx"),
   Library: () => import("../pages/Library.jsx"),
   Health: () => import("../pages/Health.jsx"),
+  Places: () => import("../pages/Places.jsx"),
   OfficePage: () => import("../office/OfficePage.jsx"),
   AutomationAdmin: () => import("../pages/AutomationAdmin.jsx"),
 };

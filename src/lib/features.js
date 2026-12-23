@@ -14,6 +14,7 @@ export const FEATURE_TOGGLES = [
   { key: "/thi-truong", label: "Thị trường", hint: "Nhóm Đầu tư" },
   { key: "/tai-nguyen", label: "Tài nguyên", hint: "Tab trong Kho" },
   { key: "/suc-khoe", label: "Sức khoẻ", hint: "Nhóm Cá nhân" },
+  { key: "/an-gi", label: "Ăn gì, ở đâu", hint: "Nhóm Cá nhân" },
   { key: "/van-phong/", label: "Văn phòng AI", hint: "Nhóm Kinh doanh" },
 ];
 export const featOn = (settings, key) => !(settings?.featOff || []).includes(key);

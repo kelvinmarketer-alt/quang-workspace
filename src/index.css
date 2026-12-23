@@ -646,3 +646,9 @@ html.theme-dark:not([data-skin="neon"]) .to-slate-900 { --tw-gradient-to: var(--
 .sheet-view table { display: table; width: max-content; min-width: 100%; font-size: 12.5px; }
 .sheet-view td { white-space: nowrap; }
 
+/* 23/12 — Ăn gì, ở đâu: ghim trên bản đồ (divIcon), chế độ tối đảo màu nền bản đồ */
+.place-pin { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: #fff; border: 2px solid #4f46e5; box-shadow: 0 2px 8px rgb(15 23 42 / 0.35); font-size: 17px; line-height: 1; }
+.place-pin-muted { border: 2px dashed #d97706; }
+.place-me { width: 18px; height: 18px; border-radius: 999px; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.3); }
+.place-map .leaflet-control-attribution { font-size: 10px; }
+.theme-dark .place-map .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9); }
