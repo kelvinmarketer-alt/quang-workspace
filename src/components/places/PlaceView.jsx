@@ -7,6 +7,7 @@ import { addPlacePhoto, loadPlacePhotos, deletePlacePhoto, thumbOf } from "../..
 import { safeHref } from "../../lib/resources.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { ask } from "../ConfirmDialog.jsx";
+import { useDialogFocus } from "./useDialogFocus.js";
 
 const ddmmyyyy = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 
@@ -15,7 +16,7 @@ export default function PlaceView({ place: p, onClose, onEdit, onDelete, onSave 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [big, setBig] = useState(null);
-  const today = vnToday();
+  const today = vnToday(), panel = useDialogFocus();
 
   useEffect(() => {
     let alive = true;
@@ -26,15 +27,14 @@ export default function PlaceView({ place: p, onClose, onEdit, onDelete, onSave 
 
   const add = async (files) => {
     setBusy(true); setErr("");
+    let hasThumb = !!p.thumb;
     try {
-      let thumb = p.thumb, added = 0;
-      const got = [];
       for (const file of [...files].slice(0, 6)) {
-        got.push(await addPlacePhoto(p.id, file)); added++;
-        thumb ||= await thumbOf(file);
-        setPhotos((l) => [...(l || []), got.at(-1)]);
+        const ph = await addPlacePhoto(p.id, file);
+        setPhotos((l) => [...(l || []), ph]);
+        if (!hasThumb) { const thumb = await thumbOf(file); hasThumb = true; onSave({ id: p.id, thumb }); } // lưu ngay từng ảnh: ảnh sau lỗi không làm mất ảnh trước
       }
-      if (added) onSave({ ...p, thumb, nPhotos: (p.nPhotos || 0) + added });
+      if (files.length > 6) setErr("Mỗi lần thêm tối đa 6 ảnh, chọn tiếp để thêm phần còn lại.");
     } catch (e) { setErr(e.message || "Không thêm được ảnh"); } finally { setBusy(false); }
   };
   const delPhoto = async (ph) => {
@@ -43,15 +43,15 @@ export default function PlaceView({ place: p, onClose, onEdit, onDelete, onSave 
       await deletePlacePhoto(p.id, ph.id);
       const left = photos.filter((x) => x.id !== ph.id);
       setPhotos(left); setBig(null);
-      onSave({ ...p, thumb: left.length ? p.thumb : "", nPhotos: left.length });
+      if (!left.length) onSave({ id: p.id, thumb: "" });
     } catch (e) { setErr(e.message); }
   };
-  const went = () => onSave({ ...p, status: "roi", lastAt: today, visits: (p.visits || 0) + (p.lastAt === today ? 0 : 1) });
+  const went = () => onSave({ id: p.id, status: "roi", lastAt: today, visits: (p.visits || 0) + (p.lastAt === today ? 0 : 1) });
 
   return (
     <div className="fixed inset-0 z-[55] grid place-items-end sm:place-items-center sm:p-4">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div role="dialog" aria-modal="true" aria-label={p.name} className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={p.name} className="relative outline-none max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
         <div className="mb-2 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="break-words text-lg font-extrabold leading-snug">{KINDS[p.kind]?.emoji} {p.name}</h3>

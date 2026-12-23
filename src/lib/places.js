@@ -29,6 +29,20 @@ export function isShortLink(url) {
 
 const decode = (s) => { try { return decodeURIComponent(String(s || "").replace(/\+/g, " ")); } catch { return String(s || "").replace(/\+/g, " "); } };
 
+// Link chép từ điện thoại hay chỉ có mã địa điểm (ftid=0x3135…:0x…), không có toạ độ. Nửa đầu mã thường là ô S2 chứa địa điểm → suy ra vị trí.
+// Có địa điểm mang mã không theo quy tắc này (ra tận nước ngoài) → chỉ nhận kết quả nằm trong khung Việt Nam, luôn coi là GẦN ĐÚNG.
+const POS_IJ = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]], POS_OR = [1, 0, 0, 3];
+export function posFromFeatureId(hex) {
+  let id; try { id = BigInt(hex); } catch { return null; }
+  const face = Number(id >> 61n); if (id <= 0n || face > 5) return null;
+  let o = face & 1, i = 0, j = 0;
+  for (let k = 0; k < 30; k++) { const pos = Number((id >> BigInt(59 - 2 * k)) & 3n), ij = POS_IJ[o][pos]; i = i * 2 + (ij >> 1); j = j * 2 + (ij & 1); o ^= POS_OR[pos]; }
+  const st = (x) => { const s = (x + 0.5) / 2 ** 30; return s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) ** 2) / 3; };
+  const u = st(i), v = st(j), p = [[1, u, v], [-u, 1, v], [-u, -v, 1], [-1, -v, -u], [v, -1, -u], [v, u, -1]][face], deg = 180 / Math.PI;
+  const lat = +(Math.atan2(p[2], Math.hypot(p[0], p[1])) * deg).toFixed(7), lng = +(Math.atan2(p[1], p[0]) * deg).toFixed(7);
+  return lat > 8 && lat < 23.5 && lng > 102 && lng < 110 ? { lat, lng } : null;
+}
+
 // Đọc 1 link Google Maps ĐẦY ĐỦ (hoặc cặp toạ độ) → { name, addr, lat, lng, approx }. Không có gì → các ô rỗng.
 // approx = true: toạ độ là tâm khung nhìn (@…), không phải đúng ghim của quán.
 export function parseMapUrl(input) {
@@ -54,6 +68,8 @@ export function parseMapUrl(input) {
   if (place) { const n = decode(place[1]).trim(); if (n && !/°/.test(n) && !COORDS.test(n)) out.name = n; }
   const at = u.pathname.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (at) put(at[1], at[2], true);
+  const fid = decode(full).match(/(?:ftid=|!1s)(0x[0-9a-f]{12,16}):0x/i);
+  if (fid && out.lat == null) { const p = posFromFeatureId(fid[1]); if (p) put(p.lat, p.lng, true); }
   return out;
 }
 
@@ -97,13 +113,17 @@ export function sortPlaces(list, by, { here = null, q = "" } = {}) {
   return out;
 }
 
-// "Chọn hộ": quán nhiều sao dễ trúng hơn, mới đi trong 7 ngày thì ít trúng. Khách sạn / đi chơi chỉ chọn khi đang lọc đúng loại đó.
-export function pickOne(list, { kind = "all", q = "", today = "", rnd = Math.random, not = null } = {}) {
+// "Chọn hộ": quán nhiều sao dễ trúng hơn, mới đi trong 7 ngày thì ít trúng, quán chê (1–2 sao) không gợi ý.
+// Biết vị trí (here): chỉ lấy quán trong 10 km nếu có, và càng gần càng dễ trúng. Khách sạn / đi chơi chỉ chọn khi đang lọc đúng loại đó.
+export function pickOne(list, { kind = "all", q = "", today = "", rnd = Math.random, not = null, here = null } = {}) {
   let pool = (list || []).filter((p) => (kind === "all" ? p.kind === "an" || p.kind === "cafe" : p.kind === kind));
+  const good = pool.filter((p) => { const s = scoreOf(p, q); return !s || s >= 3; }); if (good.length) pool = good;
+  const km = (p) => (here ? distanceKm(here, p) : null);
+  const near = pool.filter((p) => { const d = km(p); return d != null && d <= 10; }); if (near.length) pool = near;
   if (pool.length > 1 && not) pool = pool.filter((p) => p.id !== not);
   if (!pool.length) return null;
   const weekAgo = today ? new Date(new Date(`${today}T00:00:00Z`).getTime() - 7 * 86400000).toISOString().slice(0, 10) : "";
-  const w = pool.map((p) => { const s = scoreOf(p, q) || 3; return s * s * (weekAgo && p.lastAt > weekAgo ? 0.2 : 1); });
+  const w = pool.map((p) => { const s = scoreOf(p, q) || 3; return (s * s * (weekAgo && p.lastAt > weekAgo ? 0.2 : 1)) / (1 + (km(p) ?? 0) / 3); });
   let r = rnd() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < pool.length; i++) { r -= w[i]; if (r < 0) return pool[i]; }
   return pool.at(-1);

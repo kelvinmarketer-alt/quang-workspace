@@ -14,11 +14,23 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 
 let S = { uid: null, map: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "" };
 const subs = new Set();
-let timer = null, loading = null, flushing = null, again = false, lastPull = 0;
+let timer = null, loading = null, flushing = null, again = false, lastPull = 0, retries = 0;
 
-function persist() { if (S.uid) try { localStorage.setItem(cacheKey(S.uid), JSON.stringify({ map: S.map, sync: S.sync, dirty: S.dirty })); } catch { /* đầy bộ nhớ → bỏ qua */ } }
+function persist() {
+  if (!S.uid) return;
+  const put = (v) => localStorage.setItem(cacheKey(S.uid), JSON.stringify(v));
+  try { put({ map: S.map, sync: S.sync, dirty: S.dirty }); return; } catch { /* đầy bộ nhớ máy → thử bản không ảnh ở dưới */ }
+  // Đầy: bỏ ảnh đại diện (đã có trên máy chủ) để vẫn giữ được chữ + mục chưa gửi; sync rỗng → lần mở sau tải lại đủ ảnh
+  const slim = Object.fromEntries(Object.entries(S.map).map(([id, p]) => { const { thumb, ...rest } = p; return [id, S.dirty.includes(id) ? p : rest]; })); // eslint-disable-line no-unused-vars
+  try { put({ map: slim, sync: "", dirty: S.dirty }); } catch { /* vẫn đầy → chỉ còn bản trên máy chủ */ }
+}
 function set(patch, keep = true) { S = { ...S, ...patch }; if (keep) persist(); subs.forEach((f) => f()); }
-const newer = (a, b) => (!b ? a : !a ? b : (b.updatedAt || 0) > (a.updatedAt || 0) ? b : a); // 2 máy cùng sửa → bản sửa sau thắng
+// 2 máy cùng sửa → bản sửa sau thắng; bản thắng chưa có ảnh đại diện (undefined, khác "" = đã xoá) thì lấy của bản kia
+export const newer = (a, b) => {
+  if (!a || !b) return a || b;
+  const [win, lose] = (b.updatedAt || 0) > (a.updatedAt || 0) ? [b, a] : [a, b];
+  return win.thumb === undefined && lose.thumb ? { ...win, thumb: lose.thumb } : win;
+};
 
 async function pull() {
   const u = S.uid; if (!u) return;
@@ -69,6 +81,7 @@ async function flushOnce() {
   if (u !== S.uid) return;
   if (error) { set({ cloud: "error" }, false); return; }
   set({ dirty: S.dirty.filter((i) => !ids.includes(i) || S.map[i] !== sent[i]), cloud: "ok" });
+  retries = 0;
   if (S.dirty.length) queue();
 }
 function queue() { clearTimeout(timer); timer = setTimeout(flush, 500); }
@@ -91,7 +104,7 @@ export async function addPlacePhoto(placeId, file) {
   if (error) throw new Error(error.message || "Không tải được ảnh lên");
   return { id, src };
 }
-export const thumbOf = (file) => shrinkImage(file, 180, 0.6);
+export const thumbOf = (file) => shrinkImage(file, 144, 0.6); // ô ảnh 56px, đủ nét trên máy 2,5x mà nhẹ
 export async function loadPlacePhotos(placeId) {
   const u = S.uid; if (!u) return [];
   const { data, error } = await supabase.from(TABLE).select("k, data").eq("user_id", u).like("k", `ph:${placeId}:%`);
@@ -105,7 +118,9 @@ export async function deletePlacePhoto(placeId, photoId) {
 
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { if (S.dirty.length) flush(); } else refresh(60000); });
-  window.addEventListener("online", () => { if (S.dirty.length) flush(); });
+  window.addEventListener("online", () => { retries = 0; if (S.dirty.length) flush(); });
+  // lỗi lưu: 30 giây thử lại một lần, tối đa 10 lần liên tiếp
+  setInterval(() => { if (S.uid && S.dirty.length && S.cloud === "error" && navigator.onLine !== false && retries < 10) { retries++; flush(); } }, 30000);
 }
 
 const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };

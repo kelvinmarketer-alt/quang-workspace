@@ -16,8 +16,9 @@ export default function PlacesMap({ places = [], here = null, onSelect, pin = nu
 
   useEffect(() => {
     // Bản đồ nhỏ trong form tắt hiệu ứng phóng: đóng hộp thoại giữa lúc đang phóng làm Leaflet văng lỗi (khung đã gỡ)
-    const m = L.map(box.current, { zoomAnimation: !cb.current.onPick }).setView(VN_CENTER, 11, { animate: false });
+    const m = L.map(box.current, { zoomControl: false, zoomAnimation: !cb.current.onPick }).setView(VN_CENTER, 11, { animate: false });
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>' }).addTo(m);
+    L.control.zoom({ zoomInTitle: "Phóng to", zoomOutTitle: "Thu nhỏ" }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
     m.on("click", (e) => cb.current.onPick?.({ lat: +e.latlng.lat.toFixed(7), lng: +e.latlng.lng.toFixed(7) }));
     map.current = m;

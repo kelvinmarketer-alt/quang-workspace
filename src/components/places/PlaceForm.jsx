@@ -1,5 +1,5 @@
 // Thêm / sửa 1 địa điểm: dán link Google Maps → tự điền tên + ghim; thiếu toạ độ thì tìm theo địa chỉ, lấy vị trí đang đứng, hoặc chạm bản đồ.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { X, Plus, Trash2, LocateFixed, Search, Loader2 } from "lucide-react";
 import PlacesMap from "./PlacesMap.jsx";
 import Stars from "./Stars.jsx";
@@ -8,6 +8,7 @@ import { newId } from "../../lib/placesStore.js";
 import { getHere, resolveShort, searchAddress } from "../../lib/placesGeo.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { guardClose, markDirty } from "../ConfirmDialog.jsx";
+import { useDialogFocus } from "./useDialogFocus.js";
 
 export const inputCls = "w-full min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-base sm:text-sm";
 const Label = ({ children }) => <span className="mb-1 block text-sm font-semibold text-slate-600">{children}</span>;
@@ -21,7 +22,9 @@ export default function PlaceForm({ initial, onClose, onSave }) {
   const [msg, setMsg] = useState(null); // { tone: "ok" | "warn" | "err", text }
   const [busy, setBusy] = useState("");
   const [found, setFound] = useState([]);
-  const put = (patch) => setF((p) => ({ ...p, ...patch }));
+  const root = useRef(null), panel = useDialogFocus();
+  const touched = () => { if (root.current) root.current.dataset.dirty = "1"; }; // dán link, chấm ghim, chọn sao… cũng là "đã nhập" → chạm ra ngoài phải hỏi lại
+  const put = (patch) => { touched(); setF((p) => ({ ...p, ...patch })); };
   const say = (tone, text) => setMsg({ tone, text });
 
   const readLink = async (text) => {
@@ -33,14 +36,24 @@ export default function PlaceForm({ initial, onClose, onSave }) {
       const full = isShortLink(raw) ? await resolveShort(raw) : raw;
       const r = parseMapUrl(full);
       if (!r.name && r.lat == null && !name) { say("err", "Không đọc được link này. Dán link từ nút Chia sẻ của Google Maps."); return; }
+      touched();
       setF((p) => ({ ...p, name: p.name || name || r.name, addr: p.addr || addr || r.addr, url: url || (full.startsWith("http") ? full : p.url), lat: r.lat ?? p.lat, lng: r.lng ?? p.lng }));
       if (r.lat != null) say(r.approx ? "warn" : "ok", r.approx ? "Đã lấy vị trí gần đúng, kéo ghim lại nếu lệch." : "Đã lấy tên và vị trí.");
-      else say("warn", "Link này chưa kèm vị trí. Bấm “Tìm trên bản đồ” hoặc chạm vào bản đồ để chấm.");
+      else {
+        const ad = addr || r.addr; // có địa chỉ thì tìm luôn, đỡ 1 lần bấm
+        const list = ad ? await searchAddress(ad, "").catch(() => []) : [];
+        setFound(list);
+        say("warn", list.length ? "Link chưa kèm vị trí. Chọn địa chỉ gần đúng bên dưới, rồi kéo ghim nếu lệch." : "Link chưa kèm vị trí. Bấm “Tìm trên bản đồ” hoặc chạm vào bản đồ để chấm.");
+      }
     } catch (e) { say("err", e.message || "Không đọc được link"); } finally { setBusy(""); }
+  };
+  const paste = async () => {
+    try { const t = (await navigator.clipboard.readText()).trim(); if (!t) throw new Error(); setLink(splitPasted(t).url || t); await readLink(t); }
+    catch { say("warn", "Chưa lấy được link đã chép. Chạm giữ ô trên rồi chọn Dán."); }
   };
   const useHere = async () => {
     setBusy("here"); setMsg(null);
-    try { const p = await getHere(); put({ lat: p.lat, lng: p.lng }); say("ok", "Đã ghim đúng chỗ đang đứng."); }
+    try { const p = await getHere(); put({ lat: p.lat, lng: p.lng, ...(initial?.id || f.lastAt ? {} : { lastAt: vnToday() }) }); say("ok", "Đã ghim đúng chỗ đang đứng."); }
     catch (e) { say("err", e.message); } finally { setBusy(""); }
   };
   const find = async () => {
@@ -58,15 +71,15 @@ export default function PlaceForm({ initial, onClose, onSave }) {
     if (!f.name.trim()) { say("err", "Cần tên địa điểm."); return; }
     onSave({
       ...f, name: f.name.trim(), price: fromK(f.price),
-      lastAt: f.lastAt || (!initial?.id && f.status === "roi" ? vnToday() : ""),
+      lastAt: f.status === "roi" ? f.lastAt || "" : initial?.lastAt || "",
       dishes: f.dishes.filter((d) => d.name.trim()).map((d) => ({ id: d.id || newId(), name: d.name.trim(), rating: d.rating || 0, price: fromK(d.price) })),
     });
   };
 
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-end sm:place-items-center sm:p-4" onInputCapture={markDirty}>
+    <div ref={root} className="fixed inset-0 z-[60] grid place-items-end sm:place-items-center sm:p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div role="dialog" aria-modal="true" aria-label={initial?.id ? "Sửa địa điểm" : "Thêm địa điểm"} className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={initial?.id ? "Sửa địa điểm" : "Thêm địa điểm"} className="relative outline-none max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl sm:p-5">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-lg font-extrabold">{initial?.id ? "Sửa địa điểm" : "Thêm địa điểm"}</h3>
           <button aria-label="Đóng" onClick={guardClose(onClose)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -76,7 +89,7 @@ export default function PlaceForm({ initial, onClose, onSave }) {
           <div className="flex gap-2">
             <input value={link} onChange={(e) => setLink(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/https?:\/\//.test(t)) { e.preventDefault(); setLink(splitPasted(t).url); readLink(t); } }}
               placeholder="Dán link vào đây" className={inputCls} />
-            <button type="button" onClick={() => readLink(link)} disabled={!link.trim() || !!busy} className="shrink-0 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "link" ? <Loader2 size={16} className="animate-spin" /> : "Đọc"}</button>
+            <button type="button" onClick={() => (link.trim() ? readLink(link) : paste())} disabled={!!busy} className="shrink-0 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "link" ? <Loader2 size={16} className="animate-spin" /> : link.trim() ? "Đọc" : "Dán"}</button>
           </div>
         </label>
         <div className="mb-2 flex flex-wrap gap-2">
@@ -99,14 +112,19 @@ export default function PlaceForm({ initial, onClose, onSave }) {
           <div><Label>Trạng thái</Label><div className="flex gap-2">{Object.entries(STATUS).map(([k, v]) => <button key={k} type="button" aria-pressed={f.status === k} onClick={() => put({ status: k })} className={chip(f.status === k)}>{v}</button>)}</div></div>
           <label className="block w-36"><Label>Giá / người (nghìn)</Label><input inputMode="decimal" value={f.price} onChange={(e) => put({ price: e.target.value.replace(/[^\d.,]/g, "") })} className={inputCls} placeholder="50" /></label>
         </div>
-        {f.status === "roi" && <div className="mb-3"><Label>Chấm điểm</Label><Stars value={f.rating} onChange={(v) => put({ rating: v })} size={26} /></div>}
+        {f.status === "roi" && (
+          <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-3">
+            <div><Label>Chấm điểm</Label><Stars value={f.rating} onChange={(v) => put({ rating: v })} size={26} /></div>
+            <label className="block w-44"><Label>Đi gần nhất</Label><input type="date" max={vnToday()} value={f.lastAt || ""} onChange={(e) => put({ lastAt: e.target.value })} className={inputCls} /></label>
+          </div>
+        )}
 
         <div className="mb-3"><Label>{f.kind === "ks" ? "Phòng / dịch vụ" : "Món"}</Label>
           {f.dishes.map((d, i) => (
             <div key={d.id || i} className="mb-2 rounded-xl border border-slate-200 p-2">
               <div className="flex gap-2">
                 <input value={d.name} onChange={(e) => setDish(i, { name: e.target.value })} placeholder="Tên món" aria-label="Tên món" className={inputCls} />
-                <input inputMode="decimal" value={d.price} onChange={(e) => setDish(i, { price: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="Giá k" aria-label="Giá món (nghìn)" className={`${inputCls} w-20 shrink-0`} />
+                <input inputMode="decimal" value={d.price} onChange={(e) => setDish(i, { price: e.target.value.replace(/[^\d.,]/g, "") })} placeholder="Giá k" aria-label="Giá món (nghìn)" className="w-20 shrink-0 rounded-xl border border-slate-200 px-3 py-2 text-base sm:text-sm" />
                 <button type="button" aria-label="Bỏ món này" onClick={() => put({ dishes: f.dishes.filter((_, j) => j !== i) })} className="shrink-0 rounded-lg p-2 text-slate-400 hover:text-rose-600"><Trash2 size={16} /></button>
               </div>
               <Stars value={d.rating || 0} onChange={(v) => setDish(i, { rating: v })} size={20} />

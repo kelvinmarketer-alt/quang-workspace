@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { parseMapUrl, splitPasted, isShortLink, filterPlaces, sortPlaces, pickOne, distanceKm, fmtPrice, directionsUrl } from "../src/lib/places.js";
+import { parseMapUrl, splitPasted, isShortLink, posFromFeatureId, filterPlaces, sortPlaces, pickOne, distanceKm, fmtPrice, directionsUrl } from "../src/lib/places.js";
+import { newer } from "../src/lib/placesStore.js";
 import { onRequestGet } from "../functions/api/ban-do.js";
 
 describe("đọc link Google Maps", () => {
@@ -46,10 +47,29 @@ describe("tìm, xếp, chọn hộ", () => {
     expect(pickOne(list, { kind: "all", today: "2026-12-23", rnd: () => 0, not: "a" }).id).toBe("b");
     expect(pickOne([], { kind: "all", today: "2026-12-23" })).toBeNull();
   });
+  it("chọn hộ: biết vị trí thì lấy quán gần, không gợi ý quán chê, không có quán gần thì vẫn chọn", () => {
+    const l = [{ id: "gan", kind: "an", rating: 3, lat: 21, lng: 105.85 }, { id: "xa", kind: "an", rating: 5, lat: 20.86, lng: 106.68 }, { id: "che", kind: "an", rating: 1, lat: 21, lng: 105.85 }];
+    for (const r of [0, 0.5, 0.999]) expect(pickOne(l, { here: { lat: 21.01, lng: 105.85 }, rnd: () => r }).id).toBe("gan");
+    expect(pickOne(l, { here: { lat: 10.8, lng: 106.6 }, rnd: () => 0.999 }).id).toBe("xa");
+    expect(pickOne([l[2]], {}).id).toBe("che");
+  });
   it("khoảng cách, giá, chỉ đường", () => {
     expect(distanceKm({ lat: 21, lng: 105 }, { lat: 22, lng: 105 })).toBeCloseTo(111, 0);
     expect(fmtPrice(45000)).toBe("45k");
     expect(directionsUrl(list[0])).toContain("destination=21,105.85");
+  });
+});
+
+describe("link điện thoại không kèm toạ độ + gộp 2 máy", () => {
+  it("suy vị trí gần đúng từ mã địa điểm; mã ra ngoài Việt Nam thì bỏ", () => {
+    const p = posFromFeatureId("0x3135ab9bd9861ca1");
+    expect(distanceKm(p, { lat: 21.028, lng: 105.834 })).toBeLessThan(1);
+    expect(posFromFeatureId("0x62f824405a5ec8e5")).toBeNull();
+    expect(parseMapUrl("https://maps.google.com/?q=Ph%E1%BB%9F,%2013%20L%C3%B2%20%C4%90%C3%BAc&ftid=0x3135ab9bd9861ca1:0xe7887f7b72ca17a9")).toMatchObject({ name: "Phở", addr: "13 Lò Đúc", approx: true });
+  });
+  it("bản sửa sau thắng, thiếu ảnh đại diện thì mượn; đã xoá ảnh thì không mượn", () => {
+    expect(newer({ updatedAt: 2, name: "mới" }, { updatedAt: 1, name: "cũ", thumb: "x" })).toEqual({ updatedAt: 2, name: "mới", thumb: "x" });
+    expect(newer({ updatedAt: 2, thumb: "" }, { updatedAt: 1, thumb: "x" }).thumb).toBe("");
   });
 });
 
