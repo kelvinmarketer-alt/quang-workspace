@@ -33,6 +33,9 @@ describe("xếp kết quả tìm quán", () => {
   });
   it("đã có quán đúng trọn tên thì bỏ quán chỉ trùng nhờ tên đường", () => {
     expect(rankHits("Cà phê Giảng", [hit("Cà Phê Mộc", "187 Giảng Võ", "cafe"), hit("Cà Phê Giảng", "", "cafe")], HN).map((x) => x.name)).toEqual(["Cà Phê Giảng"]);
+    expect(rankHits("Phở Thìn Lò Đúc", [hit("Phở Thìn Lò Đúc", "Bắc Ninh"), hit("Quán Phở Thìn", "13 Phố Lò Đúc")], HN)).toHaveLength(2);
+    expect(rankHits("Khách sạn Metropole Hà Nội", [hit("Khách Sạn Hà Nội 123", "34 Nam Ngư", "ks")], HN)).toEqual([]);
+    expect(rankHits("Bún riêu Hàng Lược", [hit("Bún riêu Cô Hoàn", "14 Phố Hàng Lược")], HN)).toHaveLength(1);
   });
   it("giá trên ghim lấy theo món đang tìm", () => {
     const p = { price: 90000, dishes: [{ name: "Bún chả", price: 45000 }] };

@@ -80,6 +80,8 @@ const marks = (w) => [...w.normalize("NFD")].sort().join(""); // "hoà" = "hòa"
 const sameWord = (a, b) => { const x = fold(a), y = fold(b); return x === y && (a === x || b === y || marks(a) === marks(b)); };
 const share = (qs, text) => { const ws = words(text); return qs.filter((w) => ws.some((t) => sameWord(w, t))).length / qs.length; };
 const COMMON = new Set(["quan", "tiem", "nha", "hang", "cua"]);
+// Từ chỉ món / loại quán: trùng mỗi mấy chữ này thì chưa phải đúng quán
+const GENERIC = new Set("ca phe cafe coffee tra pho bun cha mien mi banh com lau nuong oc xoi chao bia nhau bo ga vit de hai san khach hotel homestay ha noi".split(" "));
 const OSM_KIND = { cafe: "cafe", hotel: "ks", guest_house: "ks", hostel: "ks", motel: "ks", resort: "ks", apartment: "ks", restaurant: "an", fast_food: "an", food_court: "an", bar: "an", pub: "an", biergarten: "an", ice_cream: "an", bakery: "an", attraction: "choi", museum: "choi", theme_park: "choi", viewpoint: "choi", park: "choi", cinema: "choi", zoo: "choi", mall: "choi" };
 export const kindOfOsm = (v) => OSM_KIND[v] || "";
 
@@ -87,10 +89,12 @@ export const kindOfOsm = (v) => OSM_KIND[v] || "";
 export function rankHits(q, hits, near = null) {
   const all = words(q), core = all.filter((w) => !COMMON.has(fold(w))), qs = core.length ? core : all;
   if (!qs.length) return [];
+  const own = qs.filter((w) => !GENERIC.has(fold(w))); // phần riêng của tên quán: không trùng chữ nào ở đây là quán khác
   let scored = (hits || []).filter((h) => h?.name && hasPos(h)).map((h) => ({ h, inName: share(qs, h.name), any: share(qs, `${h.name} ${h.addr}`), km: near ? distanceKm(near, h) : 0 }))
-    .filter((x) => x.any >= 0.75 && x.inName >= (qs.length <= 2 ? 1 : 0.5))
+    .filter((x) => x.any >= 0.75 && x.inName >= (qs.length <= 2 ? 1 : 0.5) && (!own.length || share(own, `${x.h.name} ${x.h.addr}`) > 0))
     .sort((a, b) => b.any - a.any || !!b.h.kind - !!a.h.kind || (Math.abs(b.inName - a.inName) > 0.3 ? b.inName - a.inName : a.km - b.km));
-  if (scored.some((x) => x.inName === 1)) scored = scored.filter((x) => x.inName === 1); // đã có quán đúng trọn tên → bỏ các quán chỉ trùng nhờ tên đường
+  // Đã có quán đúng trọn tên → bỏ quán chỉ trùng chữ chung + tên đường ("Cà phê Mộc, 187 Giảng Võ" khi tìm "Cà phê Giảng"); "Quán Phở Thìn, 13 Lò Đúc" vẫn giữ
+  if (own.length && scored.some((x) => x.inName === 1)) scored = scored.filter((x) => share(own, x.h.name) > 0);
   const out = [];
   for (const { h, km } of scored) if (!out.some((o) => fold(o.name) === fold(h.name) && distanceKm(o, h) < 0.08)) out.push({ ...h, km: near ? km : null });
   return out.slice(0, 6);
