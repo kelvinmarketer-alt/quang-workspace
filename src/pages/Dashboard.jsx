@@ -153,7 +153,10 @@ export default function Dashboard() {
   // 28/11: giữ đúng số dòng lần trước (nhớ trên máy) thay vì cố định 2 → số về không đẩy trang thêm
   const urgKey = `qws_dash_urg_${myEmail}`;
   const urgPrev = (() => { try { const v = parseInt(localStorage.getItem(urgKey), 10); return Number.isFinite(v) ? v : null; } catch { return null; } })();
-  const holdN = repWait ? Math.max(0, Math.min(6, urgPrev ?? urgent.length + 2) - urgent.length) : 0;
+  // 23/12: chưa xác nhận chủ app thì chỉ hiện dòng chờ (dòng "tiền chưa ghi đợt" đứng trên cùng, về trễ sẽ đẩy cả danh sách).
+  // Dòng chờ đánh số theo VỊ TRÍ → dòng thật thế đúng chỗ, dòng chờ còn lại không xê dịch.
+  const urgShown = ownerUi && !isOwner ? [] : urgent;
+  const holdN = repWait ? Math.max(0, Math.min(6, urgPrev ?? urgShown.length + 2) - urgShown.length) : 0;
   useEffect(() => { if (!repWait && ownerId) { try { localStorage.setItem(urgKey, String(urgent.length)); } catch { /* máy chặn bộ nhớ */ } } }, [repWait, ownerId, urgent.length, urgKey]);
   const coinOk = perms.includes("coinDemo") && !!settings.paperBot;
   const yp = useMemo(() => yearProgress({ revenue: yearRevenueToDate(projects, new Date()), target: Number((settings.yearGoal || {})[curY]) || 0, today: new Date() }), [projects, settings.yearGoal, curY]);
@@ -202,12 +205,12 @@ export default function Dashboard() {
               ? <MiniTile to="/bao-cao" icon={Activity} label="Cần chú ý" value={ownerWait || (rep.loading && !rep.data?.at) ? "…" : noNum ? "?" : `${attention.length}/${health.length}`} sub={ownerWait ? "" : noNum ? "chưa có số" : oldAt ? `lúc ${atText(oldAt)}` : "thương hiệu"} tone={ownerWait ? "text-slate-900" : attention.length ? "text-rose-600" : "text-emerald-600"} />
               : <MiniTile to={can("customers") && "/khach-hang"} icon={Activity} label="Khách hàng" value={customerList.length} />}
           </div>
-          {!urgent.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
-          {urgent.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgent.map((u) => (
+          {!urgShown.length && !holdN && <div className="mt-3 text-[13px] font-semibold text-emerald-600">Hôm nay không có gì gấp</div>}
+          {urgShown.length + holdN > 0 && <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{urgShown.map((u) => (
             <Link key={u.k} to={u.to} className="flex items-center gap-2.5 rounded-xl bg-white/70 px-3 py-2 ring-1 ring-slate-100 hover:ring-indigo-200">
               <span className={`h-2 w-2 shrink-0 rounded-full ${u.tone}`} /><div className="min-w-0"><div className="break-words text-[13px] font-semibold leading-snug text-slate-800">{u.title}</div><div className="break-words text-[11.5px] leading-snug text-slate-400">{u.sub}</div></div>
             </Link>))}{Array.from({ length: holdN }, (_, i) => (
-            <div key={"hold" + i} aria-hidden="true" className="flex items-center gap-2.5 rounded-xl bg-white/50 px-3 py-2 ring-1 ring-slate-100">
+            <div key={"hold" + (urgShown.length + i)} aria-hidden="true" className="flex items-center gap-2.5 rounded-xl bg-white/50 px-3 py-2 ring-1 ring-slate-100">
               <span className="h-2 w-2 shrink-0 rounded-full bg-slate-200" /><div className="min-w-0 flex-1"><div className="h-[19.5px] py-1"><div className="h-full w-2/3 animate-pulse rounded bg-slate-100" /></div><div className="h-[17px] py-1"><div className="h-full w-1/2 animate-pulse rounded bg-slate-100" /></div></div>
             </div>))}</div>}
         </div>
