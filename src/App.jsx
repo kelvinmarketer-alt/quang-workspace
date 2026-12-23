@@ -23,6 +23,7 @@ const Reports = lazy(PAGE.Reports);
 const Library = lazy(PAGE.Library);
 const Health = lazy(PAGE.Health);
 const Places = lazy(PAGE.Places);
+const EditAdmin = lazy(PAGE.EditAdmin); // 23/12: quản trị 2bkin Edit ngay trong QWS
 const AutomationAdmin = lazy(PAGE.AutomationAdmin); // 15/12: quản trị 2bkin Automation ngay trong QWS
 const OfficePage = lazy(PAGE.OfficePage); // 15/12: Thương hiệu / Tiến độ / Kết nối (mang từ Văn phòng AI)
 const PageLoading = () => (
@@ -90,6 +91,7 @@ export default function App() {
         <Route path="/tien-do" element={<OfficePage page="progress" />} />
         <Route path="/ket-noi" element={<OfficePage page="connect" />} />
         <Route path="/automation" element={<AutomationAdmin />} />
+        <Route path="/2bkin-edit" element={<EditAdmin />} />
         <Route path="/cai-dat" element={<Settings />} />
       </Routes>
       </Suspense>

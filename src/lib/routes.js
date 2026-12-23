@@ -21,6 +21,7 @@ export const PAGE = {
   Places: () => import("../pages/Places.jsx"),
   OfficePage: () => import("../office/OfficePage.jsx"),
   AutomationAdmin: () => import("../pages/AutomationAdmin.jsx"),
+  EditAdmin: () => import("../pages/EditAdmin.jsx"),
 };
 // 28/11 (đo LCP 4G): tải SẴN mã trang đang mở ngay lúc app khởi động — song song với bước kiểm đăng nhập, không phải chờ xong mới tải
 export function prefetchRoute(pathname = window.location.pathname) { const k = PATH_PAGE[pathname.split("/")[1] || ""]; if (k) PAGE[k]().catch(() => {}); }
