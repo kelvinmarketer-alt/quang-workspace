@@ -41,7 +41,9 @@ export function warmAllPages({ delay = 2500 } = {}) {
   warmed = true;
   const jobs = [...Object.values(PAGE), ...NESTED];
   const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200));
-  const next = () => { const j = jobs.shift(); if (!j) return; idle(() => { Promise.resolve().then(j).catch(() => {}).finally(next); }); };
+  // 23/12: hẹn giờ có thể nổ sau khi môi trường bị huỷ (kiểm thử đóng jsdom) → mất window thì dừng chuỗi, không tải thêm
+  const gone = () => typeof window === "undefined";
+  const next = () => { if (gone()) return; const j = jobs.shift(); if (!j) return; idle(() => { if (gone()) return; Promise.resolve().then(j).catch(() => {}).finally(next); }); };
   setTimeout(next, delay);
 }
 
