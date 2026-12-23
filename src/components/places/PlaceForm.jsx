@@ -1,11 +1,12 @@
-// Thêm / sửa 1 địa điểm: dán link Google Maps → tự điền tên + ghim; thiếu toạ độ thì tìm theo địa chỉ, lấy vị trí đang đứng, hoặc chạm bản đồ.
+// Thêm / sửa 1 địa điểm: MỘT ô vừa gõ tên quán để tìm, vừa dán link. Không thấy → mở Google Maps tìm rồi dán link về.
+// Quán không có trên Google Maps: ghim chỗ đang đứng, chạm bản đồ, hoặc cứ lưu không vị trí. Link Facebook / ShopeeFood… vẫn giữ được.
 import { useRef, useState } from "react";
-import { X, Plus, Trash2, LocateFixed, Search, Loader2 } from "lucide-react";
+import { X, Plus, Trash2, LocateFixed, ExternalLink, Loader2 } from "lucide-react";
 import PlacesMap from "./PlacesMap.jsx";
 import Stars from "./Stars.jsx";
-import { KINDS, STATUS, hasPos, splitPasted, isShortLink, parseMapUrl } from "../../lib/places.js";
+import { KINDS, STATUS, hasPos, splitPasted, isShortLink, parseMapUrl, isGoogleMapsLink, googleSearchUrl, fmtKm } from "../../lib/places.js";
 import { newId } from "../../lib/placesStore.js";
-import { getHere, resolveShort, searchAddress } from "../../lib/placesGeo.js";
+import { getHere, resolveShort, searchAddress, searchPlaces } from "../../lib/placesGeo.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { guardClose, markDirty } from "../ConfirmDialog.jsx";
 import { useDialogFocus } from "./useDialogFocus.js";
@@ -16,12 +17,19 @@ const chip = (on) => `rounded-xl px-3 py-2 text-sm font-bold ${on ? "bg-indigo-6
 const toK = (v) => (v > 0 ? String(v / 1000) : "");
 const fromK = (s) => { const n = Number(String(s).replace(",", ".")); return n > 0 ? Math.round(n * 1000) : 0; };
 
-export default function PlaceForm({ initial, onClose, onSave }) {
+const isLink = (s) => /https?:\/\//i.test(s) || /^\s*-?\d{1,2}\.\d{2,}\s*,/.test(s);
+
+export default function PlaceForm({ initial, here = null, onClose, onSave }) {
   const [f, setF] = useState(() => ({ name: "", kind: "an", status: "roi", addr: "", url: "", lat: null, lng: null, rating: 0, note: "", ...initial, price: toK(initial?.price), dishes: (initial?.dishes || []).map((d) => ({ ...d, price: toK(d.price) })) }));
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(() => (initial?.id && !hasPos(initial) ? [initial.name, initial.addr].filter(Boolean).join(", ") : ""));
   const [msg, setMsg] = useState(null); // { tone: "ok" | "warn" | "err", text }
   const [busy, setBusy] = useState("");
   const [found, setFound] = useState([]);
+  const [google, setGoogle] = useState(""); // tên đang tìm → hiện lối sang Google Maps
+  const [away, setAway] = useState(false); // đã mở Google Maps → hiện nút dán link về
+  const center = useRef(here); // tìm quanh vùng đang xem trên bản đồ nhỏ
+  const auto = useRef({ name: null, addr: null }); // tên / địa chỉ do máy điền → tìm quán khác thì được thay; người dùng tự gõ thì giữ
+  const mine = (p, k) => !!p[k]?.trim() && p[k] !== auto.current[k];
   const root = useRef(null), panel = useDialogFocus();
   const touched = () => { if (root.current) root.current.dataset.dirty = "1"; }; // dán link, chấm ghim, chọn sao… cũng là "đã nhập" → chạm ra ngoài phải hỏi lại
   const put = (patch) => { touched(); setF((p) => ({ ...p, ...patch })); };
@@ -31,19 +39,26 @@ export default function PlaceForm({ initial, onClose, onSave }) {
     const { url, name, addr } = splitPasted(text);
     const raw = url || String(text || "").trim();
     if (!raw) return;
-    setBusy("link"); setMsg(null); setFound([]);
+    if (url && !isGoogleMapsLink(url)) { // Facebook, TikTok, ShopeeFood… không có vị trí nhưng vẫn đáng giữ
+      put({ url }); setFound([]); setGoogle("");
+      say("ok", "Đã giữ link này. Điền tên quán rồi ghim vị trí.");
+      return;
+    }
+    setBusy("link"); setMsg(null); setFound([]); setGoogle(""); setAway(false);
     try {
       const full = isShortLink(raw) ? await resolveShort(raw) : raw;
       const r = parseMapUrl(full);
       if (!r.name && r.lat == null && !name) { say("err", "Không đọc được link này. Dán link từ nút Chia sẻ của Google Maps."); return; }
       touched();
-      setF((p) => ({ ...p, name: p.name || name || r.name, addr: p.addr || addr || r.addr, url: url || (full.startsWith("http") ? full : p.url), lat: r.lat ?? p.lat, lng: r.lng ?? p.lng }));
+      const nm = name || r.name, ad0 = addr || r.addr, keepName = mine(f, "name"), keepAddr = mine(f, "addr");
+      auto.current = { name: keepName ? null : nm || f.name, addr: keepAddr ? null : ad0 };
+      setF((p) => ({ ...p, name: keepName ? p.name : nm || p.name, addr: keepAddr ? p.addr : ad0, url: url || (full.startsWith("http") ? full : p.url), lat: r.lat ?? p.lat, lng: r.lng ?? p.lng }));
       if (r.lat != null) say(r.approx ? "warn" : "ok", r.approx ? "Đã lấy vị trí gần đúng, kéo ghim lại nếu lệch." : "Đã lấy tên và vị trí.");
       else {
         const ad = addr || r.addr; // có địa chỉ thì tìm luôn, đỡ 1 lần bấm
         const list = ad ? await searchAddress(ad, "").catch(() => []) : [];
-        setFound(list);
-        say("warn", list.length ? "Link chưa kèm vị trí. Chọn địa chỉ gần đúng bên dưới, rồi kéo ghim nếu lệch." : "Link chưa kèm vị trí. Bấm “Tìm trên bản đồ” hoặc chạm vào bản đồ để chấm.");
+        setFound(list.map((x) => ({ ...x, addr: x.label })));
+        say("warn", list.length ? "Link chưa kèm vị trí. Chọn địa chỉ gần đúng bên dưới, rồi kéo ghim nếu lệch." : "Link chưa kèm vị trí. Gõ tên quán ở ô trên để tìm, hoặc chạm vào bản đồ để ghim.");
       }
     } catch (e) { say("err", e.message || "Không đọc được link"); } finally { setBusy(""); }
   };
@@ -57,14 +72,26 @@ export default function PlaceForm({ initial, onClose, onSave }) {
     catch (e) { say("err", e.message); } finally { setBusy(""); }
   };
   const find = async () => {
-    const q = [f.name, f.addr].filter(Boolean).join(", ");
-    if (!q) { say("err", "Nhập tên quán hoặc địa chỉ trước."); return; }
-    setBusy("find"); setMsg(null); setFound([]);
+    const q = link.trim();
+    if (!q) return;
+    if (isLink(q)) { await readLink(q); return; }
+    setBusy("find"); setMsg(null); setFound([]); setGoogle(""); setAway(false);
+    if (!mine(f, "name")) { // tìm quán khác: bỏ vị trí và địa chỉ của lần chọn trước
+      const again = auto.current.name != null;
+      put({ name: q, ...(again ? { lat: null, lng: null, url: "", ...(mine(f, "addr") ? {} : { addr: "" }) } : {}) });
+      auto.current = { name: q, addr: auto.current.addr };
+    }
     try {
-      const list = await searchAddress(f.addr || f.name, q);
+      const list = await searchPlaces(q, center.current);
       setFound(list);
-      if (!list.length) say("warn", "Không tìm thấy. Chạm vào bản đồ để chấm vị trí.");
-    } catch (e) { say("err", e.message); } finally { setBusy(""); }
+      if (!list.length) say("warn", "Bản đồ miễn phí chưa có quán này.");
+    } catch (e) { say("err", e.message); } finally { setGoogle(q); setBusy(""); }
+  };
+  const choose = (x) => {
+    const name = x.name && x.kind && !mine(f, "name") ? x.name : f.name, addr = x.addr && !mine(f, "addr") ? x.addr : f.addr;
+    auto.current = { name: name === f.name ? auto.current.name : name, addr: addr === f.addr ? auto.current.addr : addr };
+    put({ lat: x.lat, lng: x.lng, name, addr, ...(x.kind && !initial?.id ? { kind: x.kind } : {}) });
+    setFound([]); setGoogle(""); say("ok", "Đã ghim, kéo lại nếu lệch.");
   };
   const setDish = (i, patch) => put({ dishes: f.dishes.map((d, j) => (j === i ? { ...d, ...patch } : d)) });
   const save = () => {
@@ -85,25 +112,38 @@ export default function PlaceForm({ initial, onClose, onSave }) {
           <button aria-label="Đóng" onClick={guardClose(onClose)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
         </div>
 
-        <label className="mb-2 block"><Label>Link Google Maps</Label>
+        <label className="mb-2 block"><Label>Tên quán hoặc link</Label>
           <div className="flex gap-2">
-            <input value={link} onChange={(e) => setLink(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/https?:\/\//.test(t)) { e.preventDefault(); setLink(splitPasted(t).url); readLink(t); } }}
-              placeholder="Dán link vào đây" className={inputCls} />
-            <button type="button" onClick={() => (link.trim() ? readLink(link) : paste())} disabled={!!busy} className="shrink-0 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "link" ? <Loader2 size={16} className="animate-spin" /> : link.trim() ? "Đọc" : "Dán"}</button>
+            <input value={link} enterKeyHint="search" onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (!busy) find(); } }}
+              onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/https?:\/\//.test(t)) { e.preventDefault(); setLink(splitPasted(t).url); readLink(t); } }}
+              placeholder="Gõ tên quán, hoặc dán link" className={inputCls} />
+            <button type="button" onClick={() => (link.trim() ? find() : paste())} disabled={!!busy} className={`min-w-[3.75rem] shrink-0 rounded-xl px-3 text-sm font-bold disabled:opacity-40 ${link.trim() ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-600"}`}>{busy === "link" || busy === "find" ? <Loader2 size={16} className="mx-auto animate-spin" /> : link.trim() ? "Tìm" : "Dán"}</button>
           </div>
         </label>
-        <div className="mb-2 flex flex-wrap gap-2">
-          <button type="button" onClick={useHere} disabled={!!busy} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "here" ? <Loader2 size={15} className="animate-spin" /> : <LocateFixed size={15} />} Chỗ đang đứng</button>
-          <button type="button" onClick={find} disabled={!!busy} className="flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "find" ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Tìm trên bản đồ</button>
-        </div>
         {msg && <div role={msg.tone === "err" ? "alert" : "status"} className={`mb-2 rounded-xl px-3 py-2 text-sm font-semibold ${msg.tone === "ok" ? "bg-emerald-50 text-emerald-700" : msg.tone === "warn" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-600"}`}>{msg.text}</div>}
         {found.length > 0 && (
           <div className="mb-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
-            {found.map((x, i) => <button key={i} type="button" onClick={() => { put({ lat: x.lat, lng: x.lng, addr: f.addr || x.label }); setFound([]); say("ok", "Đã ghim, kéo lại nếu lệch."); }} className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">{x.label}</button>)}
+            {found.map((x, i) => (
+              <button key={i} type="button" onClick={() => choose(x)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50">
+                <span className="min-w-0 flex-1">
+                  {x.name && <span className="block break-words text-sm font-bold text-slate-900">{KINDS[x.kind]?.emoji || "📍"} {x.name}</span>}
+                  <span className="block break-words text-[12px] text-slate-500">{x.addr}</span>
+                </span>
+                {here && x.km != null && <span className="shrink-0 text-[12px] font-semibold text-slate-500">{fmtKm(x.km)}</span>}
+              </button>
+            ))}
           </div>
         )}
-        <PlacesMap className="mb-1 h-48" pin={hasPos(f) ? { lat: f.lat, lng: f.lng } : null} onPick={(p) => put(p)} />
-        <div className="mb-3 text-[11px] text-slate-400">{hasPos(f) ? "Kéo ghim hoặc chạm chỗ khác để sửa vị trí." : "Chưa có vị trí — vẫn lưu được, chỉ là không hiện trên bản đồ."}</div>
+        {google && (
+          <div className="mb-2">
+            <a href={googleSearchUrl(google)} target="_blank" rel="noreferrer" onClick={() => setAway(true)} className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-bold text-indigo-600"><ExternalLink size={15} className="shrink-0" /> {found.length ? "Không đúng? Tìm trên Google Maps" : "Tìm trên Google Maps"}</a>
+            {away && <button type="button" onClick={paste} disabled={!!busy} className="mt-2 w-full rounded-xl bg-indigo-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-40">Dán link vừa chép</button>}
+            <div className="mt-1 text-[12px] text-slate-500">Bên đó bấm Chia sẻ → Sao chép link, rồi quay lại đây dán.</div>
+          </div>
+        )}
+        <button type="button" onClick={useHere} disabled={!!busy} className="mb-2 flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-40">{busy === "here" ? <Loader2 size={15} className="animate-spin" /> : <LocateFixed size={15} />} Ghim chỗ đang đứng</button>
+        <PlacesMap className="mb-1 h-48" pin={hasPos(f) ? { lat: f.lat, lng: f.lng } : null} onPick={(p) => put(p)} center={here} onMove={(c) => { center.current = c; }} />
+        <div className="mb-3 text-[12px] text-slate-500">{hasPos(f) ? "Kéo ghim hoặc chạm chỗ khác để sửa vị trí." : "Quán không có trên Google Maps: chạm vào bản đồ để ghim, hoặc cứ lưu rồi ghim sau."}</div>
 
         <label className="mb-3 block"><Label>Tên</Label><input value={f.name} onChange={(e) => put({ name: e.target.value })} className={inputCls} placeholder="VD: Bún chả Hương Liên" /></label>
         <label className="mb-3 block"><Label>Địa chỉ</Label><input value={f.addr} onChange={(e) => put({ addr: e.target.value })} className={inputCls} /></label>

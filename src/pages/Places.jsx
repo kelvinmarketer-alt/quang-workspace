@@ -1,11 +1,11 @@
-// ĂN GÌ, Ở ĐÂU (23/12/2026) — sổ quán / khách sạn / chỗ chơi của riêng sếp, có bản đồ, tìm theo MÓN, "Chọn hộ".
-import { useMemo, useRef, useState } from "react";
-import { Plus, Search, Shuffle, Map as MapIcon, List, Navigation, Download, Loader2, X } from "lucide-react";
+// ĂN GÌ, Ở ĐÂU (23/12/2026) — sổ quán / khách sạn / chỗ chơi của riêng sếp, bản đồ là mặt chính (lọc gì ghim đổi theo nấy), tìm theo MÓN, "Chọn hộ".
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Search, Shuffle, LocateFixed, Navigation, Download, Loader2, X } from "lucide-react";
 import PlacesMap from "../components/places/PlacesMap.jsx";
 import PlaceForm from "../components/places/PlaceForm.jsx";
 import PlaceView from "../components/places/PlaceView.jsx";
 import Stars from "../components/places/Stars.jsx";
-import { KINDS, STATUS, filterPlaces, sortPlaces, pickOne, matchedDishes, distanceKm, fmtKm, fmtPrice, directionsUrl } from "../lib/places.js";
+import { KINDS, STATUS, filterPlaces, sortPlaces, pickOne, matchedDishes, distanceKm, fmtKm, fmtPrice, directionsUrl, hasPos } from "../lib/places.js";
 import { usePlaces, savePlace, removePlace, restorePlace, retryLoad } from "../lib/placesStore.js";
 import { getHere } from "../lib/placesGeo.js";
 import { useData } from "../lib/store.jsx";
@@ -33,6 +33,7 @@ function Row({ p, q, here, onOpen }) {
             {p.status === "muon" && <span className="font-bold text-amber-700">Muốn đi</span>}
             {p.price > 0 && <span>{fmtPrice(p.price)}</span>}
             {km != null && <span>{fmtKm(km)}</span>}
+            {!hasPos(p) && <span className="font-bold text-rose-600">Chưa ghim</span>}
           </span>
           {dishes.length > 0 && <span className="block truncate text-[12px] text-slate-400">{dishes.map((d) => (d.rating ? `${d.name} ${d.rating}★` : d.name)).join(" · ")}</span>}
         </span>
@@ -51,7 +52,8 @@ export default function Places() {
   const [status, setStatus] = useState("all");
   const [price, setPrice] = useState(0);
   const [sort, setSort] = useState("moi");
-  const [view, setView] = useState("list");
+  const [noPin, setNoPin] = useState(false); // chỉ xem các chỗ chưa ghim
+  const [recenter, setRecenter] = useState(0);
   const [here, setHere] = useState(null);
   const [locating, setLocating] = useState(false);
   const [shownN, setShownN] = useState(50);
@@ -60,7 +62,10 @@ export default function Places() {
   const [openId, setOpenId] = useState("");
   const [pickId, setPickId] = useState("");
 
-  const list = useMemo(() => sortPlaces(filterPlaces(all, { q, kind, status, maxPrice: price }), sort, { here, q }), [all, q, kind, status, price, sort, here]);
+  const matched = useMemo(() => sortPlaces(filterPlaces(all, { q, kind, status, maxPrice: price }), sort, { here, q }), [all, q, kind, status, price, sort, here]);
+  const unpinned = useMemo(() => matched.filter((p) => !hasPos(p)), [matched]);
+  const onlyNoPin = noPin && unpinned.length > 0;
+  const list = onlyNoPin ? unpinned : matched;
   const open = map[openId] && !map[openId].deleted ? map[openId] : null;
   const picked = map[pickId] && !map[pickId].deleted ? map[pickId] : null;
   const unpriced = useMemo(() => (price ? filterPlaces(all, { q, kind, status }).filter((p) => !p.price).length : 0), [all, q, kind, status, price]);
@@ -73,6 +78,10 @@ export default function Places() {
     try { const p = await getHere(); hereAt.current = Date.now(); setHere(p); return p; } finally { setLocating(false); }
   };
 
+  // Đã cho quyền vị trí từ trước thì lấy luôn; chưa cho thì KHÔNG tự hỏi, chờ bấm nút
+  useEffect(() => { navigator.permissions?.query?.({ name: "geolocation" }).then((r) => { if (r.state === "granted") locate().catch(() => {}); }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const goHere = async () => { try { await locate(); setRecenter((n) => n + 1); } catch (e) { toast(e.message); } };
+
   const changeSort = async (v) => {
     setSort(v);
     if (v === "gan") await locate().catch((e) => { toast(e.message); setSort("moi"); });
@@ -82,7 +91,7 @@ export default function Places() {
     setPicking(true);
     const at = not ? here : await Promise.race([locate().catch(() => null), new Promise((r) => setTimeout(r, 6000, null))]);
     setPicking(false);
-    const p = pickOne(list, { kind, q, today: vnToday(), not, here: at });
+    const p = pickOne(matched, { kind, q, today: vnToday(), not, here: at });
     if (!p) { toast("Chưa có quán nào khớp bộ lọc để chọn"); return; }
     setPickId(p.id);
   };
@@ -131,40 +140,40 @@ export default function Places() {
         <select aria-label="Đã đi hay muốn đi" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}><option value="all">Cả hai</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Giá mỗi người" value={price} onChange={(e) => setPrice(Number(e.target.value))} className={selectCls}>{PRICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select aria-label="Sắp xếp" value={sort} onChange={(e) => changeSort(e.target.value)} className={selectCls}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <div className="col-span-3 flex justify-center gap-1.5 sm:ml-auto lg:hidden">
-          <button onClick={() => setView("list")} aria-pressed={view === "list"} className={`flex items-center gap-1 ${tab(view === "list")}`}><List size={14} /> Danh sách</button>
-          <button onClick={() => setView("map")} aria-pressed={view === "map"} className={`flex items-center gap-1 ${tab(view === "map")}`}><MapIcon size={14} /> Bản đồ</button>
+      </div>
+
+      {/* Điện thoại: bản đồ trên, danh sách dưới. Máy tính: danh sách cột trái, bản đồ chiếm phần còn lại. */}
+      <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
+        <div className="relative lg:sticky lg:top-20 lg:order-2">
+          <PlacesMap places={list} q={q} here={here} recenter={recenter} onSelect={setOpenId} className="h-[46dvh] min-h-[280px] lg:h-[calc(100dvh-19rem)] lg:min-h-[420px]" />
+          <button onClick={goHere} disabled={locating} aria-label="Tới chỗ đang đứng" title="Tới chỗ đang đứng" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-lg">{locating ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}</button>
+        </div>
+        <div className="min-w-0 space-y-2 lg:order-1">
+          {!ready ? (
+            <div className="flex justify-center py-10"><Loader2 className="animate-spin text-slate-400" /></div>
+          ) : !all.length ? (
+            <div className="card p-6 text-center">
+              <div className="text-3xl">🍜</div>
+              <div className="mt-2 font-extrabold text-slate-900">Chưa có địa điểm nào</div>
+              <div className="mt-1 text-sm text-slate-500">Bấm “Thêm địa điểm” rồi gõ tên quán.</div>
+            </div>
+          ) : (
+            <>
+              {unpriced > 0 && <div className="px-1 text-[12px] text-slate-500">Đang ẩn {unpriced} chỗ chưa ghi giá.</div>}
+              {unpinned.length > 0 && <div className="px-1 text-[12px] text-slate-500">{unpinned.length} chỗ chưa ghim nên không có trên bản đồ. <button onClick={() => setNoPin(!onlyNoPin)} className="py-1 font-bold text-indigo-600">{onlyNoPin ? "Xem tất cả" : "Xem"}</button></div>}
+              {list.slice(0, shownN).map((p) => <Row key={p.id} p={p} q={q} here={here} onOpen={setOpenId} />)}
+              {list.length > shownN && <button onClick={() => setShownN(shownN + 50)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-600">Xem thêm {Math.min(50, list.length - shownN)} chỗ</button>}
+              {list.length > 0 && (
+                <div className="flex items-center justify-center gap-1 text-[12px] font-semibold text-slate-400">
+                  {all.length} địa điểm
+                  <button onClick={backup} title="Bản lưu gồm chữ, không gồm ảnh" className="flex items-center gap-1 rounded-lg px-2 py-2 text-slate-500 hover:bg-slate-100"><Download size={14} /> Tải bản lưu</button>
+                </div>
+              )}
+              {!list.length && <div className="card p-5 text-center text-sm text-slate-500">Không có địa điểm khớp.{filtered ? <button onClick={() => { setQ(""); setKind("all"); setStatus("all"); setPrice(0); }} className="ml-1 font-bold text-indigo-600">Bỏ lọc</button> : null}</div>}
+            </>
+          )}
         </div>
       </div>
-      {locating && <div className="flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Đang lấy vị trí…</div>}
-
-      {!ready ? (
-        <div className="flex justify-center py-16"><Loader2 className="animate-spin text-slate-400" /></div>
-      ) : !all.length ? (
-        <div className="card p-6 text-center">
-          <div className="text-3xl">🍜</div>
-          <div className="mt-2 font-extrabold text-slate-900">Chưa có địa điểm nào</div>
-          <div className="mt-1 text-sm text-slate-500">Mở quán trong Google Maps → Chia sẻ → Sao chép, rồi bấm “Thêm địa điểm” và dán vào.</div>
-        </div>
-      ) : (
-        <div className="gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
-          <div className={`space-y-2 ${view === "map" ? "hidden lg:block" : ""}`}>
-            {unpriced > 0 && <div className="px-1 text-[12px] text-slate-500">Đang ẩn {unpriced} chỗ chưa ghi giá.</div>}
-            {list.slice(0, shownN).map((p) => <Row key={p.id} p={p} q={q} here={here} onOpen={setOpenId} />)}
-            {list.length > shownN && <button onClick={() => setShownN(shownN + 50)} className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-sm font-bold text-slate-600">Xem thêm {Math.min(50, list.length - shownN)} chỗ</button>}
-            {list.length > 0 && (
-              <div className="flex items-center justify-center gap-1 text-[12px] font-semibold text-slate-400">
-                {all.length} địa điểm
-                <button onClick={backup} title="Bản lưu gồm chữ, không gồm ảnh" className="flex items-center gap-1 rounded-lg px-2 py-2 text-slate-500 hover:bg-slate-100"><Download size={14} /> Tải bản lưu</button>
-              </div>
-            )}
-            {!list.length && <div className="card p-5 text-center text-sm text-slate-500">Không có địa điểm khớp.{filtered ? <button onClick={() => { setQ(""); setKind("all"); setStatus("all"); setPrice(0); }} className="ml-1 font-bold text-indigo-600">Bỏ lọc</button> : null}</div>}
-          </div>
-          <div className={`lg:sticky lg:top-20 ${view === "map" ? "" : "hidden lg:block"}`}>
-            <PlacesMap places={list} here={here} onSelect={setOpenId} className="h-[60dvh] lg:h-[70dvh]" />
-          </div>
-        </div>
-      )}
 
       {picked && !open && !form && (
         <div className="fixed inset-0 z-[50] grid place-items-center p-4">
@@ -184,7 +193,7 @@ export default function Places() {
         </div>
       )}
       {open && !form && <PlaceView place={open} onClose={() => setOpenId("")} onEdit={() => setForm(open)} onDelete={() => del(open)} onSave={savePlace} />}
-      {form && <PlaceForm initial={form.id ? form : null} onClose={() => setForm(null)} onSave={save} />}
+      {form && <PlaceForm initial={form.id ? form : null} here={here} onClose={() => setForm(null)} onSave={save} />}
     </div>
   );
 }

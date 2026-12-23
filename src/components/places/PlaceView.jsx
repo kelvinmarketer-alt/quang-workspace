@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { X, Navigation, ExternalLink, Pencil, Trash2, ImagePlus, Loader2, CheckCircle2 } from "lucide-react";
 import Stars from "./Stars.jsx";
-import { KINDS, STATUS, fmtPrice, directionsUrl } from "../../lib/places.js";
+import { KINDS, STATUS, fmtPrice, directionsUrl, isGoogleMapsLink } from "../../lib/places.js";
 import { addPlacePhoto, loadPlacePhotos, deletePlacePhoto, thumbOf } from "../../lib/placesStore.js";
 import { safeHref } from "../../lib/resources.js";
 import { vnToday } from "../../lib/vnTime.js";
@@ -96,7 +96,7 @@ export default function PlaceView({ place: p, onClose, onEdit, onDelete, onSave 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm font-bold">
-          {safeHref(p.url) ? <a href={safeHref(p.url)} target="_blank" rel="noreferrer" className="flex items-center gap-1 py-1 text-indigo-600"><ExternalLink size={14} /> Xem trên Google Maps</a> : <span />}
+          {safeHref(p.url) ? <a href={safeHref(p.url)} target="_blank" rel="noreferrer" className="flex items-center gap-1 py-1 text-indigo-600"><ExternalLink size={14} /> {isGoogleMapsLink(p.url) ? "Xem trên Google Maps" : "Mở link của quán"}</a> : <span />}
           <span className="flex gap-1">
             <button onClick={onEdit} className="flex items-center gap-1 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-100"><Pencil size={14} /> Sửa</button>
             <button onClick={onDelete} className="flex items-center gap-1 rounded-lg px-3 py-2 text-rose-600 hover:bg-rose-50"><Trash2 size={14} /> Xoá</button>

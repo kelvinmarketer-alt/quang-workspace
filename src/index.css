@@ -351,7 +351,7 @@ html.theme-dark :is(.text-lime-900, .text-lime-950) { color: #d9f99d; }
 
 /* 24/10: màn hình cảm ứng — nút / link nhỏ (icon 18–20px, chip "Xem") có vùng bấm rộng thêm ~6px mỗi phía mà KHÔNG đổi bố cục */
 @media (pointer: coarse) {
-  :where(button, a[href], [role="button"]):not(.absolute):not(.fixed):not(.sticky) { position: relative; }
+  :where(button, a[href], [role="button"]):not(.absolute):not(.fixed):not(.sticky):not(.leaflet-marker-icon) { position: relative; } /* ghim bản đồ tự đặt vị trí tuyệt đối, ép relative là ghim sau tụt xuống sai chỗ */
   :where(button, a[href], [role="button"]):not(.absolute):not(.fixed):not(.sticky)::after { content: ""; position: absolute; inset: -6px; }
 }
 
@@ -650,5 +650,13 @@ html.theme-dark:not([data-skin="neon"]) .to-slate-900 { --tw-gradient-to: var(--
 .place-pin { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; background: #fff; border: 2px solid #4f46e5; box-shadow: 0 2px 8px rgb(15 23 42 / 0.35); font-size: 17px; line-height: 1; }
 .place-pin-muted { border: 2px dashed #d97706; }
 .place-me { width: 18px; height: 18px; border-radius: 999px; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 4px rgb(37 99 235 / 0.3); }
+.place-spot { position: relative; width: 34px; height: 34px; }
+.place-price, .place-name { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; font-weight: 800; line-height: 1.25; }
+.place-price { top: -13px; padding: 0 5px; border-radius: 999px; background: #4f46e5; color: #fff; font-size: 11px; }
+.place-name { display: none; top: 36px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / 0.92); color: #0f172a; font-size: 11px; box-shadow: 0 1px 3px rgb(15 23 42 / 0.3); }
+.place-show-names .place-name { display: block; }
+.theme-dark .place-map .leaflet-bar a { background: #1b1d25; color: #e5e7eb; border-color: #2c2f3a; }
+.theme-dark .place-map .leaflet-control-attribution { background: rgb(20 21 27 / 0.8); color: #cbd5e1; }
+.theme-dark .place-map .leaflet-control-attribution a { color: #93c5fd; }
 .place-map .leaflet-control-attribution { font-size: 10px; }
 .theme-dark .place-map .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9); }

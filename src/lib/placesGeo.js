@@ -1,3 +1,5 @@
+import { kindOfOsm, rankHits } from "./places.js";
+
 // Phần có gọi mạng của "Ăn gì, ở đâu": vị trí đang đứng, mở link rút gọn (hàm /api/ban-do), tìm địa chỉ (OpenStreetMap Nominatim, miễn phí).
 
 export function getHere() {
@@ -31,4 +33,30 @@ export async function searchAddress(primary, fallback) {
     if (list.length) return list.map((x) => ({ lat: +x.lat, lng: +x.lon, label: x.display_name }));
   }
   return [];
+}
+
+const getJson = (url) => fetch(url, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const join = (...a) => a.filter(Boolean).join(", ");
+const HANOI = { lat: 21.0245, lng: 105.8412 };
+
+// Tìm quán theo TÊN: hỏi song song 2 nguồn miễn phí của OpenStreetMap (Photon ưu tiên chỗ gần, Nominatim khớp chữ chặt), gộp lại rồi xếp.
+// Cả hai cùng thiếu nhiều quán nhỏ → trả [] và form mời sang Google Maps tìm.
+export async function searchPlaces(q, near) {
+  const at = near || HANOI, e = encodeURIComponent(q);
+  const [a, b] = await Promise.all([
+    getJson(`https://photon.komoot.io/api/?limit=15&lang=default&lat=${at.lat}&lon=${at.lng}&q=${e}`),
+    getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&countrycodes=vn&accept-language=vi&q=${e}`),
+  ]);
+  if (!a && !b) throw new Error("Dịch vụ tìm quán đang bận. Thử lại hoặc tìm bên Google Maps.");
+  const hits = [
+    ...(a?.features || []).filter((f) => f.properties?.countrycode === "VN").map(({ properties: p, geometry: g }) => ({
+      name: p.name || join([p.housenumber, p.street].filter(Boolean).join(" ")), addr: join([p.housenumber, p.street].filter(Boolean).join(" "), p.district, p.city || p.state),
+      lat: g.coordinates[1], lng: g.coordinates[0], kind: kindOfOsm(p.osm_value),
+    })),
+    ...(b || []).map((x) => ({ name: x.name || x.display_name.split(",")[0], addr: x.display_name.split(", ").filter((s, i) => !(i === 0 && s === x.name) && !/^\d{5}$|^Việt Nam$|^Tổ dân phố/.test(s)).join(", "), lat: +x.lat, lng: +x.lon, kind: kindOfOsm(x.type) })),
+  ];
+  const best = rankHits(q, hits, at);
+  if (best.length || !/\d|,/.test(q)) return best;
+  await new Promise((r) => setTimeout(r, 1100)); // giống địa chỉ (có số nhà / dấu phẩy) → thử tìm theo địa chỉ, bỏ dần số nhà
+  return (await searchAddress(q, "").catch(() => [])).map((x) => ({ lat: x.lat, lng: x.lng, name: "", addr: x.label, kind: "", km: null }));
 }

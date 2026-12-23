@@ -73,6 +73,33 @@ export function parseMapUrl(input) {
   return out;
 }
 
+// ── Tìm quán theo tên ──
+// Khớp theo TỪ, tôn trọng dấu: "Phở Bát Đàn" không nhận nhầm "Phố Bát Đàn", nhưng gõ không dấu (hoặc nguồn ghi không dấu) thì vẫn khớp.
+const words = (s) => String(s || "").normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const marks = (w) => [...w.normalize("NFD")].sort().join(""); // "hoà" = "hòa"
+const sameWord = (a, b) => { const x = fold(a), y = fold(b); return x === y && (a === x || b === y || marks(a) === marks(b)); };
+const share = (qs, text) => { const ws = words(text); return qs.filter((w) => ws.some((t) => sameWord(w, t))).length / qs.length; };
+const COMMON = new Set(["quan", "tiem", "nha", "hang", "cua"]);
+const OSM_KIND = { cafe: "cafe", hotel: "ks", guest_house: "ks", hostel: "ks", motel: "ks", resort: "ks", apartment: "ks", restaurant: "an", fast_food: "an", food_court: "an", bar: "an", pub: "an", biergarten: "an", ice_cream: "an", bakery: "an", attraction: "choi", museum: "choi", theme_park: "choi", viewpoint: "choi", park: "choi", cinema: "choi", zoo: "choi", mall: "choi" };
+export const kindOfOsm = (v) => OSM_KIND[v] || "";
+
+// hits: [{ name, addr, lat, lng, kind }] từ nhiều nguồn → bỏ kết quả lạc đề, bỏ trùng, đúng tên nhất rồi gần nhất lên đầu
+export function rankHits(q, hits, near = null) {
+  const all = words(q), core = all.filter((w) => !COMMON.has(fold(w))), qs = core.length ? core : all;
+  if (!qs.length) return [];
+  let scored = (hits || []).filter((h) => h?.name && hasPos(h)).map((h) => ({ h, inName: share(qs, h.name), any: share(qs, `${h.name} ${h.addr}`), km: near ? distanceKm(near, h) : 0 }))
+    .filter((x) => x.any >= 0.75 && x.inName >= (qs.length <= 2 ? 1 : 0.5))
+    .sort((a, b) => b.any - a.any || !!b.h.kind - !!a.h.kind || (Math.abs(b.inName - a.inName) > 0.3 ? b.inName - a.inName : a.km - b.km));
+  if (scored.some((x) => x.inName === 1)) scored = scored.filter((x) => x.inName === 1); // đã có quán đúng trọn tên → bỏ các quán chỉ trùng nhờ tên đường
+  const out = [];
+  for (const { h, km } of scored) if (!out.some((o) => fold(o.name) === fold(h.name) && distanceKm(o, h) < 0.08)) out.push({ ...h, km: near ? km : null });
+  return out.slice(0, 6);
+}
+export const googleSearchUrl = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+export function isGoogleMapsLink(url) {
+  try { const h = new URL(url).hostname.toLowerCase(); return SHORT_HOSTS.includes(h) || /(^|\.)google(\.[a-z]{2,3}){1,2}$/.test(h); } catch { return false; }
+}
+
 export function distanceKm(a, b) {
   if (!hasPos(a) || !hasPos(b)) return null;
   const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
@@ -84,9 +111,12 @@ export const fmtPrice = (v) => (v > 0 ? (v >= 1e6 ? `${String(+(v / 1e6).toFixed
 
 export const directionsUrl = (p) => (hasPos(p)
   ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
-  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name, p.addr].filter(Boolean).join(" "))}`);
+  : googleSearchUrl([p.name, p.addr].filter(Boolean).join(" ")));
 
 export const matchedDishes = (p, q) => { const n = fold(q).trim(); return n ? (p.dishes || []).filter((d) => fold(d.name).includes(n)) : []; };
+
+// Giá ghi trên ghim: đang tìm món thì lấy giá món đó, không có thì giá mỗi người
+export const pinPrice = (p, q) => matchedDishes(p, q).find((d) => d.price > 0)?.price || p.price || 0;
 
 // f: { q, kind, status, maxPrice, minRating } — gõ tên MÓN cũng ra quán đã ăn món đó
 export function filterPlaces(list, f = {}) {
