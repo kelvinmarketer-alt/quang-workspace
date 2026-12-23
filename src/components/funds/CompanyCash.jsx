@@ -14,7 +14,7 @@ import { useAuth } from "../../lib/auth.jsx";
 import { debtToDate } from "../../lib/selectors.js";
 import { vnToday } from "../../lib/vnTime.js";
 import { accountsView, addBankTx, clearBankExcept, daysToCover, deleteBankTx, isStat, loadBankCached, peekBankSnap, saveBankSnap, setTxCat, setTxCatMany, setTxNote, toBankTxRow, vnMonth } from "../../lib/bank.js";
-import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook, txTitle } from "../../lib/tpbank.js";
+import { NOI_BO, THU_KHAC, TOTAL, isBankTx, jobCat, monthBook, txTitle, jobName } from "../../lib/tpbank.js";
 import AccountsManager from "./AccountsManager.jsx";
 import DonutChart from "./DonutChart.jsx";
 import ManualSpendModal from "./ManualSpendModal.jsx";
@@ -152,7 +152,7 @@ export default function CompanyCash() {
   const sumBal = withBal.length ? withBal.reduce((s, a) => s + a.balance, 0) : null;
   const acctName = (tail) => views.find((a) => a.tail === tail)?.name || `••${tail}`;
   const byId = useMemo(() => Object.fromEntries(projects.map((p) => [p.id, p])), [projects]);
-  const jobLabel = useCallback((id) => { const p = byId[id]; return p ? `${p.customerName || "?"} · ${p.name || "job"}` : "Job đã xoá"; }, [byId]);
+  const jobLabel = useCallback((id) => { const p = byId[id]; return p ? jobName(p.customerName, p.name) : "Job đã xoá"; }, [byId]);
   const debt = useMemo(() => debtToDate(projects, vnToday()), [projects]);
   const hasTotalTx = txs.some((t) => isBankTx(t));
   const lastTx = txs.find((t) => isBankTx(t) && t.amount);

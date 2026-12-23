@@ -32,6 +32,12 @@ export function txTitle(t) {
   return s;
 }
 
+// Tên job: tên dự án đã gồm tên khách thì không lặp lại ("Nông sản Tuấn Tú · Nông sản Tuấn Tú" → 1 lần)
+export function jobName(customer, project) {
+  const c = String(customer || "?").trim(), p = String(project || "job").trim();
+  return p.toLowerCase().includes(c.toLowerCase()) ? p : `${c} · ${p}`;
+}
+
 // Bảng tra đã học: khoá nội dung (learnKey) → job, từ các khoản sếp đã gán
 export function learnJobs(txs, own = ownNames(txs)) {
   const idx = new Map();

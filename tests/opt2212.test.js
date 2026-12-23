@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { okStamps, staleAt, adsSpendSummary } from "../src/lib/reports.js";
 import { groupReceivables } from "../src/lib/selectors.js";
-import { missingInstallments, monthBook, receiptInstallment, txTitle } from "../src/lib/tpbank.js";
+import { missingInstallments, monthBook, receiptInstallment, txTitle, jobName } from "../src/lib/tpbank.js";
 import { pickPreload } from "../src/lib/preloadNew.js";
 import { cssAfterShell } from "../vite.routePreload.js";
 
@@ -83,5 +83,13 @@ describe("nội dung giao dịch rút gọn 1 dòng", () => {
     expect(out("ban quang chuc mung")).toBe("ban quang chuc mung");
     expect(txTitle({ content: "NGUYEN VAN AN chuyen tien", amount: 5000 })).toBe("NGUYEN VAN AN chuyen tien");
     expect(txTitle({ content: "", amount: -1 })).toBe("—");
+  });
+});
+
+describe("tên job không lặp tên khách", () => {
+  it("dự án trùng hoặc đã chứa tên khách → chỉ hiện tên dự án", () => {
+    expect(jobName("Nông sản A", "Nông sản A")).toBe("Nông sản A");
+    expect(jobName("VTY", "GG ads - VTY")).toBe("GG ads - VTY");
+    expect(jobName("XKLĐ VHC", "GG ads VHC")).toBe("XKLĐ VHC · GG ads VHC");
   });
 });

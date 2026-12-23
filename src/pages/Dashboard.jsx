@@ -332,7 +332,7 @@ export default function Dashboard() {
           // 10/11: điện thoại — ô sau ô thứ 4 gập lại (trang dài hơn 3 màn hình); máy tính giữ nguyên
           i === PHONE_FIRST - 1 && vis.length > PHONE_FIRST ? (
             <button key="phone-rest" type="button" onClick={() => setPhoneRest((o) => !o)} aria-expanded={phoneRest} className={`flex w-full items-center justify-center gap-1.5 rounded-2xl bg-white px-3 py-3 text-[13px] font-bold text-slate-600 ring-1 ring-slate-100 sm:hidden ${phoneRest ? "order-last" : ""}`}>
-              <span className="min-w-0 leading-snug">{phoneRest ? "Thu gọn" : "Xem thêm"}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
+              <span className="min-w-0 leading-snug">{phoneRest ? "Thu gọn" : "Xem thêm mục khác"}</span> <ChevronDown size={14} className={`shrink-0 transition ${phoneRest ? "rotate-180" : ""}`} />
             </button>
           ) : null,
         ])}
