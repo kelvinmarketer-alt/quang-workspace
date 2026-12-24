@@ -212,8 +212,14 @@ describe("Sức khoẻ — số từ iPhone & vòng tay (24/12)", () => {
     expect(screen.getByText("56")).toBeTruthy();
     expect(screen.getByRole("img", { name: /Đã đi 4\.321/ })).toBeTruthy();
   });
-  it("chưa có số thì không hiện thẻ", async () => {
+  it("chưa nối iPhone: khối vẫn hiện, ghi tay được giờ ngủ, có nút nối", async () => {
     await mount("/suc-khoe", { cfg: { profile } });
-    expect(screen.queryByText("Giấc ngủ & nhịp tim")).toBeNull();
+    expect(screen.getByText("Giấc ngủ & nhịp tim")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ngủ lúc"), { target: { value: "23:15" } });
+    fireEvent.change(screen.getByLabelText("Dậy lúc"), { target: { value: "06:45" } });
+    const card = screen.getByText("Giấc ngủ & nhịp tim").closest(".card");
+    fireEvent.click([...card.querySelectorAll("button")].find((b) => b.textContent === "Lưu"));
+    expect(card.textContent).toContain("7g30");
+    expect(screen.getByRole("button", { name: /Kết nối iPhone, vòng tay/ })).toBeTruthy();
   });
 });

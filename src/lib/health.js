@@ -442,6 +442,8 @@ export const checkWaist = (v) => range(v, ...LIMITS.waist, `Vòng eo từ ${LIMI
 export const checkSteps = (v) => { if (blank(v)) return ""; const x = nIn(v); return isFinite(x) && Number.isInteger(x) && x >= 1 && x <= LIMITS.steps[1] ? "" : `Số bước là số nguyên từ 1 đến ${LIMITS.steps[1].toLocaleString("vi-VN")}`; };
 // Mục tiêu nước: 0 / trống = tự tính theo cân nặng
 export const checkWaterGoal = (v) => (blank(v) || nIn(v) === 0 ? "" : range(v, ...LIMITS.waterGoal, `Mục tiêu nước từ ${LIMITS.waterGoal[0]} đến ${LIMITS.waterGoal[1].toLocaleString("vi-VN")} ml (để trống = tự tính)`));
+// Số phút ngủ từ giờ đi ngủ → giờ dậy (qua nửa đêm)
+export const sleepMin = (from, to) => { const m = (s) => { const [h, p] = String(s || "").split(":").map(Number); return h * 60 + p; }; return (m(to) - m(from) + 1440) % 1440; };
 export const isHm = (s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(s || ""));
 // Khung giờ nhắc nước: "Đến" phải sau "Từ" (cùng ngày), không thì máy chủ không bao giờ nhắc
 export function checkWindow(from, to) {

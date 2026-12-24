@@ -46,14 +46,16 @@ export async function listPages(force = false) {
 // Chỉ số page còn dùng được (FB đã khai tử page_impressions*, page_fans… từ 2024-2025) — đã test thật 05/10/2026
 const PAGE_METRICS = ["page_total_media_view_unique", "page_media_view", "page_post_engagements", "page_daily_follows_unique", "page_daily_unfollows_unique", "page_views_total", "page_video_views", "page_messages_new_conversations_unique", "page_actions_post_reactions_total", "page_follows"];
 
-async function pageInsights(p, [since, until]) {
-  // Facebook giới hạn ~93 ngày / lần gọi → chia khúc 90 ngày rồi nối lại
-  const by = {};
-  for (let s = since; s <= until; s = addDays(s, 90)) {
-    const e = addDays(s, 89) < until ? addDays(s, 89) : until;
-    const j = await pageGet(p, `${p.page_id}/insights`, { metric: PAGE_METRICS.join(","), period: "day", since: s, until: addDays(e, 1) });
-    for (const m of j.data || []) by[m.name] = [...(by[m.name] || []), ...(m.values || []).map((v) => ({ date: addDays((v.end_time || "").slice(0, 10), -1), value: v.value })).filter((v) => v.date >= since && v.date <= e)];
-  }
+async function pageDays(p, since, until) {
+  // Facebook giới hạn ~93 ngày / lần gọi → chia khúc 90 ngày, gọi song song rồi nối lại
+  const cuts = [], by = {};
+  for (let s = since; s <= until; s = addDays(s, 90)) cuts.push([s, addDays(s, 89) < until ? addDays(s, 89) : until]);
+  const got = await Promise.all(cuts.map(([s, e]) => pageGet(p, `${p.page_id}/insights`, { metric: PAGE_METRICS.join(","), period: "day", since: s, until: addDays(e, 1) })));
+  got.forEach((j, i) => { for (const m of j.data || []) by[m.name] = [...(by[m.name] || []), ...(m.values || []).map((v) => ({ date: addDays((v.end_time || "").slice(0, 10), -1), value: v.value })).filter((v) => v.date >= cuts[i][0] && v.date <= cuts[i][1])]; });
+  return by;
+}
+function pageInsights(all, [since, until]) {
+  const by = Object.fromEntries(Object.entries(all).map(([k, L]) => [k, L.filter((v) => v.date >= since && v.date <= until)]));
   const sum = (k) => (by[k] || []).reduce((s, v) => s + (typeof v.value === "number" ? v.value : 0), 0);
   const reactions = (by.page_actions_post_reactions_total || []).reduce((s, v) => s + (v.value && typeof v.value === "object" ? Object.values(v.value).reduce((a, b) => a + b, 0) : 0), 0);
   const fl = by.page_follows || [];
@@ -75,7 +77,9 @@ async function pageInsights(p, [since, until]) {
 export async function loadPageSummary(p, R) {
   const out = { id: p.page_id, errors: [] };
   try {
-    const [cur, prev] = await Promise.all([pageInsights(p, R.cur), pageInsights(p, R.prev)]);
+    // 25/12: kỳ này + kỳ trước liền nhau → lấy 1 lượt rồi tách (trước 2 lượt gọi máy chủ mỗi page)
+    const all = await pageDays(p, R.prev[0], R.cur[1]);
+    const cur = pageInsights(all, R.cur), prev = pageInsights(all, R.prev);
     out.cur = cur.t; out.prev = prev.t; out.daily = cur.daily;
     out.first = cur.daily.find((x) => (x.views || 0) + (x.reach || 0) > 0)?.date || null; out.last = pageLastDate(cur.daily);
   } catch (e) { out.errors.push(e.message); }

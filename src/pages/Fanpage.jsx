@@ -5,11 +5,12 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, C
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { dropReportCache } from "../lib/reports.js";
+import { seenGet, seenSet } from "../lib/lastSeen.js";
 import { dropChannelCache } from "../lib/channelCache.js";
 import { listPages, loadPageSummary, loadPagePosts, fbRanges, pageVerdict, comparePeriods, sumClicks, topEngaged } from "../lib/fbPages.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { aiPageAnalysis } from "../lib/ai.js";
-import { int, k, pct1, dm, Delta, Spark, Table, AiBox, RangePicker, usePeriod, FreshTag } from "./Web.jsx";
+import { int, k, pct1, dm, Delta, Spark, Table, AiBox, RangePicker, usePeriod, FreshTag, StaleNote } from "./Web.jsx";
 import { DeltaChip } from "../components/ReportKit.jsx";
 import { AnswerCard, Leaderboard, SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
 
@@ -346,6 +347,7 @@ export default function Fanpage() {
   const [meta, setMeta] = useState({});
   const [sums, setSums] = useState({});
   const [clicks, setClicks] = useState({}); // 13/11: click từng page (cộng từ bài đăng), tải 2 page một lúc
+  const [wait, setWait] = useState({ ids: [], at: Infinity, failed: 0 }); // page đang chờ số mới · giờ của số lần trước đang hiện
   const [err, setErr] = useState("");
   // Page đang xem nằm trên URL (?page=…) → nút Back điện thoại quay về danh sách, mở link thẳng vào chi tiết
   const [sp, setSp] = useSearchParams();
@@ -383,11 +385,21 @@ export default function Fanpage() {
   useEffect(() => {
     if (!pages) return;
     let alive = true;
-    const keep = tick === 0 && !member; // bấm Làm mới → bỏ số cũ; tài khoản phụ không nhớ trong máy
-    const sk = (p, t) => `${ownerId}:${t}:${p.page_id}:${R.key}`;
-    setSums(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "sum"))]).filter(([, v]) => v)) : {});
-    shown.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => { if (!alive) return; setSums((o) => ({ ...o, [p.page_id]: v })); if (!member) fpSet(sk(p, "sum"), v); }).catch(() => {}));
-    setClicks(keep ? Object.fromEntries(shown.map((p) => [p.page_id, fpGet(sk(p, "clk"))]).filter(([, v]) => v != null)) : {});
+    const keep = tick === 0 && !member; // bấm Làm mới → lấy lại hết, số cũ vẫn hiện tới khi số mới về
+    const sk = (p, t) => `fp:${ownerId}:${t}:${p.page_id}`;
+    // 25/12: số lần trước của cùng nút kỳ hiện ngay (kể cả sang ngày mới, có ghi giờ) → số mới về thì thay
+    const old = Object.fromEntries((member ? [] : shown).map((p) => [p.page_id, seenGet(sk(p, "sum"), days.key, R.key)]).filter(([, c]) => c));
+    setSums(Object.fromEntries(Object.entries(old).map(([id, c]) => [id, c.v])));
+    const need = shown.filter((p) => { const c = old[p.page_id]; return !(keep && c?.same && Date.now() - c.at < 600000); }); // vừa lấy <10 phút → không hỏi lại máy chủ
+    setWait({ ids: need.map((p) => p.page_id), at: Math.min(...need.map((p) => old[p.page_id]?.at || Infinity)), failed: 0 });
+    need.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => {
+      if (!alive) return;
+      const bad = !v.cur && !!old[p.page_id]; // lỗi mà đang có số lần trước → giữ số lần trước
+      if (!bad) setSums((o) => ({ ...o, [p.page_id]: v }));
+      setWait((w) => ({ ...w, ids: w.ids.filter((x) => x !== p.page_id), failed: w.failed + (bad ? 1 : 0) }));
+      if (!member && v.cur) seenSet(sk(p, "sum"), days.key, R.key, v);
+    }).catch(() => {}));
+    setClicks(Object.fromEntries((member ? [] : shown).map((p) => [p.page_id, seenGet(sk(p, "clk"), days.key, R.key)]).filter(([, c]) => c).map(([id, c]) => [id, c.v])));
     const st = clkRef.current; st.gen++; st.done = new Set(); st.queue = []; st.running = 0; // lượt mới: bỏ hàng chờ tải bài cũ
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -405,14 +417,18 @@ export default function Fanpage() {
   useEffect(() => {
     if (!pages) return;
     const st = clkRef.current, gen = st.gen;
-    for (const p of shown) if (want.has(p.page_id) && !st.done.has(p.page_id)) { st.done.add(p.page_id); st.queue.push(p); }
-    const sk = (p) => `${ownerId}:clk:${p.page_id}:${R.key}`;
+    const sk = (p) => `fp:${ownerId}:clk:${p.page_id}`;
+    for (const p of shown) if (want.has(p.page_id) && !st.done.has(p.page_id)) {
+      st.done.add(p.page_id);
+      const c = tick === 0 && !member ? seenGet(sk(p), days.key, R.key) : null;
+      if (!(c?.same && c.v != null && Date.now() - c.at < 600000)) st.queue.push(p); // vừa lấy <10 phút → thôi
+    }
     const worker = async () => {
       st.running++;
       while (st.gen === gen && st.queue.length) {
         const p = st.queue.shift();
         const v = await cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
-        if (st.gen === gen) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) fpSet(sk(p), c); }
+        if (st.gen === gen) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) seenSet(sk(p), days.key, R.key, c); }
       }
       if (st.gen === gen) st.running--;
     };
@@ -444,6 +460,7 @@ export default function Fanpage() {
           <button onClick={refresh} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">Kết nối Facebook · {meta.conns || 0} token BM{meta.offCount ? ` · ${meta.offCount} page đang tắt` : ""} <InfoTip label="Cách thêm page">Dùng kết nối Facebook của Văn phòng AI. Chỉ hiện page đang <b>bật</b> bên Văn phòng AI. <b>Thêm page mới:</b> gán page cho System User trong Business Manager → Văn phòng AI → Kết nối → Facebook → Làm mới → bật công tắc.</InfoTip></div>
+        <StaleNote wait={wait} total={shown.length} unit="page" />
         {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách page{pages ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>
 

@@ -127,11 +127,11 @@ function Today({ cfg, days, vit, todayKey, go }) {
             <button onClick={saveSteps} disabled={!(num(stepIn) >= 1) || !!stepErr} className={btnGhost}>Lưu</button>
           </div>
           <FieldErr text={stepErr} />
-          {!vit[todayKey]?.steps && <p className="mt-1.5 text-[12px] text-slate-400">Tự lấy từ iPhone: tab Cài đặt → iPhone & vòng tay.</p>}
+          {!vit[todayKey]?.steps && <p className="mt-1.5 text-[12px] text-slate-400">Tự lấy từ iPhone: <button onClick={() => go("caidat", "iphone")} className="min-h-6 font-bold text-indigo-600">Kết nối iPhone →</button></p>}
         </Card>
       </div>
 
-      <Vitals vit={vit} todayKey={todayKey} />
+      <Vitals vit={vit} days={days} todayKey={todayKey} onConnect={() => go("caidat", "iphone")} />
 
       {/* CHUỖI + HUY CHƯƠNG */}
       <Card>
@@ -178,7 +178,7 @@ export default function Health() {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []); // đồng hồ nhịn ăn, "lần cuối … phút trước", qua ngày mới
   const todayKey = dayKeyOf(Date.now());
-  const go = (t, focus) => { const n = new URLSearchParams(sp); if (t === "today") n.delete("tab"); else n.set("tab", t); if (focus) n.set("can", "1"); else n.delete("can"); setSp(n, { replace: true }); };
+  const go = (t, focus) => { const n = new URLSearchParams(sp); if (t === "today") n.delete("tab"); else n.set("tab", t); n.delete("can"); n.delete("iphone"); if (focus) n.set(focus, "1"); setSp(n, { replace: true }); };
 
   // Bấm thông báo "Uống nước" → mở /suc-khoe?uong=250.
   // 03/12: KHÔNG tự ghi nữa — xoá tham số khỏi link ngay (thay lịch sử, nên tải lại / quay lại không gặp lại link cũ),
@@ -259,7 +259,7 @@ export default function Health() {
           {tab === "today" && <Today cfg={cfg} days={days} vit={vit} todayKey={todayKey} go={go} />}
           {tab === "gym" && <Gym cfg={cfg} days={days} todayKey={todayKey} />}
           {tab === "an" && <Food key={todayKey} cfg={cfg} days={days} todayKey={todayKey} />}
-          {tab === "caidat" && <HealthSettings cfg={cfg} vit={vit} />}
+          {tab === "caidat" && <HealthSettings cfg={cfg} vit={vit} openPhone={sp.get("iphone") === "1"} />}
           {tab === "today" && cfg.plan.routines.length === 0 && <p className="text-center text-[13px] text-slate-500">Chưa có lịch tập. <Link to="/suc-khoe?tab=gym" className="inline-flex min-h-6 items-center font-bold text-indigo-600">Chọn lịch tập mẫu →</Link></p>}
         </Suspense>
       )}

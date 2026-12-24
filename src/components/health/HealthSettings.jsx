@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellRing, Check, Info, Send, ChevronDown } from "lucide-react";
 import { Card, SectionTitle } from "../ui.jsx";
 import { useAuth } from "../../lib/auth.jsx";
@@ -92,8 +92,10 @@ function WaterGoalField({ value, auto, onSave }) {
     </Field>
   );
 }
-export default function HealthSettings({ cfg, vit }) {
-  const [phone, setPhone] = useState(false); // chỉ lấy mã khi anh mở mục này
+export default function HealthSettings({ cfg, vit, openPhone = false }) {
+  const [phone, setPhone] = useState(openPhone); // chỉ lấy mã khi anh mở mục này
+  const phoneRef = useRef(null);
+  useEffect(() => { if (openPhone) phoneRef.current?.scrollIntoView?.({ block: "start" }); }, [openPhone]); // bấm "Kết nối iPhone" ở Hôm nay → cuộn thẳng tới đây
   const up = (path, v) => setCfg((c) => {
     const next = JSON.parse(JSON.stringify(c)); let o = next; const ks = path.split(".");
     for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] || {};
@@ -142,9 +144,9 @@ export default function HealthSettings({ cfg, vit }) {
         </div>
       </Fold>
 
-      <Fold title="iPhone & vòng tay" sub="tự lấy giấc ngủ, nhịp tim, số bước" onToggle={(e) => { if (e.currentTarget.open) setPhone(true); }}>
+      <div ref={phoneRef} className="scroll-mt-20"><Fold open={openPhone || undefined} title="iPhone & vòng tay" sub="tự lấy giấc ngủ, nhịp tim, số bước" onToggle={(e) => { if (e.currentTarget.open) setPhone(true); }}>
         {phone && <PhoneSync vit={vit} />}
-      </Fold>
+      </Fold></div>
 
       <Fold title="Bước chân" sub={`mục tiêu ${(Number(cfg.stepsGoal) || 8000).toLocaleString("vi-VN")} bước mỗi ngày`}>
         <div className="sm:max-w-[220px]"><Field label="Mục tiêu mỗi ngày"><select value={Number(cfg.stepsGoal) || 8000} onChange={(e) => up("stepsGoal", Number(e.target.value))} className={inputCls}>{[5000, 6000, 8000, 10000, 12000].map((m) => <option key={m} value={m}>{m.toLocaleString("vi-VN")} bước</option>)}</select></Field></div>

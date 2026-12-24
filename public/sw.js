@@ -3,6 +3,7 @@ const CACHE = "qws-shell-v2"; // v2 (11/11): xoá bộ đệm cũ có thể đã
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+  await self.registration.navigationPreload?.enable().catch(() => {}); // 25/12: xin trang song song với lúc khởi động file này (iPhone mất 0,1–0,3 giây)
   await self.clients.claim();
 })()));
 
@@ -15,18 +16,19 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (/\.shortcut$/.test(url.pathname)) return; // 24/12: file phím tắt iPhone tải thẳng — không được lưu nhầm làm vỏ app
   if (/^\/qt-(auto|edit)\//.test(url.pathname)) return; // 15/12: trang quản trị Automation nhúng (/qt-auto/…) — không lưu làm vỏ app
+  if (/^\/assets\/s\./.test(url.pathname)) return; // 25/12: file nối cho máy cũ (vite.stableChunks.js), tên không có mã băm → không được nhớ
   if (req.mode === "navigate") {
     // 16/11/2026: Văn phòng AI (/van-phong/…) là trang riêng → lưu riêng, không đè trang Workspace khi mất mạng
     const shell = /^\/van-phong(\/|$)/.test(url.pathname) ? "/van-phong/" : "/";
     // 04/12: sóng chập chờn (có vạch nhưng không chạy) → trước chờ tới khi lỗi mạng mới dùng bản lưu (có khi 10–30 giây).
-    // Nay chờ mạng tối đa 3 giây; quá thì mở bản trang đã lưu (file /assets của nó vẫn nằm trong bộ nhớ), bản mới vẫn tải ngầm cho lần sau.
-    const net = fetch(req, { cache: "no-cache" }).then(async (res) => { // luôn hỏi lại máy chủ (không dùng HTML cũ trong bộ nhớ đệm HTTP)
+    // Nay chờ mạng tối đa 1 giây (25/12, trước 3 giây); quá thì mở bản trang đã lưu (file /assets của nó vẫn nằm trong bộ nhớ), bản mới vẫn tải ngầm cho lần sau.
+    const net = Promise.resolve(event.preloadResponse).catch(() => null).then((pre) => pre || fetch(req, { cache: "no-cache" })).then(async (res) => { // luôn hỏi lại máy chủ (không dùng HTML cũ trong bộ nhớ đệm HTTP)
       if (res.ok) { const c = await caches.open(CACHE); await c.put(shell, res.clone()); }
       return res;
     });
     event.waitUntil(net.catch(() => {}));
     event.respondWith((async () => {
-      const first = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r("slow"), 3000))]);
+      const first = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r("slow"), 1000))]);
       if (first && first !== "slow") return first;
       const saved = await caches.match(shell);
       if (saved) return saved;

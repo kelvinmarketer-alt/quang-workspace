@@ -282,15 +282,17 @@ function SideNav({ onNavigate, pins = [], onTogglePin, mobile, mini, onTip }) {
   );
 }
 
-// Có bản app mới (vừa deploy) → nút "Tải lại": 5 phút/lần + khi quay lại tab, so file JS chính đang chạy với bản trên máy chủ
+// Có bản app mới (vừa deploy) → nút "Tải lại": 5 phút/lần + khi quay lại tab, so danh sách file đang chạy với bản trên máy chủ
 function UpdatePill() {
   const [nu, setNu] = useState(false);
   useEffect(() => {
-    const mine = document.querySelector('script[src*="/assets/index-"]')?.getAttribute("src")?.split("/assets/")[1];
+    // 25/12: so BẢNG TÊN FILE (importmap) — sửa 1 trang giờ không còn làm đổi tên file chính
+    const mapOf = (h) => h.match(/<script type="importmap">([^<]+)</)?.[1];
+    const mine = document.querySelector('script[type="importmap"]')?.textContent;
     if (!mine) return undefined;
     const check = async () => {
       if (document.hidden) return;
-      try { const h = await fetch("/?v=" + Date.now(), { cache: "no-store" }).then((r) => r.text()); const cur = h.match(/\/assets\/(index-[^"']+\.js)/)?.[1]; if (cur && cur !== mine) setNu(true); } catch { /* mất mạng */ }
+      try { const h = await fetch("/?v=" + Date.now(), { cache: "no-store" }).then((r) => r.text()); const cur = mapOf(h); if (cur && cur !== mine) setNu(true); } catch { /* mất mạng */ }
     };
     const t = setInterval(check, 300000); document.addEventListener("visibilitychange", check);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", check); };

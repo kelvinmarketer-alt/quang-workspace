@@ -8,6 +8,7 @@ import { dropReportCache } from "../lib/reports.js";
 import { dropChannelCache } from "../lib/channelCache.js";
 import { buildSites, loadSiteDetail, rangesOf, pctChange, expectedCtr, freshText, lagDays, latestOf, lastDataDate } from "../lib/webData.js";
 import { listGoogleProps } from "../lib/google.js";
+import { seenGet, seenSet, seenLabel } from "../lib/lastSeen.js";
 import { cached, clearWebCache, dropWebCache, hasErrors, useSiteSums } from "../lib/webSums.js";
 import { useVisibleRefresh } from "../lib/visibleRefresh.js";
 import { Star, Bot, CalendarClock } from "lucide-react";
@@ -26,6 +27,7 @@ const dur = (s) => (s == null ? "—" : s >= 60 ? `${Math.floor(s / 60)}p${Strin
 export const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 // BỘ LỌC KỲ DÙNG CHUNG cho mọi báo cáo đo lường (Quảng cáo, Website, Fanpage…):
 // Hôm nay · Hôm qua · 7 ngày · 30 ngày · Tháng này · Tháng trước · Tuỳ chọn (từ ngày → đến ngày). So với kỳ liền trước cùng độ dài.
+const ALWAYS = "2000-01-01_2000-01-30"; // danh sách web không theo kỳ
 const shiftIso = (s, n) => { const d = new Date(s + "T00:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 export const PERIODS = [["today", "Hôm nay"], ["yesterday", "Hôm qua"], ["7d", "7 ngày"], ["30d", "30 ngày"], ["month", "Tháng này"], ["lastmonth", "Tháng trước"]];
@@ -56,6 +58,12 @@ export function usePeriod(def) {
   const [p, setP] = useState(() => loadPeriod(def));
   const set = (v) => { setP(v); try { localStorage.setItem(PERIOD_KEY, JSON.stringify({ key: v.key, since: v.since, until: v.until })); } catch { /* bỏ qua */ } };
   return [p, set];
+}
+
+// 25/12: dòng nhỏ báo đang hiện số lần trước, số mới đang về (Website + Fanpage)
+export function StaleNote({ wait, total, unit }) {
+  if (!wait.ids.length) return wait.failed ? <div role="status" className="mt-1.5 text-[11.5px] font-semibold text-amber-600">{wait.failed} {unit} chưa lấy được số mới, đang hiện số lần trước</div> : null;
+  return <div role="status" className="mt-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-sky-600"><Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" />{isFinite(wait.at) ? `Số lúc ${seenLabel(wait.at)}, đang lấy số mới` : "Đang lấy số"} · {total - wait.ids.length}/{total} {unit}</div>;
 }
 
 // value = { key, since, until } · onChange(value mới)
@@ -681,12 +689,13 @@ export default function Web() {
     if (!canView || !ownerId) return;
     // 02/12: KHÔNG xoá cache khi mở trang (trước mỗi lần vào là tải lại toàn bộ) — cache ≤10 phút; nút "Làm mới" mới xoá
     let alive = true; setErr("");
-    listGoogleProps(gen > 0).then((r) => alive && setRaw(r)).catch((e) => alive && setErr(e.message));
+    if (isOwner) { const old = seenGet(`web:${ownerId}:props`, "30d", ALWAYS); if (old) setRaw((r) => r || old.v); }
+    listGoogleProps(gen > 0).then((r) => { if (!alive) return; setRaw(r); if (isOwner) seenSet(`web:${ownerId}:props`, "30d", ALWAYS, r); }).catch((e) => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [canView, member, ownerId, gen]);
+  }, [canView, member, isOwner, ownerId, gen]);
 
   // Chỉ tải web chưa có số cho kỳ này / lần làm mới này (đổi GA4 1 web → chỉ web đó tải lại) — xem lib/webSums.js
-  const S = useSiteSums(sites, R, gen);
+  const S = useSiteSums(sites, R, gen, isOwner ? { uid: ownerId, period: days.key } : null); // chủ: nhớ số lần trước trên máy
   const { get, busy: isBusySite, retry } = S;
 
   const refresh = useCallback(() => { clearWebCache(); lastRef.current = Date.now(); setGen((g) => g + 1); }, []);
@@ -753,6 +762,7 @@ export default function Web() {
           <button type="button" onClick={refresh} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> {anyBusy ? "Đang tải…" : "Làm mới"}</button>
         </div>
         {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="break-words text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
+        <StaleNote wait={S.wait} total={sites?.length || 0} unit="web" />
         {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>
 
