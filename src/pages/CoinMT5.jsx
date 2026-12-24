@@ -15,16 +15,21 @@ import { usePoll } from "../lib/usePoll.js";
 // App ghi dòng 'command' ({stop}) → cầu nối chuyển cho EA. App KHÔNG giao dịch.
 // 21/11/2026: sếp thay QWS_Gop bằng EA Victor V5 nguyên bản (8 mã, 2,72% × hệ số mã, magic 5700–5735). Nhận biết qua status.ea.ea === "Victor V5";
 // lệnh Victor có slot = -1, tên "V5 phá đỉnh XAUUSD"…; thống kê theo mã (sym). Lịch sử QWS cũ (slot 0–5) vẫn còn, tách riêng. Không có trường ea → hiển thị QWS_Gop như cũ.
+// 24/12/2026: sếp thay Victor V5 bằng Bot K (5 mã, 8 kiểu lệnh, magic 5900–5979). Nhận biết qua status.ea.ten === "Bot K" (trường ea.ea vẫn là "Victor V5" cho bản app cũ);
+// lệnh Bot K có slot = -1, tên bắt đầu "K " ("K phá biên XAUUSD"…). Dùng chung khung hiển thị theo mã với Victor; lệnh Victor + QWS cũ gom vào `old`.
 const T = "qws_mt5_bot";
 const SLOTS = ["D vàng", "D BTC", "D ETH", "US500 sốc", "Nikkei sốc", "Russell lệch"];
 const SYMS = ["XAUUSD", "BTCUSD", "ETHUSD", "US500", "JP225", "US2000"];
 const V_SYMS = ["XAUUSD", "XAGUSD", "XTIUSD", "USDJPY", "US500", "USTEC", "JP225", "US2000"];
-const V_NAME = { XAUUSD: "Vàng", XAGUSD: "Bạc", XTIUSD: "Dầu", USDJPY: "Yên Nhật", US500: "S&P 500", USTEC: "Nasdaq", JP225: "Nikkei", US2000: "Russell" };
+const V_NAME = { XAUUSD: "Vàng", XAGUSD: "Bạc", XTIUSD: "Dầu", USDJPY: "Yên Nhật", US500: "S&P 500", USTEC: "Nasdaq", DE40: "DAX Đức", JP225: "Nikkei", US2000: "Russell" };
 // Kết quả Strategy Tester 01/2018 → 11/2026, vốn 1.000$ (mt5-research/reports/von_1000.html, mục 0)
 const BT = { cagr: 25.1, month: 2.03, mdd: 9.4, win: 57.4, perMonth: 6.6, pf: 2.0 };
 // Victor luật gốc 2,72%, vốn 1.000$, 2018 → 20/11/2026 — mô phỏng Python (mt5-research/reports/victor_1k.html mục 01, 04, 05)
 const BT_V = { mdd: 77.2, low: 297, win: 52, perMonth: 55 };
+// Bot K: Strategy Tester MT5 trên chính EA này, vốn 1.000$ — năm 2026 (01/01 → 22/12): 2.912$, 719 lệnh, thắng 37,4%; sụt sâu nhất lấy từ lần chạy 2020–2026
+const BT_K = { mdd: 41, end: 2912, win: 37, perMonth: 61 };
 const isQws = (x) => x.slot >= 0;
+const isKTrade = (x) => !isQws(x) && /^K /.test(x.name || "");
 const START_BAL = 1000;
 const ago = (t) => { if (!t) return "—"; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : m < 2880 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`; };
 const dt = (t) => { if (!t) return "—"; const d = new Date(t); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -58,14 +63,15 @@ const total = (done) => {
   return { n, win: n ? (wins / n) * 100 : null, pnl: done.reduce((s, x) => s + (x.pnl || 0), 0), pf: gl > 0 ? gp / gl : null };
 };
 
-// vSlots (status.ea.slots của Victor V5) → thống kê theo mã cho lệnh Victor (slot < 0); lịch sử QWS cũ gom vào `old`.
-export function mt5Stats(trades = [], vSlots = null) {
+// vSlots (status.ea.slots của Victor V5 / Bot K) → thống kê theo mã cho lệnh của EA đang chạy; lịch sử EA cũ gom vào `old`.
+export function mt5Stats(trades = [], vSlots = null, botK = false) {
   const done = trades.filter((x) => x.closed);
   if (vSlots) {
-    const vic = done.filter((x) => !isQws(x));
+    const mine = botK ? isKTrade : (x) => !isQws(x);
+    const vic = done.filter(mine);
     const syms = vSlots.length ? vSlots.map((s) => s.sym) : V_SYMS;
     const bySlot = syms.map((sym, k) => ({ k, sym, name: V_NAME[sym] || sym, ...grp(vic.filter((x) => x.sym === sym)) }));
-    return { ...total(vic), bySlot, old: total(done.filter(isQws)) };
+    return { ...total(vic), bySlot, old: total(done.filter((x) => !mine(x))) };
   }
   const bySlot = SLOTS.map((name, k) => ({ k, name, ...grp(done.filter((x) => x.slot === k)) }));
   return { ...total(done), bySlot };
@@ -95,22 +101,25 @@ export default function CoinMT5({ active }) {
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 12000); return () => clearTimeout(t); }, [note]);
   const trades = useMemo(() => hist?.trades || [], [hist]);
   const recent = useMemo(() => [...trades].reverse(), [trades]); // 03/12: mới nhất trước, đảo 1 lần (không đảo lại mỗi lần vẽ) // 03/12: giữ cùng mảng giữa các lần vẽ → thống kê/lịch không tính lại vô cớ
-  const isV = st?.ea?.ea === "Victor V5";
+  const isK = st?.ea?.ten === "Bot K" || st?.ea?.ea === "Bot K";
+  const isV = isK || st?.ea?.ea === "Victor V5"; // khung hiển thị theo mã (Victor V5 hoặc Bot K)
+  const btV = isK ? BT_K : BT_V;
   const vSlots = isV ? (st.ea.slots || []) : null;
   const vKey = vSlots ? vSlots.map((s) => s.sym).join(",") : "";
-  const S = useMemo(() => mt5Stats(trades, vSlots), [trades, vKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const S = useMemo(() => mt5Stats(trades, vSlots, isK), [trades, vKey, isK]); // eslint-disable-line react-hooks/exhaustive-deps
   const eq = useMemo(() => (hist?.equity || []).map((p) => ({ t: p.t, eq: p.eq, bal: p.bal })), [hist]);
   const vnd = useUsdVnd();
   // 13/11: lịch lãi/lỗ theo ngày đóng lệnh (t_out, ms), tách theo chiến lược — chỉ ĐỌC lịch sử cầu nối gửi lên.
-  // 21/11: khoá nguồn "q<slot>" cho QWS cũ, "v:<mã>" cho Victor V5.
+  // 21/11: khoá nguồn "q<slot>" cho QWS cũ, "v:<mã>" cho Victor V5, "k:<mã>" cho Bot K.
   const calItems = useMemo(() => trades.filter((x) => x.closed && x.t_out && x.pnl != null).map((x) => {
     const q = isQws(x);
-    return { t: x.t_out < 1e12 ? x.t_out * 1000 : x.t_out, v: +x.pnl, src: q ? `q${x.slot}` : `v:${x.sym}`, label: `${x.side === 1 ? "MUA" : "BÁN"} ${x.sym || (q ? SYMS[x.slot] : "") || ""} · ${q ? `${isV ? "QWS " : ""}${SLOTS[x.slot] || ""}` : x.name || ""}` };
+    return { t: x.t_out < 1e12 ? x.t_out * 1000 : x.t_out, v: +x.pnl, src: q ? `q${x.slot}` : `${isKTrade(x) ? "k" : "v"}:${x.sym}`, label: `${x.side === 1 ? "MUA" : "BÁN"} ${x.sym || (q ? SYMS[x.slot] : "") || ""} · ${q ? `${isV ? "QWS " : ""}${SLOTS[x.slot] || ""}` : x.name || ""}` };
   }), [trades, isV]);
   const calSources = useMemo(() => {
     const vs = [...V_SYMS, ...new Set(trades.filter((x) => !isQws(x) && x.sym && !V_SYMS.includes(x.sym)).map((x) => x.sym))].map((s) => ({ k: `v:${s}`, l: `V5 ${V_NAME[s] || s}` }));
+    const ks = [...new Set(trades.filter(isKTrade).map((x) => x.sym))].map((s) => ({ k: `k:${s}`, l: `K ${V_NAME[s] || s}` }));
     const qs = SLOTS.map((l, k) => ({ k: `q${k}`, l: isV ? `QWS ${l}` : l }));
-    return (isV ? [...vs, ...qs] : [...qs, ...vs]).filter((s) => calItems.some((x) => x.src === s.k));
+    return (isV ? [...ks, ...vs, ...qs] : [...qs, ...vs, ...ks]).filter((s) => calItems.some((x) => x.src === s.k));
   }, [calItems, trades, isV]);
 
   const setStop = async (stop) => {
@@ -128,7 +137,7 @@ export default function CoinMT5({ active }) {
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12.5px] leading-snug text-slate-600">
         <li>Chạy file <b>supabase/SETUP-MT5-BOT.sql</b> (repo quang-workspace) ở Supabase → SQL Editor để tạo bảng <code>qws_mt5_bot</code>.</li>
         <li>Trên máy bàn: bấm <b>C:\mt5-research\bridge\cai-cau-noi.bat</b> (cầu nối tự chạy mỗi khi đăng nhập Windows).</li>
-        <li>MT5 mở sẵn, EA <b>Victor V5</b> (VictorMT5v5_QWS) gắn trên chart, bật Algo Trading. Quay lại đây: trạng thái hiện trong ~30 giây.</li>
+        <li>MT5 mở sẵn, EA <b>Bot K</b> (K\BotK) gắn trên chart, bật Algo Trading. Quay lại đây: trạng thái hiện trong ~30 giây.</li>
       </ol>
     </Card>
   );
@@ -142,7 +151,7 @@ export default function CoinMT5({ active }) {
   const stopped = ea.stop ?? cmd?.stop;
   const spanDays = (g) => (g.length ? Math.max(1, (Date.now() - Math.min(...g.map((x) => x.t_in))) / 864e5) : null);
   const days = spanDays(trades);
-  const vTrades = isV ? trades.filter((x) => !isQws(x)) : trades;
+  const vTrades = isK ? trades.filter(isKTrade) : isV ? trades.filter((x) => !isQws(x)) : trades;
   const rateDays = spanDays(vTrades); // số lệnh/tháng chỉ tính EA đang chạy
   const growth = a.balance ? (a.balance / START_BAL - 1) * 100 : null;
   const open = st.positions || [], pend = st.orders || [];
@@ -155,8 +164,8 @@ export default function CoinMT5({ active }) {
       <Card className="!p-3 sm:!p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Cpu size={18} className="text-indigo-500" />
-          <div className="text-[15px] font-extrabold text-slate-800">{isV ? "EA Victor V5 · MT5" : "EA QWS_Gop · MT5"}</div>
-          {isV && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">{(ea.slots || []).length || 8} mã · {fmtNum(riskBase, 2)}% × hệ số</span>}
+          <div className="text-[15px] font-extrabold text-slate-800">{isK ? "Bot K · MT5" : isV ? "EA Victor V5 · MT5" : "EA QWS_Gop · MT5"}</div>
+          {isV && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">{(ea.slots || []).length || (isK ? 5 : 8)} mã · {isK ? `tối đa ${fmtNum(riskBase, 2)}%/lệnh` : `${fmtNum(riskBase, 2)}% × hệ số`}</span>}
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${online ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{online ? `đang chạy · ${ago(st.ts)}` : st.online === false ? (st.reason || "MT5 không chạy") : `mất liên lạc · ${ago(st.ts)}`}</span>
           {a.demo != null && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${a.demo ? "bg-sky-50 text-sky-700" : "bg-amber-100 text-amber-800"}`}>{a.demo ? "DEMO" : "TIỀN THẬT"} · {a.login} · {a.server}</span>}
           {online && st.algo === false && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">Algo Trading đang TẮT</span>}
@@ -177,12 +186,12 @@ export default function CoinMT5({ active }) {
         <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4 lg:grid-cols-6">
           <Num label="Số dư" v={fmtUsd(a.balance)} sub={`vốn đầu ${fmtUsd(START_BAL, 0)} · ${growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"}`} t={tone(growth)} />
           <Num label="Equity" v={fmtUsd(a.equity)} sub={`lãi/lỗ đang mở ${fmtUsdSigned((a.equity || 0) - (a.balance || 0))}`} t={tone((a.equity || 0) - (a.balance || 0))} />
-          <Num label="Sụt từ đỉnh" v={dd != null ? `${fmtNum(dd, 2)}%` : "—"} sub={`đỉnh ${fmtUsd(peak)} · ${isV ? `kiểm thử từng sụt ${fmtNum(BT_V.mdd, 0)}%` : "giới hạn 10%"}`} t={dd >= (isV ? 20 : 6) ? "text-rose-600" : "text-slate-900"} />
+          <Num label="Sụt từ đỉnh" v={dd != null ? `${fmtNum(dd, 2)}%` : "—"} sub={`đỉnh ${fmtUsd(peak)} · ${isV ? `kiểm thử từng sụt ${fmtNum(btV.mdd, 0)}%` : "giới hạn 10%"}`} t={dd >= (isV ? 20 : 6) ? "text-rose-600" : "text-slate-900"} />
           {isV
-            ? <Num label="Rủi ro / lệnh" v={`${fmtNum(riskBase, 2)}% × hệ số`} sub="không phanh sụt vốn · không trần lệnh mở" />
+            ? <Num label="Rủi ro / lệnh" v={isK ? `tối đa ${fmtNum(riskBase, 2)}%` : `${fmtNum(riskBase, 2)}% × hệ số`} sub={isK ? "tháng lãi đủ 3% thì đánh nhỏ lại" : "không phanh sụt vốn · không trần lệnh mở"} />
             : <Num label="Phanh sụt vốn" v={brakeTxt} sub="6% → ½ · 8% → ¼ · 10% → dừng" t={brake != null && brake < 1 ? "text-amber-600" : "text-slate-900"} />}
           <Num label="Hôm nay" v={fmtUsdSigned(ea.todayPnl)} sub={isV || ea.dailyStop === 0 ? "không dừng theo ngày" : `dừng ngày khi lỗ ${fmtNum(ea.dailyStop ?? 2, 1)}%`} t={tone(ea.todayPnl)} />
-          <Num label={isV ? "Lệnh Victor đã đóng" : "Lệnh đã đóng"} v={S.n} sub={S.n ? `thắng ${fmtNum(S.win, 0)}% · PF ${S.pf != null ? fmtNum(S.pf, 2) : "—"}` : "chưa có"} />
+          <Num label={isK ? "Lệnh Bot K đã đóng" : isV ? "Lệnh Victor đã đóng" : "Lệnh đã đóng"} v={S.n} sub={S.n ? `thắng ${fmtNum(S.win, 0)}% · PF ${S.pf != null ? fmtNum(S.pf, 2) : "—"}` : "chưa có"} />
         </div>
       </Card>
 
@@ -190,7 +199,7 @@ export default function CoinMT5({ active }) {
 
       <Card className="!p-3 sm:!p-4">
         <Title icon={ListChecks} right={<span className="text-[11px] text-slate-400">{open.length} vị thế · {pend.length} lệnh chờ</span>}>Lệnh đang mở</Title>
-        {!open.length && !pend.length ? <div className="py-3 text-center text-[12.5px] text-slate-400">Không có lệnh nào — EA đang chờ tín hiệu (trung bình ~{isV ? BT_V.perMonth : BT.perMonth} lệnh/tháng).</div> : (
+        {!open.length && !pend.length ? <div className="py-3 text-center text-[12.5px] text-slate-400">Không có lệnh nào — EA đang chờ tín hiệu (trung bình ~{isV ? btV.perMonth : BT.perMonth} lệnh/tháng).</div> : (
           <div className="space-y-1.5">
             {open.map((p) => (
               <div key={p.ticket} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-slate-100 px-2.5 py-1.5 text-[12.5px]">
@@ -250,7 +259,7 @@ export default function CoinMT5({ active }) {
                 })}
               </tbody>
             </table>
-            <div className="mt-1 text-[11px] leading-snug text-slate-400">Rủi ro/lệnh = {fmtNum(riskBase, 2)}% số dư × hệ số mã. Tối đa = số lệnh cùng mã được mở cùng lúc.{S.old?.n ? ` Lịch sử QWS_Gop trước 21/11: ${S.old.n} lệnh, ${fmtUsdSigned(S.old.pnl)} — không tính vào bảng này.` : ""}</div>
+            <div className="mt-1 text-[11px] leading-snug text-slate-400">{isK ? `Rủi ro/lệnh = mức cao nhất của mã, tính theo % số dư; lệnh điểm thấp hoặc khi tháng đã đủ lãi thì đánh nhỏ hơn.` : `Rủi ro/lệnh = ${fmtNum(riskBase, 2)}% số dư × hệ số mã.`} Tối đa = số lệnh cùng mã được mở cùng lúc.{S.old?.n ? ` Lịch sử ${isK ? "các bot trước 24/12" : "QWS_Gop trước 21/11"}: ${S.old.n} lệnh, ${fmtUsdSigned(S.old.pnl)} — không tính vào bảng này.` : ""}</div>
           </div>
         ) : <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-[12.5px]">
@@ -273,14 +282,18 @@ export default function CoinMT5({ active }) {
           </table>
         </div>}
         <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4">
-          {isV
+          {isK
+            ? <Num label="Kiểm thử năm 2026" v={`1.000$ → ${fmtNum(BT_K.end, 0)}$`} sub={`Strategy Tester MT5 · 2020–2026 từng sụt ${BT_K.mdd}%`} />
+            : isV
             ? <Num label="Kiểm thử luật gốc 2018–2026" v={`sụt tối đa ${fmtNum(BT_V.mdd, 0)}%`} sub={`1.000$ có lúc còn ${BT_V.low}$ · mô phỏng`} t="text-rose-600" />
             : <Num label="Kiểm thử 2018–2026" v={`+${BT.cagr}%/năm`} sub={`~${fmtNum(BT.month, 1)}%/tháng · sụt tối đa ${fmtNum(BT.mdd, 1)}%`} />}
-          <Num label="Thực tế: tăng trưởng" v={growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"} sub={days ? `sau ${fmtNum(days, 0)} ngày${isV ? " (cả QWS cũ)" : ""}` : "chưa có lệnh"} t={tone(growth)} />
-          <Num label="Thắng" v={S.win != null ? `${fmtNum(S.win, 0)}%` : "—"} sub={`kiểm thử ${fmtNum(isV ? BT_V.win : BT.win, 0)}%`} />
-          <Num label="Số lệnh / tháng" v={rateDays ? fmtNum((S.n / rateDays) * 30.4, 1) : "—"} sub={`kiểm thử ~${isV ? BT_V.perMonth : BT.perMonth}`} />
+          <Num label="Thực tế: tăng trưởng" v={growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"} sub={days ? `sau ${fmtNum(days, 0)} ngày${isK ? " (cả các bot cũ)" : isV ? " (cả QWS cũ)" : ""}` : "chưa có lệnh"} t={tone(growth)} />
+          <Num label="Thắng" v={S.win != null ? `${fmtNum(S.win, 0)}%` : "—"} sub={`kiểm thử ${fmtNum(isV ? btV.win : BT.win, 0)}%`} />
+          <Num label="Số lệnh / tháng" v={rateDays ? fmtNum((S.n / rateDays) * 30.4, 1) : "—"} sub={`kiểm thử ~${isV ? btV.perMonth : BT.perMonth}`} />
         </div>
-        <div className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-500"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-500" />{isV
+        <div className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-500"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-500" />{isK
+          ? "Bot K thắng ít lệnh (khoảng 37%), lãi đến từ một số ít lệnh lớn nên sẽ có chuỗi thua dài. Cần ít nhất 1–2 tháng mới so được với kiểm thử; kết quả thật có thể thấp hơn. Kết quả quá khứ không đảm bảo tương lai."
+          : isV
           ? "Victor vào lệnh dày (~55 lệnh/tháng) nên vài tuần đã có đủ lệnh để so. Số kiểm thử Victor là mô phỏng Python (chưa chạy Strategy Tester); luật gốc không phanh, không dừng ngày nên sụt vốn có thể rất sâu. Kết quả quá khứ không đảm bảo tương lai."
           : "Cần vài tháng (≥ 30–50 lệnh) mới so được với kiểm thử; vài tuần đầu lệch nhiều là bình thường. Kết quả quá khứ không đảm bảo tương lai."}</div>
       </Card>
