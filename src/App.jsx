@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
 import { ConfirmHost } from "./components/ConfirmDialog.jsx";
 import { ToastHost } from "./components/Toast.jsx";
@@ -31,6 +31,14 @@ const PageLoading = () => (
 );
 import { useData } from "./lib/store.jsx";
 import { ROUTE_FEATURE } from "./lib/permissions.js";
+
+export const NotFound = ({ to = "/" }) => (
+  <div className="card mx-auto mt-6 max-w-md text-center">
+    <h1 className="text-lg font-extrabold text-slate-900">Không có trang này</h1>
+    <p className="mt-1 text-sm text-slate-500">Địa chỉ gõ sai hoặc link đã cũ.</p>
+    <Link to={to} replace className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white">Về trang chính</Link>
+  </div>
+);
 
 function firstAllowed(perms) {
   if (perms.includes("dashboard")) return "/";
@@ -93,6 +101,8 @@ export default function App() {
         <Route path="/automation" element={<AutomationAdmin />} />
         <Route path="/2bkin-edit" element={<EditAdmin />} />
         <Route path="/cai-dat" element={<Settings />} />
+        {/* 24/12: địa chỉ gõ sai / link cũ → trước đây trắng trang */}
+        <Route path="*" element={<NotFound to={firstAllowed(perms)} />} />
       </Routes>
       </Suspense>
       </ErrorBoundary>
