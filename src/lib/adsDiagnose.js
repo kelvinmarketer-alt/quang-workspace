@@ -50,8 +50,11 @@ function brandJudge(a) {
 
 // Mốc giá/KQ cho 1 tài khoản
 export const kpiLabel = (kpi) => (kpi?.fromBrand ? "chỉ tiêu đã duyệt" : "KPI anh đặt");
+export const countChanged = (a) => a?.platform === "google" && a.prev?.results >= 5 && a.prev.cpr > 0 && a.totals?.cpr > 0 && Math.max(a.totals.cpr / a.prev.cpr, a.prev.cpr / a.totals.cpr) >= 8;
 export function baselineOf(a, kpi) {
   if (kpi?.cpr > 0) return { value: kpi.cpr, source: "kpi", label: kpiLabel(kpi) };
+  // 24/12: Google mà giá/KQ lệch từ 8 lần so với kỳ trước = đổi cách ĐẾM chuyển đổi (không phải đắt lên thật) → không lấy kỳ trước làm mốc
+  if (countChanged(a)) return a.totals?.results >= 3 && a.totals.cpr ? { value: a.totals.cpr, source: "avg", label: "TB tài khoản kỳ này", changed: true } : null;
   if (a.prev?.results >= 5 && a.prev.cpr) return { value: a.prev.cpr, source: "prev", label: "giá/KQ kỳ trước" };
   if (a.totals?.results >= 3 && a.totals.cpr) return { value: a.totals.cpr, source: "avg", label: "TB tài khoản kỳ này" };
   return null;
@@ -97,7 +100,7 @@ export function diagnose(accounts, { targets = {}, adsResults = [], since, until
     const bl = baselineOf(a, kpi);
     const target = bl?.value || null;
     // Tài khoản: so KPI / kỳ trước. Chỉ có TB chính nó → chưa chấm được (tự so với mình luôn "Đạt")
-    let verdict = bl?.source === "avg" ? { key: "thin", ...VERDICT.thin, label: "Chưa có KPI", reason: "đặt KPI giá/kết quả để chấm tài khoản" } : judge(t, target);
+    let verdict = bl?.source === "avg" ? { key: "thin", ...VERDICT.thin, label: bl.changed ? "Cách đếm đổi" : "Chưa có KPI", reason: bl.changed ? "kỳ trước đếm kết quả kiểu khác nên không so được, đặt KPI để chấm" : "đặt KPI giá/kết quả để chấm tài khoản" } : judge(t, target);
     // Meta có mục tiêu từng chiến dịch: chấm TK theo phần chạy tin nhắn/lead (không lấy tiền chạy tiếp cận/video chia cho tin nhắn)
     const gs = a.goalSummary;
     const kpiBase = kpi.cpr > 0 ? { value: kpi.cpr, label: kpiLabel(kpi) } : null;

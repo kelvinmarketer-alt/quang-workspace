@@ -8,7 +8,9 @@ import { systemFault } from "../src/office/lib/healthText.js";
 import { evalMetric } from "../src/office/lib/kpi.js";
 import { tidyExcerpt } from "../src/lib/library.js";
 import { weightTrend, weightSeries, dayKeyOf } from "../src/lib/health.js";
-import { reportPeriod } from "../src/lib/reports.js";
+import { buildSites } from "../src/lib/webData.js";
+import { diagnose } from "../src/lib/adsDiagnose.js";
+import { reportPeriod, buildBrandRows } from "../src/lib/reports.js";
 
 describe("chỉ tiêu quảng cáo của thương hiệu", () => {
   const B = [{ name: "VĐG", qws_customer_id: "c1" }, { name: "Lina", qws_customer_id: "c2" }], P = [{ id: 1, brand: "VĐG" }, { id: 2, brand: "Lina" }];
@@ -68,6 +70,7 @@ describe("Kho tài liệu: tách chữ dính của tài liệu cũ", () => {
     expect(tidyExcerpt("Đăng TikTok, YouTube, GitHub, iPhone, WordPress mỗi ngày")).toBe("Đăng TikTok, YouTube, GitHub, iPhone, WordPress mỗi ngày");
     expect(tidyExcerpt("NguồnTỔNG HỢP TikTokBài mộtBài hai")).toBe("Nguồn · TỔNG HỢP TikTokBài một · Bài hai");
     expect(tidyExcerpt("Phim 3D, tivi 4K, 09/11/2026Con người")).toBe("Phim 3D, tivi 4K, 09/11/2026Con người");
+    expect(tidyExcerpt("Câu trả lờiBản đồ10 ý chínhNhận thức")).toBe("Câu trả lời · Bản đồ · 10 ý chính · Nhận thức");
     expect(tidyExcerpt(null)).toBe("");
   });
 });
@@ -77,5 +80,33 @@ describe("Sức khoẻ: 1 lần cân không thành xu hướng", () => {
     const now = Date.now(), k = (n) => dayKeyOf(now - n * 864e5);
     expect(weightTrend(weightSeries({ [k(2)]: { weight: 80 } }, 14, now))).toBeNull();
     expect(weightTrend(weightSeries({ [k(6)]: { weight: 80 }, [k(1)]: { weight: 79 } }, 14, now))).not.toBeNull();
+  });
+});
+
+describe("Website: 1 web chỉ 1 dòng", () => {
+  const P = [{ kind: "gsc", prop_id: "https://cth.net.vn/", name: "cth.net.vn" }, { kind: "ga4", prop_id: "1", name: "CTH Việt Nam" }, { kind: "ga4", prop_id: "2", name: "NSTT - Cổng đối tác (doitac)" }];
+  it("GA4 đặt theo tên thương hiệu ghép đúng web; không khớp thì để riêng; sếp chọn không ghép thì thôi", () => {
+    const s = buildSites(P, null).sites;
+    expect(s.length).toBe(2);
+    expect(s.find((x) => x.domain === "cth.net.vn").ga).toBe("1");
+    expect(buildSites(P, null, { gaOverride: { "cth.net.vn": "none" } }).sites.find((x) => x.domain === "cth.net.vn").ga).toBeNull();
+  });
+});
+
+describe("Google đổi cách đếm chuyển đổi", () => {
+  const acc = (cur, prev) => [{ id: "a", name: "PT", platform: "google", group: "conv", totals: { spend: cur * 11, results: 11, cpr: cur }, prev: { spend: prev * 200, results: 200, cpr: prev }, campaigns: [] }];
+  const V = (c, p, targets = {}) => diagnose(acc(c, p), { since: "2026-11-24", until: "2026-12-23", targets }).accounts[0].verdict;
+  it("lệch 100 lần → 'Cách đếm đổi', không kết tội đắt; lệch 2 lần vẫn báo đắt; có KPI thì chấm theo KPI", () => {
+    expect(V(109000, 970).label).toBe("Cách đếm đổi");
+    expect(V(109000, 50000).key).toBe("bad");
+    expect(V(109000, 970, { a: { cpr: 50000 } }).key).toBe("bad");
+  });
+});
+
+describe("Báo cáo: % cạnh 'tiếp cận' là của tiếp cận", () => {
+  it("tin nhắn giảm 82%, tiếp cận giảm 90% → ô Fanpage chỉ nói 90%", () => {
+    const [r] = buildBrandRows({ customers: [{ id: "c1", name: "CTH" }], data: { at: 1, pages: [{ id: "p1", name: "CTH", messages: 18, prevMessages: 100, reach: 1000, prevReach: 10000, verdict: "down" }], ads: [], web: [] }, links: { page: { p1: "c1" } } });
+    expect(Math.round(r.cells.fp.d)).toBe(-90);
+    if (r.cells.fp.t === "b") expect(r.cells.fp.why).toBe("tiếp cận giảm 90%");
   });
 });

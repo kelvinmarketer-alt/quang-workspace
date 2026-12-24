@@ -300,8 +300,9 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     const impr = sumOrNull(webs, "impressions"), prevImpr = sumOrNull(webs, "prevImpressions"), dImpr = pctChange(impr, prevImpr);
     const posW = webs.filter((s) => s.position != null && s.impressions), pos = posW.length ? posW.reduce((a, s) => a + s.position * s.impressions, 0) / sum(posW, "impressions") : null;
     const seoCell = impr == null ? { v: null, t: "n" } : { v: pos != null ? `VT ${pos.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}` : "—", t: dImpr == null ? "w" : dImpr >= -10 ? "g" : dImpr >= -30 ? "w" : "b", d: dImpr, sub: `${formatShort(impr)} hiển thị` };
-    const msgs = sumOrNull(pages, "messages"), prevMsgs = sumOrNull(pages, "prevMessages");
-    const fpCell = !pages.length ? { v: null, t: "n" } : { v: msgs != null ? `${msgs.toLocaleString("vi-VN")} tin` : "—", t: worst(pages.map((p) => WEB_TONE[p.verdict] || "n")), d: pctChange(msgs, prevMsgs), sub: `${formatShort(sum(pages, "reach"))} tiếp cận` };
+    const msgs = sumOrNull(pages, "messages");
+    const dReach = pctChange(sumOrNull(pages, "reach"), sumOrNull(pages, "prevReach")); // 24/12: % đứng cạnh "tiếp cận" phải là của tiếp cận (trước là % tin nhắn)
+    const fpCell = !pages.length ? { v: null, t: "n" } : { v: msgs != null ? `${msgs.toLocaleString("vi-VN")} tin` : "—", t: worst(pages.map((p) => WEB_TONE[p.verdict] || "n")), d: dReach, sub: `${formatShort(sum(pages, "reach"))} tiếp cận` };
     const sent = reportLog[c.id]?.[mk];
     const repCell = { v: sent ? `Đã gửi ${sent.slice(8, 10)}/${sent.slice(5, 7)}` : "Chưa gửi", t: sent ? "g" : "w" };
     // 09/12 (đợt 2): ô ĐỎ phải nói lý do ngay trong ô (trước chỉ có màu, sếp phải đoán)
@@ -309,7 +310,7 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     if (adsCell.t === "b") { const a = (conv.length ? conv : ads).find((x) => ADS_TONE[x.verdict?.key] === "b"); adsCell.why = a?.verdict?.reason || a?.verdict?.label || "giá/KQ vượt mốc"; }
     if (webCell.t === "b") webCell.why = `click Google giảm${pc(webCell.d)}`;
     if (seoCell.t === "b") seoCell.why = `hiển thị Google giảm${pc(dImpr)}`;
-    if (fpCell.t === "b") { const rc = sumOrNull(pages, "reach"), prc = sumOrNull(pages, "prevReach"); fpCell.why = `tiếp cận giảm${pc(pctChange(rc, prc))}`; }
+    if (fpCell.t === "b") fpCell.why = `tiếp cận giảm${pc(dReach)}`;
     const cells = { ads: adsCell, web: webCell, fp: fpCell, seo: seoCell };
     const score = Object.values(cells).reduce((a, x) => a + (x.t === "b" ? 3 : x.t === "w" ? 1 : 0), 0) + late;
     const state = Object.values(cells).some((x) => x.t === "b") || late >= 3 ? "b" : score > 0 ? "w" : Object.values(cells).some((x) => x.t === "g") ? "g" : "n"; // 24/12: "tốt" = MỌI kênh có số đều xanh

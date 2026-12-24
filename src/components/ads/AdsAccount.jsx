@@ -204,11 +204,11 @@ export const V_TONE = { great: "g", good: "g", ok: "g", warn: "w", fatigue: "w",
 export function AdsAnswer({ diag, tot, group, live }) {
   const rows = (diag?.accounts || []).filter((x) => x.spend > 0);
   if (!diag) return <AnswerCard eyebrow="Quảng cáo" title="Đang lấy số quảng cáo…" />;
-  const bad = rows.filter((x) => ["bad", "burn"].includes(x.verdict?.key)), good = rows.filter((x) => ["great", "good", "ok"].includes(x.verdict?.key));
+  const bad = rows.filter((x) => ["bad", "burn"].includes(x.verdict?.key)), good = rows.filter((x) => ["great", "good", "ok"].includes(x.verdict?.key)), mid = rows.filter((x) => x.verdict?.key === "warn");
   const title = group === "conv"
     ? `Chi ${fmtShort(tot.spend)} cho ${int(tot.results)} kết quả, ${bad.length ? `${bad.length} tài khoản vượt mốc giá` : "không tài khoản nào vượt mốc"}`
     : `Chi ${fmtShort(tot.spend)}, tiếp cận ${fmtShort(tot.reach)} người`;
-  const desc = [bad.slice(0, 2).map((x) => `${x.name}${x.verdict.reason ? `: ${x.verdict.reason}` : ""}`).join(" · "), good.length ? `${good.length} tài khoản trong mốc` : null].filter(Boolean).join(" — ");
+  const desc = [bad.slice(0, 2).map((x) => `${x.name}${x.verdict.reason ? `: ${x.verdict.reason}` : ""}`).join(" · "), [good.length && `${good.length} tài khoản trong mốc`, mid.length && `${mid.length} hơi đắt`].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
   return <AnswerCard eyebrow={`Quảng cáo · nhóm ${group === "conv" ? "Chuyển đổi" : "Thương hiệu"}`} title={title} desc={desc} live={live ? "Tự làm mới 5 phút/lần" : null} />;
 }
 export function AdsTodo({ diag, onPick, who = "" }) {

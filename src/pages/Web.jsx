@@ -639,7 +639,7 @@ export function WebAnswer({ sites, get, tot, gscLast, R }) {
     return <AnswerCard eyebrow="Website · Search Console + GA4" title={title} desc={[ga, failed ? "Bấm Thử lại ở thẻ web bị lỗi." : ""].filter(Boolean).join(" — ") || undefined} />;
   }
   const d = (o) => pctChange(o.x.gsc.cur.clicks, o.x.gsc.prev.clicks);
-  const down = L.filter((o) => ["down", "warn"].includes(o.x.verdict?.key) && d(o) != null && d(o) < 0).sort((a, b) => (d(a) ?? 0) - (d(b) ?? 0));
+  const down = L.filter((o) => ["down", "warn"].includes(o.x.verdict?.key) && d(o) != null && d(o) < 0 && o.x.gsc.prev.clicks >= 20).sort((a, b) => (d(a) ?? 0) - (d(b) ?? 0));
   const best = L.filter((o) => o.x.gsc.cur.clicks >= 20 && d(o) > 10).sort((a, b) => d(b) - d(a))[0];
   const dt = pctChange(tot.clicks, tot.pClicks);
   const title = `${int(tot.clicks)} click Google${dt != null ? ` (${dt >= 0 ? "+" : "−"}${int(Math.abs(dt))}%)` : ""}, ${down.length ? `${down.length} web đang giảm` : "không web nào giảm click"}`;

@@ -261,7 +261,7 @@ export default function Dashboard() {
     health: (c) => (
       <div key="health" className={`card p-4 ${mdPair ? "" : "md:col-span-2"} lg:col-span-8 ${c}`}>
         {ownerUi ? <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="text-[12px] font-semibold text-slate-400">5/{health.length}</span> : null}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="text-[12px] font-semibold text-slate-400">· {health.length}</span> : null}
             <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}

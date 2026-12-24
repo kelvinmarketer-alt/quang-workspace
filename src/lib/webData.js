@@ -150,6 +150,14 @@ export function buildSites(props, conn, { hidden = [], gaOverride = {} } = {}) {
       : free.find((g) => domainOf(g.name) === s.domain) || free.find((g) => !/\./.test(domainOf(g.name)) && domainOf(g.name) === bare(s.domain));
     if (hit) { s.ga = hit.prop_id; s.gaName = hit.name; used.add(hit.prop_id); }
   }
+  // 24/12: property đặt theo tên thương hiệu ("CTH Việt Nam" ↔ cth.net.vn): ghép khi TỪ ĐẦU trùng tên miền và chỉ có đúng 1 web khớp, tránh 1 web hiện 2 dòng
+  const first = (n) => String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)[0] || "";
+  for (const g of ga) {
+    const w = first(g.name);
+    if (used.has(g.prop_id) || /\./.test(g.name) || w.length < 3) continue;
+    const c = [...map.values()].filter((s) => s.domain.split(".")[0] === w);
+    if (c.length === 1 && !c[0].ga && !gaOverride[c[0].domain]) { c[0].ga = g.prop_id; c[0].gaName = g.name; used.add(g.prop_id); }
+  }
   // Property GA4 không ghép được web GSC nào → dòng riêng (chỉ GA)
   for (const g of ga) if (!used.has(g.prop_id)) { const d = domainOf(g.name) || g.name; if (!map.has(d)) map.set(d, { domain: d, gsc: null, ga: g.prop_id, gaName: g.name }); }
   const all = [...map.values()].sort((a, b) => a.domain.localeCompare(b.domain));

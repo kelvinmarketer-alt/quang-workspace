@@ -104,7 +104,7 @@ export function tidyExcerpt(text) {
   const keep = [], s = String(text || "").replace(CAMEL, (m) => `\uE000${keep.push(m) - 1}\uE001`);
   const glued = /([\p{Ll}?!…])(?=\p{Lu})|(\d)(?=\p{Lu}\p{Ll})/gu; // số chỉ tính khi sau nó là đầu câu ("2026Con người"), không đụng 3D, 4K
   if ((s.match(glued) || []).length < 2) return String(text || "");
-  return s.replace(glued, "$1$2 · ").replace(/\uE000(\d+)\uE001/g, (_, i) => keep[Number(i)]);
+  return s.replace(glued, "$1$2 · ").replace(/(\p{Ll}{2})(?=\d{1,2} \p{Ll})/gu, (m) => (/km$/.test(m) ? m : `${m} · `)).replace(/\uE000(\d+)\uE001/g, (_, i) => keep[Number(i)]);
 }
 
 // ───────────────────────── Cây thư mục ─────────────────────────

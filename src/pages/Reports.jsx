@@ -25,17 +25,18 @@ const DOT = { g: "bg-emerald-500", w: "bg-amber-400", b: "bg-rose-500", n: "bg-s
 const STATE = { g: ["emerald", "Đang tốt"], w: ["amber", "Cần theo dõi"], b: ["rose", "Cần xử lý"], n: ["slate", "Chưa có số"] };
 const CAT = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
 const PJ = { doing: ["amber", "Đang làm"], done: ["emerald", "Hoàn thành"], paused: ["sky", "Tạm dừng"], cancel: ["rose", "Đã huỷ"] };
-const pct = (d) => (d == null ? "" : `${d >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(d))}%`);
+const pct = (d) => (d == null ? "" : Math.round(d) === 0 ? "không đổi" : `${d >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(d))}%`);
 
 
 function CellPill({ x, loading }) {
   if (loading && x.v == null) return <span className="inline-block h-5 w-16 animate-pulse rounded-full bg-slate-100" />;
   if (x.v == null) return <span className="text-slate-300">—</span>;
+  const d = /%$/.test(x.why || "") ? null : x.d; // lý do đã ghi % thì không lặp lại ở dòng dưới
   return (
     <div className="grid gap-0.5">
       <span className={`inline-flex w-fit items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-bold ${TONE[x.t]}`}>{x.v}</span>
       {x.why && <span className="max-w-[11rem] text-[11px] font-semibold leading-snug text-rose-600">{x.why}</span>}
-      {(x.sub || x.d != null) && <span className="whitespace-nowrap text-[11px] text-slate-400">{x.sub}{x.sub && x.d != null ? " · " : ""}{x.d != null && <b className={x.d >= 0 ? "text-emerald-600" : "text-rose-500"}>{pct(x.d)}</b>}</span>}
+      {(x.sub || d != null) && <span className="whitespace-nowrap text-[11px] text-slate-400">{x.sub}{x.sub && d != null ? " · " : ""}{d != null && <b className={Math.round(d) === 0 ? "text-slate-400" : d > 0 ? "text-emerald-600" : "text-rose-500"}>{pct(d)}</b>}</span>}
     </div>
   );
 }
@@ -217,10 +218,10 @@ function MatrixAnswer({ list, loading, miss, errors = [] }) {
   // 01/11: kênh lỗi → nói rõ, KHÔNG báo "mọi thứ đạt" (trước mất mạng là ra "Cả 10 thương hiệu không có kênh nào dưới chỉ tiêu")
   const failed = errors.map((e) => String(e).split(":")[0]).filter(Boolean);
   if (failed.length) return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={`Chưa lấy được số ${failed.join(", ").toLowerCase()} — bấm Làm mới`} desc="Kênh lỗi đang để trống, đừng đọc là 'tốt'. Thường do mạng chập chờn hoặc trang tải lại giữa chừng." />;
-  const bad = list.filter((r) => r.state === "b"), good = list.filter((r) => r.state === "g");
+  const bad = list.filter((r) => r.state === "b"), good = list.filter((r) => r.state === "g"), watch = list.filter((r) => r.state === "w").length;
   const why = (r) => Object.entries(r.cells).filter(([, x]) => x.t === "b").map(([k]) => CH[k]).join(", ");
   const desc = [bad.slice(0, 2).map((r) => `${r.name} tụt ${why(r) || "nhiều việc trễ"}`).join(" · "), miss.length ? `${miss.length} job chưa gắn đo lường` : null].filter(Boolean).join(" · ");
-  return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${good.length} đang tốt` : `Cả ${list.length} thương hiệu không có kênh nào cần xử lý`} desc={desc} live="Tự lấy số mới mỗi giờ" />;
+  return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${watch ? `${watch} cần theo dõi, ` : ""}${good.length} đang tốt` : `Cả ${list.length} thương hiệu không có kênh nào cần xử lý`} desc={desc} live="Tự lấy số mới mỗi giờ" />;
 }
 function Tile({ label, value, sub, tone = "text-slate-900" }) {
   return (
