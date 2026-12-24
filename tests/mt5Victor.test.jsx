@@ -1,6 +1,6 @@
 // 21/11/2026: tab "EA MT5" khi EA demo là Victor V5 (8 mã, 2,72% × hệ số, lệnh slot = -1). Dữ liệu giả, không gọi mạng.
 import { describe, it, expect, vi, afterEach, afterAll } from "vitest";
-import { render, screen, cleanup, act } from "@testing-library/react";
+import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 
 const now = Date.now();
 const MA = ["XAUUSD", "XAGUSD", "XTIUSD", "USDJPY", "US500", "USTEC", "JP225", "US2000"];
@@ -21,8 +21,9 @@ const ROWS = [
 ];
 vi.mock("../src/lib/supabase.js", () => ({
   WORKSPACE_TABLE: "qws_workspaces",
-  supabase: { from: () => ({ select: async () => ({ data: ROWS, error: null }) }) },
+  supabase: { from: () => ({ select: () => ({ in: async () => ({ data: ROWS, error: null }), eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) },
 }));
+vi.mock("../src/components/coinbot/LiveProChart.jsx", () => ({ default: ({ coin }) => <div>biểu đồ {coin}</div> })); // biểu đồ thật cần canvas
 vi.mock("../src/lib/store.jsx", () => ({ useData: () => ({ isOwner: true }), DataProvider: ({ children }) => children }));
 
 afterEach(cleanup);
@@ -44,12 +45,13 @@ describe("EA MT5 — Victor V5", () => {
     await act(async () => { await new Promise((ok) => setTimeout(ok, 30)); });
     expect(screen.getByText(/EA Victor V5 · MT5/)).toBeTruthy();
     expect(screen.queryByText(/EA QWS_Gop · MT5/)).toBeNull();
-    expect(screen.getByText(/8 mã · 2,72% × hệ số/)).toBeTruthy();
-    expect(screen.getByText("Từng mã & so với kiểm thử")).toBeTruthy();
+    expect(screen.getByText(/Rủi ro 2,72% × hệ số/)).toBeTruthy();
+    expect(screen.getByText(/bot theo dõi 8 mã/)).toBeTruthy();
     for (const m of ["XAGUSD", "XTIUSD", "USDJPY", "USTEC", "US2000"]) expect(screen.getAllByText(m).length).toBeGreaterThan(0);
     expect(screen.getAllByText("V5 phá đỉnh XAUUSD").length).toBeGreaterThan(0);
     expect(screen.queryByText(/dừng ngày khi lỗ/)).toBeNull();
     expect(screen.queryByText(/Phanh sụt vốn/)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: /Theo mã \(8\)/ }));
     expect(screen.getByText(/Lịch sử QWS_Gop trước 21\/11: 1 lệnh/)).toBeTruthy();
   });
 });

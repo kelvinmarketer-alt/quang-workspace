@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Cpu, Square, Play, Loader2, RefreshCw, Server, ListChecks, BarChart3, GitCompare, ScrollText, ChevronDown, ShieldAlert } from "lucide-react";
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
-import { Card } from "../components/ui.jsx";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Square, Play, Loader2, RefreshCw, Server, ScrollText, ChevronDown, ShieldAlert, Radio, Activity, ListChecks } from "lucide-react";
+import { Badge, Card } from "../components/ui.jsx";
 import { supabase } from "../lib/supabase.js";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { useData } from "../lib/store.jsx";
 import { fmtUsd, fmtUsdSigned, fmtPx, fmtNum } from "../lib/format.js";
-import PnlCalendar from "../components/PnlCalendar.jsx";
-import { useUsdVnd } from "../lib/coinShared.js";
+import { Fold } from "../components/Fold.jsx";
+import ForexBoard from "../components/coinbot/ForexBoard.jsx";
+import ForexResults from "../components/coinbot/ForexResults.jsx";
+import { monthLabel, monthOf, useUsdVnd } from "../lib/coinShared.js";
+import { outcomeOf } from "../lib/liveStats.js";
+import { useMt5Feed } from "../lib/mt5Source.js";
+import { V_NAME, howVi, isKTrade, isQws, toOpen, toPending, toTrade, utcHistory, utcStatus } from "../lib/mt5Bot.js";
 import { usePoll } from "../lib/usePoll.js";
 
 // 07/11/2026 — Tab "EA MT5" (chỉ chủ): theo dõi EA QWS_Gop chạy trong MT5 trên máy bàn (tài khoản demo IC Markets).
@@ -18,20 +22,18 @@ import { usePoll } from "../lib/usePoll.js";
 // 24/12/2026: sếp thay Victor V5 bằng Bot K (5 mã, 8 kiểu lệnh, magic 5900–5979). Nhận biết qua status.ea.ten === "Bot K" (trường ea.ea vẫn là "Victor V5" cho bản app cũ);
 // 24/12/2026 (sáng): bot chung "Bot K + BTC 1%" (K\BotK_BTC1): thêm BTCUSD, 11 kiểu lệnh, magic 5980–5990, lãi tháng K và BTC tính riêng; status.ea.ten = "Bot K + BTC 1%".
 // 24/12/2026 (11:19): thay bằng bản cân bằng (K\BotK_BTC_v4), cùng mã và magic; status.ea.ten = "Bot K + BTC 1% (cân bằng)".
+// 24/12/2026 (chiều): sếp muốn bố cục giống tab Bot Coin → đầu trang · 4 ô số · dòng tóm tắt · bảng tín hiệu · biểu đồ · lệnh đang mở · hoạt động · kết quả (4 tab) · luật + nhật ký.
 // lệnh Bot K có slot = -1, tên bắt đầu "K " ("K phá biên XAUUSD"…). Dùng chung khung hiển thị theo mã với Victor; lệnh Victor + QWS cũ gom vào `old`.
 const T = "qws_mt5_bot";
 const SLOTS = ["D vàng", "D BTC", "D ETH", "US500 sốc", "Nikkei sốc", "Russell lệch"];
 const SYMS = ["XAUUSD", "BTCUSD", "ETHUSD", "US500", "JP225", "US2000"];
 const V_SYMS = ["XAUUSD", "XAGUSD", "XTIUSD", "USDJPY", "US500", "USTEC", "JP225", "US2000"];
-const V_NAME = { XAUUSD: "Vàng", XAGUSD: "Bạc", XTIUSD: "Dầu", USDJPY: "Yên Nhật", US500: "S&P 500", USTEC: "Nasdaq", DE40: "DAX Đức", BTCUSD: "Bitcoin", JP225: "Nikkei", US2000: "Russell" };
 // Kết quả Strategy Tester 01/2018 → 11/2026, vốn 1.000$ (mt5-research/reports/von_1000.html, mục 0)
 const BT = { cagr: 25.1, month: 2.03, mdd: 9.4, win: 57.4, perMonth: 6.6, pf: 2.0 };
 // Victor luật gốc 2,72%, vốn 1.000$, 2018 → 20/11/2026 — mô phỏng Python (mt5-research/reports/victor_1k.html mục 01, 04, 05)
 const BT_V = { mdd: 77.2, low: 297, win: 52, perMonth: 55 };
 // Bot K + BTC 1% (cân bằng): Strategy Tester MT5 trên chính EA này, vốn 1.000$ — năm 2026 (01/01 → 22/12): 5.181$, 1.088 lệnh, thắng 39,1%; sụt sâu nhất lấy từ lần chạy 2020–2026
 const BT_K = { mdd: 32, end: 5181, win: 39, perMonth: 91 };
-const isQws = (x) => x.slot >= 0;
-const isKTrade = (x) => !isQws(x) && /^K /.test(x.name || "");
 const START_BAL = 1000;
 const ago = (t) => { if (!t) return "—"; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : m < 2880 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`; };
 const dt = (t) => { if (!t) return "—"; const d = new Date(t); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -46,7 +48,7 @@ async function writeCmd(patch) {
   for (let i = 0; i < 4; i++) {
     const cur = await supabase.from(T).select("data,updated_at").eq("id", "command").maybeSingle();
     if (cur.error) return { error: cur.error };
-    const row = { data: { ...(cur.data?.data || {}), ...patch, at: Date.now() }, updated_at: new Date().toISOString() };
+    const row = { data: { ...(cur.data?.data || {}), ...(typeof patch === "function" ? patch(cur.data?.data || {}) : patch), at: Date.now() }, updated_at: new Date().toISOString() };
     if (!cur.data) {
       const r = await supabase.from(T).insert({ id: "command", ...row });
       if (!r.error || !/duplicate|conflict/i.test(r.error.message || "")) return r;
@@ -82,27 +84,26 @@ export function mt5Stats(trades = [], vSlots = null, botK = false) {
 export default function CoinMT5({ active }) {
   const { isOwner } = useData();
   const [st, setSt] = useState(null), [hist, setHist] = useState(null), [cmd, setCmd] = useState(null);
-  const [missing, setMissing] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [showLog, setShowLog] = useState(false), [loaded, setLoaded] = useState(false);
-  // 03/12: giờ app đọc lần gần nhất + đang đọc (nút Làm mới quay) · lịch sử lệnh hiện 60 rồi "Xem thêm" (trước cắt im lặng ở 60)
-  const [loadedAt, setLoadedAt] = useState(0), [loading, setLoading] = useState(false), [showN, setShowN] = useState(60);
+  const [missing, setMissing] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [note, setNote] = useState(""), [loaded, setLoaded] = useState(false), [openPos, setOpenPos] = useState({});
+  // 03/12: giờ app đọc lần gần nhất + đang đọc (nút Làm mới quay)
+  const [loadedAt, setLoadedAt] = useState(0), [loading, setLoading] = useState(false);
   // 03/12: usePoll — ẩn tab không gọi, hiện lại gọi bù ngay; ok() = false khi đã có lượt mới hơn → bỏ phản hồi cũ về muộn
   const loadSeq = useRef(0);
   const load = async (ok = () => true) => {
     const me = ++loadSeq.current; setLoading(true);
     try {
-      const { data, error } = await supabase.from(T).select("id,data,updated_at");
+      const { data, error } = await supabase.from(T).select("id,data,updated_at").in("id", ["status", "history", "command"]); // 24/12: chỉ 3 hàng này — trước đọc cả bảng, kèm toàn bộ nến MT5, 20 giây/lần
       if (!ok()) return;
       if (error) { if (/qws_mt5_bot|relation|does not exist|schema cache/i.test(error.message)) setMissing(true); else setErr(error.message); return; }
       setMissing(false); setErr("");
       const row = (id) => (data || []).find((r) => r.id === id)?.data || null;
-      setSt(row("status")); setHist(row("history")); setCmd(row("command")); setLoaded(true); setLoadedAt(Date.now());
+      setSt(utcStatus(row("status"))); setHist(utcHistory(row("history"))); setCmd(row("command")); setLoaded(true); setLoadedAt(Date.now());
     } catch (e) { if (ok()) setErr(e.message || String(e)); }
     finally { if (me === loadSeq.current) setLoading(false); } // 03/12: lượt MỚI NHẤT xong là tắt vòng quay (kể cả khi đã ngừng đọc định kỳ)
   };
   const reload = usePoll(load, 20000, !!active);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(""), 12000); return () => clearTimeout(t); }, [note]);
   const trades = useMemo(() => hist?.trades || [], [hist]);
-  const recent = useMemo(() => [...trades].reverse(), [trades]); // 03/12: mới nhất trước, đảo 1 lần (không đảo lại mỗi lần vẽ) // 03/12: giữ cùng mảng giữa các lần vẽ → thống kê/lịch không tính lại vô cớ
   const isK = /^Bot K/.test(st?.ea?.ten || "") || st?.ea?.ea === "Bot K";
   const isV = isK || st?.ea?.ea === "Victor V5"; // khung hiển thị theo mã (Victor V5 hoặc Bot K)
   const btV = isK ? BT_K : BT_V;
@@ -111,18 +112,28 @@ export default function CoinMT5({ active }) {
   const S = useMemo(() => mt5Stats(trades, vSlots, isK), [trades, vKey, isK]); // eslint-disable-line react-hooks/exhaustive-deps
   const eq = useMemo(() => (hist?.equity || []).map((p) => ({ t: p.t, eq: p.eq, bal: p.bal })), [hist]);
   const vnd = useUsdVnd();
-  // 13/11: lịch lãi/lỗ theo ngày đóng lệnh (t_out, ms), tách theo chiến lược — chỉ ĐỌC lịch sử cầu nối gửi lên.
-  // 21/11: khoá nguồn "q<slot>" cho QWS cũ, "v:<mã>" cho Victor V5, "k:<mã>" cho Bot K.
-  const calItems = useMemo(() => trades.filter((x) => x.closed && x.t_out && x.pnl != null).map((x) => {
-    const q = isQws(x);
-    return { t: x.t_out < 1e12 ? x.t_out * 1000 : x.t_out, v: +x.pnl, src: q ? `q${x.slot}` : `${isKTrade(x) ? "k" : "v"}:${x.sym}`, label: `${x.side === 1 ? "MUA" : "BÁN"} ${x.sym || (q ? SYMS[x.slot] : "") || ""} · ${q ? `${isV ? "QWS " : ""}${SLOTS[x.slot] || ""}` : x.name || ""}` };
-  }), [trades, isV]);
-  const calSources = useMemo(() => {
-    const vs = [...V_SYMS, ...new Set(trades.filter((x) => !isQws(x) && x.sym && !V_SYMS.includes(x.sym)).map((x) => x.sym))].map((s) => ({ k: `v:${s}`, l: `V5 ${V_NAME[s] || s}` }));
-    const ks = [...new Set(trades.filter(isKTrade).map((x) => x.sym))].map((s) => ({ k: `k:${s}`, l: `K ${V_NAME[s] || s}` }));
-    const qs = SLOTS.map((l, k) => ({ k: `q${k}`, l: isV ? `QWS ${l}` : l }));
-    return (isV ? [...ks, ...vs, ...qs] : [...qs, ...vs, ...ks]).filter((s) => calItems.some((x) => x.src === s.k));
-  }, [calItems, trades, isV]);
+  // Lệnh của bot đang chạy / các bot trước, dạng chung của app
+  const mineF = isK ? isKTrade : isV ? (x) => !isQws(x) : () => true;
+  const mine = useMemo(() => trades.filter(mineF).map(toTrade), [trades, isK, isV]); // eslint-disable-line react-hooks/exhaustive-deps
+  const old = useMemo(() => trades.filter((x) => !mineF(x)).map(toTrade), [trades, isK, isV]); // eslint-disable-line react-hooks/exhaustive-deps
+  const done = useMemo(() => mine.filter((t) => t.exitAt != null), [mine]);
+  const openT = useMemo(() => (st?.positions || []).map(toOpen), [st]), pendT = useMemo(() => (st?.orders || []).map(toPending), [st]);
+  // Khoá nguồn cho lịch: "q<slot>" cho QWS cũ, "v:<mã>" cho Victor V5, "k:<mã>" cho Bot K.
+  const srcOf = useCallback((t) => {
+    if (t.slot >= 0) return { k: `q${t.slot}`, l: isV ? `QWS ${SLOTS[t.slot]}` : SLOTS[t.slot] };
+    const k = /^K /.test(t.setup);
+    return { k: `${k ? "k" : "v"}:${t.coin}`, l: `${k ? "K" : "V5"} ${V_NAME[t.coin] || t.coin}` };
+  }, [isV]);
+  // Giá từ cầu nối (6 giây/lần). Mã bot đánh mà cầu nối chưa tải (vd DE40) → xin thêm 1 lần, cầu nối tự nhận trong ~30 giây
+  const feed = useMt5Feed(!!active && !!st);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!active || !isOwner || asked.current || !feed.online || !vKey) return;
+    const need = vKey.split(",").filter((x) => !feed.ok.includes(x) && !feed.missing.includes(x));
+    if (!need.length) return;
+    asked.current = true;
+    writeCmd((c) => ({ watch: [...new Set([...(Array.isArray(c.watch) ? c.watch : []), ...need])].slice(-30) })).then((x) => { if (x?.error) asked.current = false; }, () => { asked.current = false; });
+  }, [active, isOwner, feed.online, feed.ts, vKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setStop = async (stop) => {
     const ok = await ask(stop ? "Dừng EA MT5?\nEA huỷ lệnh CHỜ và không mở lệnh mới. Vị thế đang mở vẫn giữ nguyên SL/TP." : "Cho EA MT5 chạy lại?\nEA tiếp tục vào lệnh theo tín hiệu mới.", { ok: stop ? "Dừng EA" : "Chạy lại", danger: stop });
@@ -161,86 +172,18 @@ export default function CoinMT5({ active }) {
   const brakeTxt = brake == null ? "—" : brake >= 1 ? "không phanh" : brake <= 0 ? "DỪNG 30 ngày" : `rủi ro ×${fmtNum(brake, 2)}`;
   const riskBase = ea.riskBase ?? 2.72;
 
-  return (
-    <div className="space-y-3">
-      <Card className="!p-3 sm:!p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Cpu size={18} className="text-indigo-500" />
-          <div className="text-[15px] font-extrabold text-slate-800">{isK ? `${st.ea.ten || "Bot K"} · MT5` : isV ? "EA Victor V5 · MT5" : "EA QWS_Gop · MT5"}</div>
-          {isV && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">{(ea.slots || []).length || (isK ? 5 : 8)} mã · {isK ? `tối đa ${fmtNum(riskBase, 2)}%/lệnh` : `${fmtNum(riskBase, 2)}% × hệ số`}</span>}
-          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${online ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{online ? `đang chạy · ${ago(st.ts)}` : st.online === false ? (st.reason || "MT5 không chạy") : `mất liên lạc · ${ago(st.ts)}`}</span>
-          {a.demo != null && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${a.demo ? "bg-sky-50 text-sky-700" : "bg-amber-100 text-amber-800"}`}>{a.demo ? "DEMO" : "TIỀN THẬT"} · {a.login} · {a.server}</span>}
-          {online && st.algo === false && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">Algo Trading đang TẮT</span>}
-          {online && !eaFresh && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">EA không báo trạng thái ({st.eaAgeS != null ? `${Math.round(st.eaAgeS / 60)} phút` : "chưa có"}) — EA có thể chưa gắn chart</span>}
-          {stopped && <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-700">ĐANG DỪNG từ app</span>}
-          <div className="ml-auto flex items-center gap-1.5">
-            <span className="text-[11px] text-slate-400">đọc lúc {loadedAt ? new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}</span>
-            <button onClick={reload} aria-label="Làm mới trạng thái EA" title="Làm mới" className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-200 text-slate-500"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
-          {isOwner && <div className="flex gap-1.5">
-            {stopped
-              ? <button disabled={busy} onClick={() => setStop(false)} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12px] font-extrabold text-white disabled:opacity-50"><Play size={14} /> Chạy lại</button>
-              : <button disabled={busy} onClick={() => setStop(true)} className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-extrabold text-white disabled:opacity-50"><Square size={14} /> Dừng EA</button>}
-          </div>}
-          </div>
-        </div>
-        {note && <div className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] font-bold text-emerald-700">{note}</div>}
-        {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] font-bold text-rose-700"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện số lần trước</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
-        <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4 lg:grid-cols-6">
-          <Num label="Số dư" v={fmtUsd(a.balance)} sub={`vốn đầu ${fmtUsd(START_BAL, 0)} · ${growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"}`} t={tone(growth)} />
-          <Num label="Equity" v={fmtUsd(a.equity)} sub={`lãi/lỗ đang mở ${fmtUsdSigned((a.equity || 0) - (a.balance || 0))}`} t={tone((a.equity || 0) - (a.balance || 0))} />
-          <Num label="Sụt từ đỉnh" v={dd != null ? `${fmtNum(dd, 2)}%` : "—"} sub={`đỉnh ${fmtUsd(peak)} · ${isV ? `kiểm thử từng sụt ${fmtNum(btV.mdd, 0)}%` : "giới hạn 10%"}`} t={dd >= (isV ? 20 : 6) ? "text-rose-600" : "text-slate-900"} />
-          {isV
-            ? <Num label="Rủi ro / lệnh" v={isK ? `tối đa ${fmtNum(riskBase, 2)}%` : `${fmtNum(riskBase, 2)}% × hệ số`} sub={isK ? "BTC gốc 1% · tháng lãi đủ mốc (K 3%, BTC 2%) thì đánh nhỏ lại · tháng lỗ 25% thì ngừng vào lệnh mới" : "không phanh sụt vốn · không trần lệnh mở"} />
-            : <Num label="Phanh sụt vốn" v={brakeTxt} sub="6% → ½ · 8% → ¼ · 10% → dừng" t={brake != null && brake < 1 ? "text-amber-600" : "text-slate-900"} />}
-          <Num label="Hôm nay" v={fmtUsdSigned(ea.todayPnl)} sub={isV || ea.dailyStop === 0 ? "không dừng theo ngày" : `dừng ngày khi lỗ ${fmtNum(ea.dailyStop ?? 2, 1)}%`} t={tone(ea.todayPnl)} />
-          <Num label={isK ? "Lệnh K + BTC đã đóng" : isV ? "Lệnh Victor đã đóng" : "Lệnh đã đóng"} v={S.n} sub={S.n ? `thắng ${fmtNum(S.win, 0)}% · PF ${S.pf != null ? fmtNum(S.pf, 2) : "—"}` : "chưa có"} />
-        </div>
-      </Card>
-
-      <PnlCalendar title="Lịch lãi/lỗ Forex MT5" items={calItems} sources={calSources} rate={vnd} note="Tài khoản demo IC Markets. Tính theo ngày ĐÓNG lệnh (giờ VN). Bấm 1 ngày để xem từng lệnh." />
-
-      <Card className="!p-3 sm:!p-4">
-        <Title icon={ListChecks} right={<span className="text-[11px] text-slate-400">{open.length} vị thế · {pend.length} lệnh chờ</span>}>Lệnh đang mở</Title>
-        {!open.length && !pend.length ? <div className="py-3 text-center text-[12.5px] text-slate-400">Không có lệnh nào — EA đang chờ tín hiệu (trung bình ~{isV ? btV.perMonth : BT.perMonth} lệnh/tháng).</div> : (
-          <div className="space-y-1.5">
-            {open.map((p) => (
-              <div key={p.ticket} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-slate-100 px-2.5 py-1.5 text-[12.5px]">
-                {side(p.side)}<b>{p.sym}</b><span className="text-slate-400">{p.name}</span><span className="tabular-nums">{fmtNum(p.vol, 2)} lot @ {fmtPx(p.open)}</span>
-                <span className="tabular-nums text-slate-400">SL {fmtPx(p.sl)}{p.tp ? ` · TP ${fmtPx(p.tp)}` : ""}</span>
-                <span className={`ml-auto font-extrabold tabular-nums ${tone(p.pnl)}`}>{fmtUsdSigned(p.pnl)}{p.risk ? ` (${fmtR(p.pnl / p.risk)})` : ""}</span>
-                <span className="w-full text-[11px] text-slate-400">mở {dt(p.t)} · giá {fmtPx(p.cur)}{p.risk ? ` · rủi ro ${fmtUsd(p.risk)}` : ""}</span>
-              </div>
-            ))}
-            {pend.map((o) => (
-              <div key={o.ticket} className="flex flex-wrap items-center gap-x-2 rounded-lg border border-dashed border-slate-200 px-2.5 py-1.5 text-[12.5px]">
-                {side(o.side)}<b>{o.sym}</b><span className="text-slate-400">{o.name} · lệnh chờ</span><span className="tabular-nums">{fmtNum(o.vol, 2)} lot @ {fmtPx(o.price)}</span>
-                <span className="ml-auto text-[11px] text-slate-400">SL {fmtPx(o.sl)} · đặt {dt(o.t)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <Card className="!p-3 sm:!p-4">
-        <Title icon={BarChart3}>Đường vốn</Title>
-        {eq.length < 2 ? <div className="py-3 text-center text-[12.5px] text-slate-400">Cầu nối lưu số dư mỗi 15 phút — đường vốn hiện khi có đủ điểm.</div> : (
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={eq} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(t) => dt(t).slice(0, 5)} tick={{ fontSize: 11 }} />
-                <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} width={52} tickFormatter={(v) => `$${fmtNum(v, 0)}`} />
-                <Tooltip labelFormatter={(t) => dt(t)} formatter={(v, n) => [fmtUsd(v), n === "eq" ? "Equity" : "Số dư"]} />
-                <Line type="monotone" dataKey="bal" stroke="#6366f1" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="eq" stroke="#94a3b8" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </Card>
-
-      <Card className="!p-3 sm:!p-4">
-        <Title icon={GitCompare}>{isV ? "Từng mã & so với kiểm thử" : "Từng ngăn & so với kiểm thử"}</Title>
+  const syms = vSlots ? S.bySlot.map((x) => x.sym) : [...SYMS];
+  const px = {}; for (const x of new Set([...syms, ...open.map((p) => p.sym)])) { const q = feed.online ? feed.q?.q?.[x]?.bid : null; px[x] = q ?? open.find((p) => p.sym === x)?.cur ?? null; }
+  const botName = isK ? st.ea.ten || "Bot K" : isV ? "EA Victor V5" : "EA QWS_Gop";
+  const month = monthOf(Date.now()), monthT = done.filter((t) => monthOf(t.exitAt) === month), monthWin = monthT.filter((t) => outcomeOf(t) === 1).length;
+  const lastT = done.reduce((m, t) => (!m || t.exitAt > m.exitAt ? t : m), null);
+  const lastE = [...openT, ...mine].reduce((m, t) => (t.entryAt && (!m || t.entryAt > m.entryAt) ? t : m), null);
+  const up = (a.equity || 0) - (a.balance || 0), perM = isV ? btV.perMonth : BT.perMonth;
+  const feedOff = feed.loaded && !feed.online;
+  // Hoạt động gần đây: ghép từ lệnh đang mở, lệnh chờ và lịch sử (cầu nối không gửi riêng từng sự kiện)
+  const acts = [...openT.map((t) => ({ at: t.entryAt, ev: "in", t })), ...pendT.map((t) => ({ at: t.signalAt, ev: "wait", t })), ...[...mine, ...old].flatMap((t) => [{ at: t.entryAt, ev: "in", t }, ...(t.exitAt ? [{ at: t.exitAt, ev: "out", t }] : [])])].filter((x) => x.at).sort((x, y) => y.at - x.at).slice(0, 8);
+  const cell = (lbl, v, cls = "text-slate-700") => <span className="flex min-w-0 flex-col leading-tight"><span className="text-[9.5px] font-bold uppercase tracking-wide text-slate-400">{lbl}</span><b className={`truncate tabular-nums ${cls}`}>{v}</b></span>;
+  const pairsTable = (<>
         {isV ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-[12.5px]">
@@ -283,7 +226,9 @@ export default function CoinMT5({ active }) {
             </tbody>
           </table>
         </div>}
-        <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4">
+  </>);
+  const compare = (<>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-200 sm:grid-cols-4">
           {isK
             ? <Num label="Kiểm thử năm 2026" v={`1.000$ → ${fmtNum(BT_K.end, 0)}$`} sub={`Strategy Tester MT5 · 2020–2026 từng sụt ${BT_K.mdd}%`} />
             : isV
@@ -298,29 +243,116 @@ export default function CoinMT5({ active }) {
           : isV
           ? "Victor vào lệnh dày (~55 lệnh/tháng) nên vài tuần đã có đủ lệnh để so. Số kiểm thử Victor là mô phỏng Python (chưa chạy Strategy Tester); luật gốc không phanh, không dừng ngày nên sụt vốn có thể rất sâu. Kết quả quá khứ không đảm bảo tương lai."
           : "Cần vài tháng (≥ 30–50 lệnh) mới so được với kiểm thử; vài tuần đầu lệch nhiều là bình thường. Kết quả quá khứ không đảm bảo tương lai."}</div>
+  </>);
+
+  return (
+    <div className="space-y-3">
+      <Card className="!p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Radio size={18} className={online ? "text-emerald-500" : "text-slate-400"} />
+          <span className="text-[14px] font-extrabold text-slate-800">{botName} · MT5</span>
+          {a.demo != null && <Badge tone={a.demo ? "sky" : "rose"}>{a.demo ? "DEMO" : "TIỀN THẬT"} · {a.login}</Badge>}
+          {online ? <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Đang chạy</span>
+            : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">{st.online === false && fresh ? st.reason || "MT5 không chạy" : `Mất liên lạc · báo lần cuối ${ago(st.ts)}`}</span>}
+          {stopped && <Badge tone="rose">ĐANG DỪNG</Badge>}
+          {online && st.algo === false && <Badge tone="rose">Algo Trading đang TẮT</Badge>}
+          {online && !eaFresh && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Bot không báo trạng thái ({st.eaAgeS != null ? `${Math.round(st.eaAgeS / 60)} phút` : "chưa có"}), có thể chưa gắn vào biểu đồ MT5</span>}
+          <div className="ml-auto flex flex-wrap justify-end gap-1.5">
+            <button onClick={reload} aria-label="Làm mới trạng thái EA" title="Làm mới" className="flex min-h-[32px] min-w-[32px] items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-500"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
+            {isOwner && (stopped
+              ? <button disabled={busy} onClick={() => setStop(false)} className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"><Play size={13} /> Chạy lại</button>
+              : <button disabled={busy} onClick={() => setStop(true)} className="flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"><Square size={12} /> Dừng bot</button>)}
+          </div>
+        </div>
+        <div className="mt-1 text-[11.5px] text-slate-500">{isK ? `Rủi ro tối đa ${fmtNum(riskBase, 2, 0)}%/lệnh (BTC gốc 1%) · không dừng ngày · tháng lỗ 25% thì ngừng vào lệnh mới` : isV ? `Rủi ro ${fmtNum(riskBase, 2)}% × hệ số mỗi lệnh · không dừng ngày` : `Phanh sụt vốn: ${brakeTxt} · ${ea.dailyStop === 0 ? "không dừng ngày" : `dừng ngày khi lỗ ${fmtNum(ea.dailyStop ?? 2, 1)}%`}`}<span className="text-slate-400"> · app đọc lúc {loadedAt ? new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}</span></div>
+        {note && <div className="mt-2 rounded-lg bg-emerald-50 p-2 text-[12px] font-bold text-emerald-700">{note}</div>}
+        {err && <div role="alert" className="mt-2 flex items-center gap-2 rounded-lg bg-rose-50 p-2 text-[12px] text-rose-600"><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err} · đang hiện số lần trước</span><button onClick={() => { setErr(""); reload(); }} className="flex min-h-[28px] shrink-0 items-center gap-1 rounded-md bg-white px-2 font-bold text-rose-700 ring-1 ring-rose-200"><RefreshCw size={12} /> Thử lại</button></div>}
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2">
+          <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500"><span className={`h-2 w-2 rounded-full ${feed.online ? "bg-emerald-500" : feedOff ? "bg-slate-300" : "bg-amber-400"}`} /><Radio size={12} /> {feed.online ? "Giá MT5" : feedOff ? "Giá tạm dừng" : "Đang nối giá…"}</span>
+          {[...new Set(open.map((p) => p.sym))].map((x) => <span key={x} className="rounded-md px-1.5 py-0.5 text-[12.5px] font-extrabold tabular-nums text-slate-800 ring-1 ring-amber-300"><span className="mr-1 text-[10.5px] font-bold text-slate-400">{x}</span>{px[x] != null ? fmtPx(px[x]) : "…"}</span>)}
+          <span className="text-[11px] text-slate-400">{open.length ? `giá ${new Set(open.map((p) => p.sym)).size} mã đang có lệnh` : "chưa mã nào có lệnh"} · bot theo dõi {syms.length} mã</span>
+        </div>
       </Card>
 
-      <Card className="!p-3 sm:!p-4">
-        <Title icon={ListChecks} right={<span className="text-[11px] text-slate-400">{trades.length} lệnh</span>}>Lịch sử lệnh</Title>
-        {!trades.length ? <div className="py-3 text-center text-[12.5px] text-slate-400">Chưa có lệnh nào đóng.</div> : (
-          <div className="space-y-1">
-            {recent.slice(0, showN).map((x) => (
-              <div key={x.id} className="flex flex-wrap items-center gap-x-2 rounded-lg border border-slate-100 px-2.5 py-1.5 text-[12.5px]">
-                {side(x.side)}<b>{x.sym}</b><span className="text-slate-400">{x.name}</span><span className="tabular-nums text-slate-500">{fmtNum(x.vol, 2)} lot {fmtPx(x.open)} → {fmtPx(x.exit)}</span>
-                <span className={`ml-auto font-extrabold tabular-nums ${tone(x.pnl)}`}>{fmtUsdSigned(x.pnl)} <span className="font-bold">{fmtR(x.R)}</span></span>
-                <span className="w-full text-[11px] text-slate-400">{dt(x.t_in)} → {dt(x.t_out)}{x.partial ? " · có chốt 1 phần" : ""}{x.how ? ` · ${x.how}` : ""}{!x.closed ? " · còn mở một phần" : ""}</span>
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
+        <Num label="Số dư tài khoản" v={fmtUsd(a.balance)} sub={<>{Math.abs(up) >= 0.01 ? <span className="block font-bold text-slate-600">Gồm lãi đang chạy {fmtUsd(a.equity)} <span className={tone(up)}>({fmtUsdSigned(up)})</span></span> : null}vốn đầu {fmtUsd(START_BAL, 0)} · {growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"} · sụt từ đỉnh {dd != null ? `${fmtNum(Math.max(0, dd), 1)}%` : "—"}</>} />
+        <Num label="Lãi/lỗ hôm nay" v={ea.todayPnl == null ? "—" : fmtUsdSigned(ea.todayPnl)} t={tone(ea.todayPnl)} />
+        <Num label="Lệnh chờ / đang mở" v={`${pend.length} / ${open.length}`} />
+        <Num label={`Lệnh ${monthLabel(month).toLowerCase()}`} v={monthT.length} sub={monthT.length ? `thắng ${fmtNum((monthWin / monthT.length) * 100, 0)}% · kiểm thử ~${perM} lệnh/tháng` : `bot đang chạy · kiểm thử ~${perM} lệnh/tháng`} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-100 bg-white px-3 py-2 text-[12.5px] text-slate-600 shadow-sm">
+        <b className={open.length ? "text-emerald-700" : "text-slate-700"}>{stopped ? "Bot đang dừng" : open.length ? `Đang mở ${open.length} lệnh${pend.length ? ` · ${pend.length} lệnh chờ` : ""}` : pend.length ? `${pend.length} lệnh chờ khớp` : "Đang chờ tín hiệu"}</b>
+        {lastE ? <span>Lệnh gần nhất <b className="text-slate-800">{lastE.coin}</b> · {dt(lastE.entryAt)}</span> : <span>Bot đang chạy chưa có lệnh nào</span>}
+        {rateDays >= 7 && <span>TB <b className="text-slate-800">{fmtNum(((mine.length + open.length) / rateDays) * 7, 1)}</b> lệnh/tuần</span>}
+      </div>
+
+      <ForexBoard syms={syms} slots={vSlots || []} done={done} open={openT} pending={pendT} raw={open} px={px} active={!!active} stopped={!!stopped} />
+
+      <Card className="!p-3">
+        <Title right={feed.online && open.length ? <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />giá MT5</span> : null}>Lệnh chờ & vị thế ({open.length + pend.length})</Title>
+        {!open.length && !pend.length ? (
+          <div className="py-3 text-center text-[12px] text-slate-400">Chưa có lệnh. Bot đang chờ tín hiệu đạt đủ luật (kiểm thử trung bình ~{perM} lệnh/tháng). Lệnh chờ và lệnh đang chạy sẽ hiện ngay tại đây.
+            {lastT && <div className="mt-1.5 text-slate-500">Lệnh gần nhất: <b className="text-slate-700">{lastT.coin}</b> {lastT.side === 1 ? "MUA" : "BÁN"} · {howVi(lastT.how, lastT.pnl)} <b className={tone(lastT.pnl)}>{fmtUsdSigned(lastT.pnl)}</b> · đóng {dt(lastT.exitAt)}</div>}
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            {open.map((p) => { const ex = !!openPos[p.ticket], lock = p.sl && (p.sl - p.open) * p.side >= 0; return (
+              <div key={p.ticket} className="rounded-xl border border-slate-100 bg-slate-50/60 text-[12px]">
+                <button type="button" onClick={() => setOpenPos((o) => ({ ...o, [p.ticket]: !o[p.ticket] }))} aria-expanded={ex} className="grid w-full grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl p-2.5 text-left hover:bg-slate-100/70 sm:grid-cols-[minmax(150px,1.4fr)_repeat(7,minmax(0,1fr))_16px]">
+                  <span className="col-span-3 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap sm:col-span-1">{side(p.side)}<b className="shrink-0">{p.sym}</b><Badge tone="emerald">Đang mở</Badge></span>
+                  <ChevronDown size={15} className={`justify-self-end text-slate-400 transition sm:order-last ${ex ? "rotate-180" : ""}`} />
+                  {cell("Giá", fmtPx(px[p.sym] ?? p.cur))}{cell("Vào", fmtPx(p.open))}{cell("Cắt lỗ", p.sl ? fmtPx(p.sl) : "—", "text-rose-500")}{cell("Chốt lời", p.tp ? fmtPx(p.tp) : "theo luật", "text-emerald-600")}
+                  {cell("Lãi/lỗ", fmtUsdSigned(p.pnl), tone(p.pnl))}{cell("R", p.risk && !lock ? fmtR(p.pnl / p.risk) : "—", tone(p.pnl))}{cell("Lot", fmtNum(p.vol, 2))}
+                </button>
+                {ex && <div className="flex flex-wrap gap-x-4 gap-y-0.5 border-t border-slate-100 px-2.5 py-2 text-[11.5px] tabular-nums text-slate-600"><span>Kiểu lệnh <b>{p.name}</b></span><span>Mở lúc {dt(p.t)}</span>{p.risk ? <span>{lock ? "Cắt lỗ đã dời, khoá lãi khoảng" : "Chạm cắt lỗ hiện tại thì lỗ khoảng"} {fmtUsd(p.risk)}</span> : null}{p.swap ? <span>Phí qua đêm {fmtUsdSigned(p.swap)}</span> : null}<span className="text-slate-400">Bot tự dời cắt lỗ và đóng theo luật</span></div>}
+              </div>
+            ); })}
+            {pend.map((o) => (
+              <div key={o.ticket} className="grid grid-cols-4 items-center gap-x-2 gap-y-1.5 rounded-xl border border-dashed border-slate-200 p-2.5 text-[12px] sm:grid-cols-[minmax(150px,1.4fr)_repeat(7,minmax(0,1fr))_16px]">
+                <span className="col-span-4 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap sm:col-span-1">{side(o.side)}<b className="shrink-0">{o.sym}</b><Badge tone="amber">Chờ</Badge></span>
+                {cell("Giá", px[o.sym] != null ? fmtPx(px[o.sym]) : "—")}{cell("Chờ ở", fmtPx(o.price))}{cell("Cắt lỗ", o.sl ? fmtPx(o.sl) : "—", "text-rose-500")}{cell("Lot", fmtNum(o.vol, 2))}<span className="col-span-2 min-w-0">{cell("Đặt lúc", dt(o.t))}</span>
               </div>
             ))}
-            {recent.length > showN && <button onClick={() => setShowN((n) => n + 100)} className="flex min-h-[36px] w-full items-center justify-center gap-1 rounded-lg bg-slate-50 text-[12px] font-bold text-slate-500"><ChevronDown size={14} /> Xem thêm ({recent.length - showN} lệnh cũ hơn)</button>}
           </div>
         )}
       </Card>
 
-      <Card className="!p-3 sm:!p-4">
-        <button onClick={() => setShowLog((v) => !v)} aria-expanded={showLog} className="flex w-full items-center"><Title icon={ScrollText} right={<ChevronDown size={14} className={showLog ? "rotate-180" : ""} />}>Nhật ký EA (40 dòng cuối)</Title></button>
-        {showLog && <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-2.5 text-[11px] leading-snug text-slate-100">{(st.log || []).slice().reverse().join("\n") || "—"}</pre>}
-        <div className="mt-1 text-[11px] text-slate-400">Cầu nối {st.bridge?.version || "—"} · chạy từ {dt(st.bridge?.startedAt)} · đòn bẩy 1:{a.leverage || "—"} · ký quỹ {a.marginLevel ? `${fmtNum(a.marginLevel, 0)}%` : "—"}</div>
-      </Card>
+      {acts.length > 0 && (
+        <Card className="!p-3">
+          <Title icon={Activity} right={acts.some((e) => old.includes(e.t)) ? <span className="text-[11px] text-slate-400">có lệnh của bot trước</span> : null}>Hoạt động gần đây</Title>
+          <div className="space-y-1">{acts.map((e, i) => (
+            <div key={i} className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-[12px] ${Date.now() - e.at < 15 * 60000 ? "bg-amber-50" : ""}`}>
+              <span className="w-[74px] shrink-0 text-[11px] tabular-nums text-slate-400">{dt(e.at)}</span>
+              <span className="min-w-0 truncate">{e.ev === "out" ? <><span className="font-bold text-slate-600">Đóng</span> <b>{e.t.coin}</b> <span className="text-slate-500">{howVi(e.t.how, e.t.pnl)} · {e.t.setup}</span></> : <>{side(e.t.side)} <b>{e.t.coin}</b> <span className="text-slate-500">{e.ev === "wait" ? "đặt lệnh chờ" : "vào lệnh"} @ {fmtPx(e.ev === "wait" ? e.t.lim : e.t.entry)} · {e.t.setup}</span></>}</span>
+              {e.ev === "out" && <span className={`ml-auto shrink-0 font-extrabold tabular-nums ${tone(e.t.pnl)}`}>{fmtUsdSigned(e.t.pnl)}</span>}
+            </div>
+          ))}</div>
+        </Card>
+      )}
+
+      <ForexResults mine={mine} old={old} botName={botName} balance={a.balance} equity={eq} srcOf={srcOf} rate={vnd} pairs={pairsTable} nPairs={syms.length} compare={compare} />
+
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 lg:[&>*:has(>button[aria-expanded=true])]:col-span-2">
+        {isK && <Fold ns="qws_fxbot_open" id="rules" icon={ListChecks} title="Luật bot" summary={`${syms.length} mã · tối đa ${fmtNum(riskBase, 2, 0)}%/lệnh`}>
+          <ul className="list-disc space-y-1 pl-5 text-[12.5px] leading-snug text-slate-600">
+            <li><b>Mã đánh:</b> {syms.map((x) => `${x} (${V_NAME[x] || x})`).join(", ")}. Tín hiệu tính trên nến M5.</li>
+            <li><b>Rủi ro:</b> mỗi lệnh tối đa {fmtNum(riskBase, 2, 0)}% số dư, BTC gốc 1%. Lệnh điểm cao đánh to hơn, điểm thấp đánh nhỏ hơn. Với vốn nhỏ, lô nhỏ nhất của sàn có thể làm vài lệnh vượt mức này một chút.</li>
+            <li><b>BTC:</b> tổng rủi ro các lệnh BTC đang mở tối đa 4%, bỏ khoảng 20% tín hiệu yếu nhất, không vào lệnh mới cuối tuần.</li>
+            <li><b>US500 và Nasdaq:</b> lệnh theo đà trong ngày chốt một nửa khi lãi 0,5R.</li>
+            <li><b>Theo tháng:</b> lãi đủ mốc (K 3%, BTC 2%) thì đánh nhỏ lại để giữ lãi. Tháng đang âm thì lệnh nhỏ được tăng 1,5 lần nhưng vẫn trong trần. Lỗ 25% trong tháng thì ngừng vào lệnh mới.</li>
+          </ul>
+        </Fold>}
+        <Fold ns="qws_fxbot_open" id="log" icon={ScrollText} title="Nhật ký bot" summary={(st.log || []).length ? `${st.log.length} dòng cuối` : "chưa có"}>
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-900 p-2.5 text-[11px] leading-snug text-slate-100">{(st.log || []).slice().reverse().join("\n") || "—"}</pre>
+          <div className="mt-1 text-[11px] text-slate-400">Giờ trong nhật ký là giờ máy chủ sàn. Máy chủ {a.server || "—"} · cầu nối {st.bridge?.version || "—"} chạy từ {dt(st.bridge?.startedAt)} · đòn bẩy 1:{a.leverage || "—"} · ký quỹ {a.marginLevel ? `${fmtNum(a.marginLevel, 0)}%` : "—"}</div>
+        </Fold>
+      </div>
+
+      <div className="flex items-start gap-2 px-3 text-[11px] leading-snug text-slate-400 sm:px-0">
+        <ShieldAlert size={13} className="mt-0.5 shrink-0" />
+        <span>Không phải tư vấn đầu tư. Bot chạy trong MT5 trên máy bàn; app chỉ đọc trạng thái và gửi lệnh Dừng / Chạy lại. Dừng bot không đóng lệnh đang mở.</span>
+      </div>
     </div>
   );
 }

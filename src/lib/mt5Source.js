@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { fmtNum } from "./format.js";
 import { fxPub, pubKlines, pubTicker } from "./fxPublic.js";
+import { utcHistory, utcStatus } from "./mt5Bot.js";
 
 const T = "qws_mt5_bot";
 // 22/11/2026: EA demo đổi sang Victor V5 (8 mã) → thêm XAGUSD, XTIUSD, USTEC; giữ EURUSD/GBPUSD/BTCUSD/ETHUSD đang xem. bridge/mt5_market.py giữ cùng danh sách
@@ -136,7 +137,7 @@ export function useEaTrades(active) {
         if (error) throw error;
         if (off) return;
         const r = (id) => (data || []).find((x) => x.id === id)?.data || null;
-        setD({ st: r("status"), hist: r("history"), loaded: true });
+        setD({ st: utcStatus(r("status")), hist: utcHistory(r("history")), loaded: true }); // 24/12: giờ lệnh là giờ máy chủ sàn → đổi về UTC cho khớp nến
       } catch { if (!off) setD((x) => ({ ...x, loaded: true })); }
     };
     go();

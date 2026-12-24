@@ -14,8 +14,9 @@ const ROWS = [
 ];
 vi.mock("../src/lib/supabase.js", () => ({
   WORKSPACE_TABLE: "qws_workspaces",
-  supabase: { from: () => ({ select: async () => ({ data: ROWS, error: null }) }) },
+  supabase: { from: () => ({ select: () => ({ in: async () => ({ data: ROWS, error: null }), eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }) },
 }));
+vi.mock("../src/components/coinbot/LiveProChart.jsx", () => ({ default: ({ coin }) => <div>biểu đồ {coin}</div> })); // biểu đồ thật cần canvas
 vi.mock("../src/lib/store.jsx", () => ({ useData: () => ({ isOwner: true }), DataProvider: ({ children }) => children }));
 
 afterEach(cleanup);
@@ -39,6 +40,6 @@ describe("EA MT5", () => {
     expect(screen.getByText(/DEMO · 53134370/)).toBeTruthy();
     expect(screen.getAllByText("BTCUSD").length).toBeGreaterThan(0);
     expect(screen.getAllByText("XAUUSD").length).toBeGreaterThan(0);
-    expect(screen.getByText("Dừng EA")).toBeTruthy();
+    expect(screen.getByText("Dừng bot")).toBeTruthy();
   });
 });

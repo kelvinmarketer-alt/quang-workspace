@@ -2,13 +2,15 @@
 // → tab Bot thật dùng ĐÚNG bộ biểu đồ của trang Thị trường (CandleChart + thanh vẽ + nhãn + dòng tiền lớn + chỉ báo + căn chart + kéo tự do
 // + đổi chiều cao + toàn màn hình), rồi vẽ thêm lệnh THẬT của bot: mũi tên vào / chấm thoát ±R, đường Vào · Cắt lỗ · Chốt 20% · Chốt lời kỳ vọng
 // · Mục tiêu xa · Mốc dời cắt lỗ, lệnh chờ. Hình vẽ dùng chung với trang Thị trường (settings.coinDrawings theo mã). Chỉ đọc — không đặt lệnh.
+// 24/12: prop fx = biểu đồ của Bot Forex: nến + giá từ cầu nối MT5 (đúng giá bot giao dịch), không có dòng tiền lớn của Binance.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ExternalLink, Loader2, Maximize2, Minimize2, Pencil, RefreshCw } from "lucide-react";
 import { CandleChart, DrawBar, FlowBar, LayerFold, TagBar, buildLines, loadFlows, loadTags, precisionOf, px, toggleEma, useFlow } from "../CoinCharts.jsx";
 import { FullPortal, usePriceAlerts } from "../market/MarketAlerts.jsx";
 import { CHART_TF as TF, analyze, barOpenSec, fetchKlines } from "../../lib/ta.js";
-import TfPicker from "../TfPicker.jsx";
+import TfPicker, { validTf } from "../TfPicker.jsx";
+import { mt5Klines, quotesNow, useMt5Live } from "../../lib/mt5Source.js";
 import { TOOL_KEYS, makeScale } from "../../lib/chartDraw.js";
 import { mergeBar, useLiveKline } from "../../lib/liveKline.js";
 import { onResume } from "../../lib/wsStream.js";
@@ -19,8 +21,8 @@ import { partPct } from "../../lib/botPart.js";
 import { fmtNum } from "../../lib/format.js";
 import { tpLbl } from "./botShared.jsx";
 
-const NONE = [];
-const TF_KEY = "qws_live_chart_tf";
+const NONE = [], NOFLOW = {};
+const TF_LIVE = "qws_live_chart_tf", TF_FX = "qws_fxbot_chart_tf";
 
 // Lệnh thật → mốc trên biểu đồ (giây UTC, khớp mở nến của khung đang xem)
 export function liveMarks(trades, tf) {
@@ -53,10 +55,11 @@ export function liveLines(trades, pending, trail) {
   return L.filter((l) => Number.isFinite(l.price));
 }
 
-export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pending = NONE, trail = null, active = true }) {
+export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pending = NONE, trail = null, active = true, fx = false }) {
+  const TF_KEY = fx ? TF_FX : TF_LIVE;
   const { settings = {}, setSettings, isOwner } = useData();
   const nav = useNavigate();
-  const [tf, setTf0] = useState(() => { const v = ls.get(TF_KEY, baseTf); return TF[v] ? v : "4h"; });
+  const [tf, setTf0] = useState(() => { return validTf(ls.get(TF_KEY, baseTf), fx, fx ? baseTf : "4h"); });
   const setTf = (v) => { setTf0(v); ls.set(TF_KEY, v); };
   const [data, setData] = useState({ key: "", c: [], market: "" });
   const [loading, setLoading] = useState(false), [err, setErr] = useState("");
@@ -70,8 +73,8 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
     const k = key;
     if (!silent) { setLoading(true); setErr(""); }
     try {
-      let got = null;
-      for (const m of ["futures", "spot"]) {
+      let got = fx ? { c: await mt5Klines(coin, TF[tf].api, 500), market: "mt5" } : null;
+      if (!got) for (const m of ["futures", "spot"]) {
         try { got = { c: await fetchKlines(coin, TF[tf].api, 500, { market: m }), market: m }; break; } catch (e) { if (!e.badSymbol) throw e; }
       }
       if (!got) throw new Error(`Không có cặp ${coin}/USDT trên Binance`);
@@ -86,24 +89,25 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
     const off = onResume(() => { if (activeRef.current) load(true); });
     return () => { clearInterval(t); off(); };
   }, [coin, tf, active]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLiveKline(coin, TF[tf].api, data.market, active && data.key === key && !!data.market, (bar) => {
-    setData((d) => (d.key === keyRef.current ? { ...d, c: mergeBar(d.c, bar) } : d));
-  });
+  const onBar = (bar) => setData((d) => (d.key === keyRef.current ? { ...d, c: mergeBar(d.c, bar) } : d));
+  useLiveKline(coin, TF[tf].api, data.market, !fx && active && data.key === key && !!data.market, onBar);
+  useMt5Live(coin, TF[tf].api, fx && active && data.key === key, onBar);
   const candles = data.key === key ? data.c : NONE, stale = data.key !== key;
   const cRef = useRef(candles); cRef.current = candles;
   const taKey = `${data.key}|${data.rev || 0}|${candles.length}|${candles[candles.length - 1]?.time || 0}`;
   const ta = useMemo(() => (cRef.current.length > 30 ? analyze(cRef.current) : null), [taKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const price = candles[candles.length - 1]?.close;
-  const prec = precisionOf(price);
+  const prec = (fx ? quotesNow()?.q?.[coin]?.digits : null) ?? precisionOf(price);
 
   // Nhãn (EMA, cấu trúc, vùng KL…) + dòng tiền lớn: dùng chung cài đặt với trang Thị trường
   const [tags, setTags] = useState(loadTags);
   const [flowOn, setFlowOn] = useState(loadFlows);
-  const { flow, w: whale, fut } = useFlow(coin, tf, data.market || "futures", candles, flowOn);
+  const { flow, w: whale, fut } = useFlow(coin, tf, data.market || (fx ? "mt5" : "futures"), candles, fx ? NOFLOW : flowOn);
 
   // Cảnh báo giá (công cụ chuông khi vẽ) — cùng kho với trang Thị trường
   const alerts = usePriceAlerts(isOwner && active);
-  const alertLines = (alerts.alerts || []).filter((a) => a && !a.firedAt && a.market !== "mt5" && a.symbol === `${coin}USDT`)
+  const pair = fx ? coin : `${coin}USDT`;
+  const alertLines = (alerts.alerts || []).filter((a) => a && !a.firedAt && (a.market === "mt5") === fx && a.symbol === pair)
     .map((a) => ({ price: a.price, color: "#f59e0b", title: `Cảnh báo ${a.op === ">=" ? "≥" : "≤"}${a.note ? ` · ${a.note.slice(0, 16)}` : ""}`, style: 1, width: 1 }));
 
   const mSig = trades.map((t) => `${t.id}:${t.entryAt}:${t.exitAt || ""}:${t.r ?? ""}`).join("|"); // giá realtime nhảy không làm vẽ lại mốc
@@ -128,7 +132,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
   const undoDraw = (c) => { const h = undoRef.current[c]; if (!h?.length) return; saveDrawings(c, h.pop(), true); setSelDraw(null); setUndoN((n) => n + 1); };
   const items = settings.coinDrawings && Array.isArray(settings.coinDrawings[coin]) ? settings.coinDrawings[coin] : NONE;
   const drawScale = useMemo(() => makeScale(candles), [candles]);
-  const addAlertAt = async (at, now) => (at > 0 ? alerts.add({ symbol: `${coin}USDT`, market: data.market || "futures", op: now && at < now ? "<=" : ">=", price: at }) : false);
+  const addAlertAt = async (at, now) => (at > 0 ? alerts.add({ symbol: pair, market: data.market || (fx ? "mt5" : "futures"), op: now && at < now ? "<=" : ">=", price: at }) : false);
   const draw = isOwner ? { items, tool, setTool, sel: selDraw, setSel: setSelDraw, hidden: drawHidden, tf, onChange: (list) => saveDrawings(coin, list), onAlert: addAlertAt } : undefined;
 
   // Toàn màn hình (giống trang Thị trường): phủ cả màn hình, có API thì ẩn luôn thanh trình duyệt
@@ -160,7 +164,7 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
     return () => window.removeEventListener("keydown", onKey);
   }, [active, isOwner]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openMarket = () => { ls.set("qws_tv_v", "coin"); ls.set("qws_mkt_sym", coin); ls.set("qws_mkt_tf", tf); nav("/thi-truong"); };
+  const openMarket = () => { ls.set("qws_tv_v", fx ? "forex" : "coin"); ls.set(fx ? "qws_fx_sym" : "qws_mkt_sym", coin); ls.set(fx ? "qws_fx_tf" : "qws_mkt_tf", tf); nav("/thi-truong"); };
   const nOpen = trades.filter((t) => t.status === "open").length, nDone = trades.length - nOpen;
   // 09/12: biểu đồ ở trang Coin trùng công cụ với trang Thị trường → thanh vẽ 20 nút gập sẵn, bấm "Vẽ" mới hiện (hình đã vẽ vẫn hiện trên biểu đồ)
   const [drawOpen, setDrawOpen0] = useState(() => ls.get("qws_live_draw", false) === true);
@@ -171,11 +175,11 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
       <div ref={box} className={full ? "card chart-full fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none p-3 pt-[max(0.75rem,env(safe-area-inset-top))]" : "min-w-0 px-3 pb-2 pt-2"}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="text-[12px] font-extrabold text-slate-400">{coin}/USDT{data.market === "spot" ? " · Spot" : ""}</span>
+            <span className="text-[12px] font-extrabold text-slate-400">{fx ? `${coin} · giá MT5` : `${coin}/USDT`}{data.market === "spot" ? " · Spot" : ""}</span>
             <span className={`text-xl font-extrabold tabular-nums text-slate-900 ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
           </div>
           <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:overscroll-x-contain max-sm:px-3 [&>*]:shrink-0">
-            <TfPicker tf={tf} setTf={setTf} baseTf={baseTf} />
+            <TfPicker tf={tf} setTf={setTf} baseTf={baseTf} fx={fx} />
             <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại nến" title="Tải lại nến" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
             {isOwner && <button onClick={() => setDrawOpen(!drawOpen)} aria-pressed={drawOpen} title={drawOpen ? "Ẩn thanh công cụ vẽ" : "Hiện thanh công cụ vẽ"} className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${drawOpen ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}><Pencil size={14} /><span className="hidden sm:inline">Vẽ</span></button>}
             {!full && <button onClick={openMarket} title="Mở mã này ở trang Thị trường (nhiều ô, backtest, AI)" className="flex items-center gap-1 rounded-lg border border-slate-200 p-1.5 text-[12px] font-bold text-slate-500 hover:bg-slate-50"><ExternalLink size={14} /><span className="hidden sm:inline">Thị trường</span></button>}
@@ -196,10 +200,10 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
             {(stale || !candles.length) && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500"><Loader2 size={16} className="animate-spin" /> Đang tải {coin} {TF[tf].label}…</div>}
             <CandleChart onEma={() => toggleEma(setTags)} candles={candles} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={marks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={draw} flow={flow}
               className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"}
-              wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "live"} panDefault={full} />
-            <LayerFold k="qws_live_layers" legend={<span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh THẬT L/S · ● thoát ±R · {nOpen} đang mở · {nDone} đã đóng</span>}>
+              wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : fx ? "fxbot" : "live"} panDefault={full} />
+            <LayerFold k="qws_live_layers" legend={<span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> {fx ? "lệnh bot MT5: mua/bán" : "lệnh THẬT L/S"} · ● thoát ±R · {nOpen} đang mở · {nDone} đã đóng</span>}>
               <TagBar tags={tags} setTags={setTags} />
-              <FlowBar on={flowOn} setOn={setFlowOn} fut={fut} w={whale} />
+              {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={fut} w={whale} />}
             </LayerFold>
           </div>
         )}

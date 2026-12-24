@@ -19,6 +19,7 @@ vi.mock("../src/lib/supabase.js", () => {
   const chain = (data) => { const c = new Proxy(() => {}, { get: (_, k) => (k === "then" ? (ok, no) => Promise.resolve({ data, error: null }).then(ok, no) : () => c), apply: () => c }); return c; };
   return { WORKSPACE_TABLE: "qws_workspaces", supabase: { from: (t) => chain(t === "qws_mt5_bot" ? rows() : []), rpc: () => chain([]), functions: { invoke: async () => ({ data: {}, error: null }) }, channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} } };
 });
+vi.mock("../src/components/coinbot/LiveProChart.jsx", () => ({ default: () => null })); // biểu đồ thật cần canvas
 vi.mock("../src/lib/botRunner.js", () => ({ runSessionAsync: () => new Promise(() => {}) }));
 let DATA = makeData({ isOwner: true });
 vi.mock("../src/lib/store.jsx", () => ({ useData: () => DATA, DataProvider: ({ children }) => children }));
@@ -54,6 +55,7 @@ describe("EA MT5 (03/12 lượt 2)", () => {
     await tick();
     expect(screen.getByRole("button", { name: "Làm mới trạng thái EA" })).toBeTruthy();
     expect(screen.getByText(/đọc lúc \d{2}:\d{2}/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Lịch sử lệnh \(75\)/ })); });
     const more = screen.getByRole("button", { name: /Xem thêm \(15 lệnh cũ hơn\)/ });
     await act(async () => { fireEvent.click(more); });
     expect(screen.queryByRole("button", { name: /Xem thêm/ })).toBeNull();
