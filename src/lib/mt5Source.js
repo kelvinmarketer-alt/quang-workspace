@@ -13,7 +13,7 @@ import { fxPub, pubKlines, pubTicker } from "./fxPublic.js";
 const T = "qws_mt5_bot";
 // 22/11/2026: EA demo đổi sang Victor V5 (8 mã) → thêm XAGUSD, XTIUSD, USTEC; giữ EURUSD/GBPUSD/BTCUSD/ETHUSD đang xem. bridge/mt5_market.py giữ cùng danh sách
 // 24/12/2026: EA demo đổi sang Bot K (5 mã). DE40 chưa có trong FX_DEFAULT (cầu nối giá chưa tải sẵn) — muốn xem thì thêm mã trong app
-export const EA_SYMS = ["XAUUSD", "XTIUSD", "US500", "USTEC", "DE40"]; // mã Bot K giao dịch
+export const EA_SYMS = ["XAUUSD", "XTIUSD", "US500", "USTEC", "DE40", "BTCUSD"]; // mã Bot K + BTC 1% giao dịch
 export const FX_DEFAULT = ["XAUUSD", "XAGUSD", "XTIUSD", "EURUSD", "GBPUSD", "USDJPY", "BTCUSD", "ETHUSD", "US500", "USTEC", "JP225", "US2000"];
 
 const rowId = (sym, tf) => `mk|${sym}|${tf}`;

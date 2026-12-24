@@ -94,7 +94,7 @@ describe("mt5Source", () => {
   });
   it("24/12: danh sách mặc định có các mã Bot K (trừ DE40, chưa tải giá sẵn), khớp cầu nối bridge/mt5_market.py", async () => {
     const { FX_DEFAULT, EA_SYMS } = await import("../src/lib/mt5Source.js");
-    expect(EA_SYMS).toEqual(["XAUUSD", "XTIUSD", "US500", "USTEC", "DE40"]);
+    expect(EA_SYMS).toEqual(["XAUUSD", "XTIUSD", "US500", "USTEC", "DE40", "BTCUSD"]);
     for (const s of EA_SYMS.filter((x) => x !== "DE40")) expect(FX_DEFAULT).toContain(s);
     const fs = await import("node:fs"), path = await import("node:path");
     const py = fs.readFileSync(path.join(process.cwd(), "bridge", "mt5_market.py"), "utf8");
