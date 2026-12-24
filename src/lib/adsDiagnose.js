@@ -86,6 +86,7 @@ export function diagnose(accounts, { targets = {}, adsResults = [], since, until
       spend: r0(pctChange(t.spend, p.spend)), results: r0(pctChange(t.results, p.results)), cpr: r0(pctChange(t.cpr, p.cpr)),
       cpm: r0(pctChange(t.cpm, p.cpm)), ctr: r0(pctChange(t.ctr, p.ctr)), reach: r0(pctChange(t.reach, p.reach)),
     } : null;
+    if (deltas && countChanged(a)) { deltas.cpr = null; deltas.results = null; } // cách đếm đổi → % so kỳ trước vô nghĩa (từng hiện "999+%")
     const base = { id: a.id, name: a.name, platform: isG ? "google" : "meta", group: a.group, spend: r0(t.spend), deltas };
 
     if (a.group === "brand") {
