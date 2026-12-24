@@ -134,7 +134,7 @@ function ReportMatrix() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="sr-only">Trung tâm báo cáo</h2>{/* 09/12: trùng tiêu đề thanh trên */}
-          <p className="text-[13px] text-slate-500">Mọi thương hiệu và job trên 1 bảng · kênh: 30 ngày {fmtDateVI(rep.period.since)} – {fmtDateVI(rep.period.until)} so với 30 ngày trước · doanh thu: tháng này</p>
+          <p className="text-[13px] text-slate-500"><span className="hidden sm:inline">Mọi thương hiệu và job trên 1 bảng · kênh: </span> 30 ngày {fmtDateVI(rep.period.since)} – {fmtDateVI(rep.period.until)}<span className="hidden sm:inline"> so với 30 ngày trước · doanh thu: tháng này</span></p>
         </div>
         <div className="no-print flex flex-wrap gap-2">
           <button onClick={rep.reload} disabled={rep.loading} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-4 py-2 text-[13px] font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-60"><RefreshCw size={14} className={rep.loading ? "animate-spin" : ""} /> {rep.loading ? "Đang lấy số…" : "Làm mới"}</button>
@@ -145,8 +145,8 @@ function ReportMatrix() {
       <MatrixAnswer list={list} loading={loading} miss={miss} errors={rep.data?.errors || []} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Thương hiệu · job đang chạy" value={`${active.length} · ${active.reduce((a, r) => a + r.jobs.length, 0)}`} sub={`${rows.length} khách đang hoạt động`} />
-        <Tile label="Đang tốt" value={list.filter((r) => r.state === "g").length} sub="mọi kênh đều xanh" tone="text-emerald-600" />
-        <Tile label="Cần xử lý" value={list.filter((r) => r.state === "b").length} sub="có kênh đi xuống / đắt" tone="text-rose-600" />
+        <Tile className="hidden sm:block" label="Đang tốt" value={list.filter((r) => r.state === "g").length} sub="mọi kênh đều xanh" tone="text-emerald-600" />
+        <Tile className="hidden sm:block" label="Cần xử lý" value={list.filter((r) => r.state === "b").length} sub="có kênh đi xuống / đắt" tone="text-rose-600" />
         <Tile label={`Báo cáo tháng ${Number(monthKey().slice(5))} đã gửi`} value={`${repSt.sent}/${repSt.due}`} sub="bấm thương hiệu để soạn & đánh dấu" />
       </div>
 
@@ -223,9 +223,9 @@ function MatrixAnswer({ list, loading, miss, errors = [] }) {
   const desc = [bad.slice(0, 2).map((r) => `${r.name} tụt ${why(r) || "nhiều việc trễ"}`).join(" · "), miss.length ? `${miss.length} job chưa gắn đo lường` : null].filter(Boolean).join(" · ");
   return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${watch ? `${watch} cần theo dõi, ` : ""}${good.length} đang tốt` : `Cả ${list.length} thương hiệu không có kênh nào cần xử lý`} desc={desc} live="Tự lấy số mới mỗi giờ" />;
 }
-function Tile({ label, value, sub, tone = "text-slate-900" }) {
+function Tile({ label, value, sub, tone = "text-slate-900", className = "" /* 25/12: điện thoại ẩn 2 ô đã nói ở câu kết luận */ }) {
   return (
-    <div className="card p-4">
+    <div className={`card p-4 ${className}`}>
       <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">{label}</div>
       <div className={`mt-1 text-xl font-extrabold tabular-nums sm:text-2xl ${tone}`}>{value}</div>
       {sub && <div className="text-[12px] text-slate-400">{sub}</div>}

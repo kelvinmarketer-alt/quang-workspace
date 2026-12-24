@@ -7,7 +7,7 @@ import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { supabase } from "../lib/supabase.js";
 import { fmtUsd, fmtUsdSigned, fmtNum, fmtPct, fmtPx, formatVND } from "../lib/format.js";
-import { useBinance, useUsdVnd, depositInfo, fetchTickers, STABLES, monthOf, monthLabel, MONTH_TARGET, weakStreams } from "../lib/coinShared.js";
+import { useBinance, useUsdVnd, depositInfo, capitalInfo, fetchTickers, STABLES, monthOf, monthLabel, MONTH_TARGET, weakStreams } from "../lib/coinShared.js";
 import { TFS } from "../lib/paperBot.js";
 import { usePoll } from "../lib/usePoll.js";
 
@@ -80,7 +80,8 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
   }, [bn, px]);
   const vnd = useUsdVnd();
   const dep = depositInfo(settings, bn);
-  const vsDep = assetSum && !assetSum.missing && dep.depVnd > 0 ? (assetSum.total * vnd - dep.depVnd) / vnd : null;
+  const cap = capitalInfo(bn, { depVnd: dep.depVnd, vnd, fromTs: dep.fromTs, px: (a) => (STABLES.has(a) ? 1 : px[a]?.price) }).inUsd;
+  const vsDep = assetSum && !assetSum.missing && dep.depVnd > 0 ? assetSum.total - cap : null;
 
   // Bot thật
   const st = rows?.status || null, cmd = rows?.command || null;
@@ -114,7 +115,7 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
                 <div className="mt-1 text-3xl font-extrabold tabular-nums sm:text-4xl">{fmtUsd(assetSum.total)}</div>
                 <div className="mt-0.5 text-xs text-amber-100/80">≈ {formatVND(assetSum.total * vnd)}{assetSum.noPx.length > 0 ? ` · chưa tính ${assetSum.noPx.join(", ")} (không có giá)` : ""}</div>
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] font-bold tabular-nums">
-                  {vsDep != null && <span className={`flex items-center gap-1 ${vsDep >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{vsDep >= 0 ? <TrendingUp size={15} /> : <TrendingDown size={15} />}{fmtUsdSigned(vsDep)} ({sPct((vsDep * vnd / dep.depVnd) * 100)}) <span className="font-semibold text-amber-100/60">so với đã nạp</span></span>}
+                  {vsDep != null && <span className={`flex items-center gap-1 ${vsDep >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{vsDep >= 0 ? <TrendingUp size={15} /> : <TrendingDown size={15} />}{fmtUsdSigned(vsDep)} ({sPct((vsDep / cap) * 100)}) <span className="font-semibold text-amber-100/60">so với đã nạp</span></span>}
                   <span className={assetSum.d24 >= 0 ? "text-emerald-300" : "text-rose-300"}>{fmtUsdSigned(assetSum.d24)} <span className="font-semibold text-amber-100/60">24h</span></span>
                 </div>
               </>
@@ -156,10 +157,10 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         <Card className="!p-3 sm:!p-4">
           <Head icon={BellRing} title="Cảnh báo giá" onOpen={() => go(alerts[0]?.market === "mt5" ? "fxmarket" : "market")} badge={<Badge tone={alerts.length ? "amber" : "slate"}>{alerts.length} đang chờ</Badge>} />
           {alerts.length ? <div className="divide-y divide-slate-100">{alerts.slice(0, 4).map((a, i) => (
-            <div key={a.id || i} className="flex items-baseline justify-between gap-2 py-1 text-[12.5px]"><span className="truncate font-bold text-slate-700">{String(a.symbol || "").replace(/USDT$/, "")} <span className="font-semibold text-slate-400">{a.market === "mt5" ? "MT5" : a.market === "spot" ? "Spot" : "Futures"}</span></span><span className="shrink-0 tabular-nums text-slate-600">{a.op === "<=" || a.op === "≤" || a.op === "<" ? "≤" : "≥"} {fmtPx(a.price)}</span></div>
-          ))}{alerts.length > 4 && <div className="py-1 text-[11.5px] text-slate-400">+{alerts.length - 4} cảnh báo khác</div>}</div>
+            <div key={a.id || i} className={`${i > 1 ? "hidden sm:flex" : "flex"} items-baseline justify-between gap-2 py-1 text-[12.5px]`}><span className="truncate font-bold text-slate-700">{String(a.symbol || "").replace(/USDT$/, "")} <span className="font-semibold text-slate-400">{a.market === "mt5" ? "MT5" : a.market === "spot" ? "Spot" : "Futures"}</span></span><span className="shrink-0 tabular-nums text-slate-600">{a.op === "<=" || a.op === "≤" || a.op === "<" ? "≤" : "≥"} {fmtPx(a.price)}</span></div>
+          ))}{alerts.length > 2 && <button type="button" onClick={() => go(alerts[0]?.market === "mt5" ? "fxmarket" : "market")} className="block w-full py-1 text-left text-[11.5px] font-semibold text-slate-400 sm:hidden">và {alerts.length - 2} mức giá khác</button>}{alerts.length > 4 && <div className="hidden py-1 text-[11.5px] text-slate-400 sm:block">và {alerts.length - 4} mức giá khác</div>}</div>
             : <div className="py-3 text-[12px] leading-snug text-slate-400">Chưa đặt cảnh báo nào. Vào <b>Thị trường</b> để đặt mức giá muốn được báo về điện thoại (máy chủ kiểm tra 5 phút/lần).</div>}
-          <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11.5px] text-slate-500"><Target size={13} className="shrink-0 text-indigo-500" /> Mục tiêu: tối thiểu {MONTH_TARGET} lệnh/tháng.</div>
+          <div className="mt-2 hidden items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11.5px] text-slate-500 sm:flex"><Target size={13} className="shrink-0 text-indigo-500" /> Mục tiêu: tối thiểu {MONTH_TARGET} lệnh/tháng.</div>
         </Card>
       </div>
       {/* Tuần này (từ 0h thứ Hai, giờ VN) — giống báo cáo tuần bot gửi tối Chủ nhật, xem được bất cứ lúc nào */}
@@ -172,19 +173,19 @@ export default function CoinOverview({ active, go, noAssets = false }) { // noAs
         return (
           <Card className="!p-3 sm:!p-4">
             <div className="mb-2 flex items-center gap-2"><Target size={16} className="text-indigo-500" /><span className="text-[13.5px] font-extrabold text-slate-800">Tuần này</span><span className="text-[11.5px] text-slate-400">từ thứ Hai {dm(wk).slice(0, 5)}</span></div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="rounded-lg bg-slate-50 px-3 py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Bot thật ({st?.mode === "live" ? "tiền thật" : "testnet"})</div><div className={`text-[16px] font-extrabold tabular-nums ${tone(lPnl)}`}>{fmtUsdSigned(lPnl)}</div><div className="text-[11.5px] text-slate-500">{lW.length} lệnh đóng · {lW.filter((t) => Number(t.pnl) > 0).length} thắng</div></div>
-              <div className="rounded-lg bg-slate-50 px-3 py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Đang yếu 30 ngày</div>
+            <div className="grid gap-1.5 sm:gap-3 md:grid-cols-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-slate-50 px-3 py-1.5 sm:block sm:py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Bot thật ({st?.mode === "live" ? "tiền thật" : "testnet"})</div><div className={`text-[16px] font-extrabold tabular-nums ${tone(lPnl)}`}>{fmtUsdSigned(lPnl)}</div><div className="text-[11.5px] text-slate-500">{lW.length} lệnh đóng · {lW.filter((t) => Number(t.pnl) > 0).length} thắng</div></div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-slate-50 px-3 py-1.5 sm:block sm:py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Đang yếu 30 ngày</div>
                 {weak.tfs.length || weak.pairs.length ? <div className="text-[12px] leading-snug text-amber-700">{[...weak.tfs.map((x) => `khung ${TFS[x.tf]?.label} ${rr(x.avgR)}`), ...weak.pairs.slice(0, 3).map((x) => `${x.coin} ${TFS[x.tf]?.label} ${rr(x.avgR)}`)].join(" · ")}</div> : <div className={`text-[12px] ${n30 >= 5 ? "text-emerald-700" : "text-slate-500"}`}>{n30 >= 5 ? "Không cặp nào âm" : `Mới ${n30} lệnh, chưa đủ để kết luận`}</div>}
               </div>
-              <div className="rounded-lg bg-slate-50 px-3 py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Đổi luật tuần này</div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 rounded-lg bg-slate-50 px-3 py-1.5 sm:block sm:py-2"><div className="text-[11px] font-bold uppercase text-slate-400">Đổi luật tuần này</div>
                 {chg.length ? chg.slice(0, 3).map((x, i) => { const A = live.map((t) => normLive(t, st?.mode)).filter((t) => t.r != null && t.entryAt >= x.at), a = A.length ? A.reduce((q, t) => q + t.r, 0) / A.length : null; return <div key={i} className="truncate text-[12px] text-slate-600" title={x.reason || ""}>{String(x.what || "").slice(0, 38)} → {A.length ? `${A.length} lệnh ${rr(a)}` : "chưa có lệnh"}</div>; }) : <div className="text-[12px] text-slate-400">Không đổi gì</div>}
               </div>
             </div>
           </Card>
         );
       })()}
-      <div className="px-3 text-center text-[11px] text-slate-400 sm:px-0">Không phải tư vấn đầu tư. Kết quả đã qua không đảm bảo tương lai.</div>
+      <div className={`px-3 text-center text-[11px] text-slate-400 sm:px-0 ${noAssets ? "hidden sm:block" : ""}`}>Không phải tư vấn đầu tư. Kết quả đã qua không đảm bảo tương lai.</div>
     </div>
   );
 }

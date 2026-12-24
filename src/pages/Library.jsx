@@ -7,7 +7,7 @@ import { onTabKey } from "../lib/tabKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "../lib/store.jsx";
 import { useSearchParams } from "react-router-dom";
-import { ACCEPT, DocCard, EditDocModal, FolderModal, PasteModal, Reader, SpecialRow, TreeNode, inputCls, labelCls } from "../components/library/LibParts.jsx";
+import { ACCEPT, DocCard, EditDocModal, FolderModal, PasteModal, Reader, SpecialRow, TreeNode, inputCls } from "../components/library/LibParts.jsx";
 import { ChatPanel, MeaningSearch, ShareModal } from "../components/library/LibChat.jsx";
 
 const PAGE = 100; // số thẻ tài liệu hiện mỗi lượt
@@ -24,6 +24,7 @@ export default function LibraryPage() {
   const [pageN, setPageN] = useState(PAGE); // 02/12: hiện 100 thẻ một lần, "Xem thêm" để hiện tiếp (kho vài nghìn tài liệu vẽ hết thì giật)
   const [folderId, setFolderId] = useState("all"); // all | none | mã thư mục
   const [query, setQuery] = useState(""), [hits, setHits] = useState(null), [sort, setSort] = useState("new"), [searchErr, setSearchErr] = useState("");
+  const [moreF, setMoreF] = useState(false);
   const [reader, setReader] = useState(null), [editing, setEditing] = useState(null);
   const [folderModal, setFolderModal] = useState(null), [pasteOpen, setPasteOpen] = useState(false);
   const [busy, setBusy] = useState(null), [notice, setNotice] = useState(null), [dragOver, setDragOver] = useState(false);
@@ -223,7 +224,8 @@ export default function LibraryPage() {
     onDrop: (e) => { if (hasFiles(e)) { e.preventDefault(); setDragOver(false); upload(e.dataTransfer.files); } },
   };
 
-  const headerBtn = "flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-bold";
+  const filterOn = customerF !== "all" || sort !== "new";
+  const headerBtn = "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2 sm:flex-none sm:px-3.5 py-2 text-[13px] font-bold";
   const locLabel = searching ? "Kết quả tìm trong tất cả thư mục" : folderId === "none" ? "Chưa phân loại" : current ? current.name : "Tất cả tài liệu";
 
   return (
@@ -256,10 +258,10 @@ export default function LibraryPage() {
           )}
         </div>
         {state === "ok" && !readOnly && (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setFolderModal({ mode: "new", parentId: realFolder })} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FolderPlus size={16} /> Thư mục mới</button>
-            <button type="button" onClick={() => setPasteOpen(true)} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FilePlus2 size={16} /> Dán nội dung</button>
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className={`${headerBtn} bg-indigo-600 text-white disabled:opacity-60`}><Upload size={16} /> Tải file lên</button>
+          <div className="flex w-full flex-row-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
+            <button type="button" onClick={() => setFolderModal({ mode: "new", parentId: realFolder })} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FolderPlus size={16} className="hidden sm:block" /> Thư mục mới</button>
+            <button type="button" onClick={() => setPasteOpen(true)} className={`${headerBtn} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}><FilePlus2 size={16} className="hidden sm:block" /> Dán nội dung</button>
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={!!busy} className={`${headerBtn} bg-indigo-600 text-white disabled:opacity-60`}><Upload size={16} className="hidden sm:block" /> Tải file lên</button>
             <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" aria-label="Chọn file tải lên" onChange={(e) => { const fl = [...e.target.files]; e.target.value = ""; upload(fl); }} />
           </div>
         )}
@@ -331,7 +333,7 @@ export default function LibraryPage() {
         <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
           {/* Thư mục: điện thoại = ô chọn, máy tính = cây */}
           <div className="lg:hidden">
-            <label className={labelCls} htmlFor="lib-folder-pick">Thư mục</label>
+            <label className="sr-only" htmlFor="lib-folder-pick">Thư mục</label>
             <select id="lib-folder-pick" className={inputCls} value={folderId} onChange={(e) => setFolderId(e.target.value)}>
               <option value="all">Tất cả tài liệu ({docs.length})</option>
               <option value="none">Chưa phân loại ({counts.none})</option>
@@ -352,24 +354,26 @@ export default function LibraryPage() {
           </aside>
 
           <section className="min-w-0 space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2 sm:flex-nowrap">
               <div className="relative min-w-0 flex-1">
                 <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm tên, nhãn hoặc nội dung…" aria-label="Tìm tài liệu" className={`${inputCls} pl-9 pr-9`} />
                 {query && <button type="button" onClick={() => setQuery("")} aria-label="Xoá ô tìm" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100"><X size={14} /></button>}
               </div>
+              {/* 25/12: điện thoại — lọc khách + sắp xếp nằm sau nút Lọc, thấy tài liệu sớm hơn */}
+              <button type="button" onClick={() => setMoreF((v) => !v)} aria-expanded={moreF} className={`flex shrink-0 items-center gap-1 rounded-xl border px-3 text-[13px] font-bold sm:hidden ${filterOn ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600"}`}>Lọc <ChevronRight size={14} className={`transition ${moreF ? "-rotate-90" : "rotate-90"}`} /></button>
               {(custOptions.length > 0 || customerList.length > 0) && (
-                <select aria-label="Lọc theo khách" value={customerF} onChange={(e) => setCustomerF(e.target.value)} className={`${inputCls} sm:w-48`}>
+                <select aria-label="Lọc theo khách" value={customerF} onChange={(e) => setCustomerF(e.target.value)} className={`${inputCls} !w-auto min-w-0 flex-1 sm:!w-48 sm:flex-none ${moreF ? "" : "hidden sm:block"}`}>
                   <option value="all">Mọi khách</option><option value="none">Chưa gắn khách</option>
                   {custOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               )}
-              <select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)} className={`${inputCls} sm:w-44`}>
+              <select aria-label="Sắp xếp" value={sort} onChange={(e) => setSort(e.target.value)} className={`${inputCls} !w-auto min-w-0 flex-1 sm:!w-44 sm:flex-none ${moreF ? "" : "hidden sm:block"}`}>
                 <option value="new">Mới cập nhật</option><option value="old">Cũ nhất</option><option value="name">Tên A → Z</option><option value="size">Dung lượng lớn</option>
               </select>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className={`flex-wrap items-center justify-between gap-2 lg:flex ${current || searching ? "flex" : "hidden"}`}>
               <div className="flex min-w-0 flex-wrap items-center gap-1 text-[13px] text-slate-500">
                 <button type="button" onClick={() => { setQuery(""); setFolderId("all"); }} className="font-semibold hover:text-indigo-600">Kho</button>
                 {!searching && path.map((f, i) => (

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Camera, ShoppingBag, Check, ChevronLeft, ChevronRight, Landmark, Pencil, Plus, RefreshCw, Repeat, Trash2, Wallet, Wifi, WifiOff, X } from "lucide-react";
 import { Badge, Card, MoneyInput, formatShort, formatVND } from "../ui.jsx";
+import { gioNgay } from "../../lib/format.js";
 import { num } from "./fundUtil.js";
 import { KIND_LABEL, MOMO, accountsView, isMomo, kindOf, nextMomoTail, tailLabel, catIndex, daysToCover, deleteBankTx, internalIds, isManualTx, isSnap, isZaloTx, loadBankCached, monthSummary, deleteSnapshot, saveAccount, saveBalanceSnapshot, setTxCat, suggestCat, vnMonth } from "../../lib/bank.js";
 import { BankBalanceImageModal, BankTxImageModal } from "./BankImageModals.jsx";
@@ -10,7 +11,7 @@ import MomoAddModal from "./MomoAddModal.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 
-const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
+const timeVN = gioNgay;
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return t.toISOString().slice(0, 7); };
 const monthVi = (m) => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
 const signed = (n) => (n > 0 ? "+" : "−") + formatVND(Math.abs(n)).replace(/^-/, "");

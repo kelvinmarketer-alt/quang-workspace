@@ -84,6 +84,23 @@ export function depositInfo(settings, bn) {
   return { ledger, allList, ledgerList, ledgerVnd, allVnd, fromTs, depVnd };
 }
 
+// 25/12: TỔNG VỐN BỎ VÀO (USD) — một cách tính cho khung đầu trang Coin, tab Tổng quan và bảng Đối chiếu
+// (trước khung đầu quên trừ tiền đã rút ra ví ngoài nên lệch bảng Đối chiếu ~3$).
+// = VND đã nạp quy đổi + mua thẻ USD + coin nạp từ ví ngoài − coin rút ra ví ngoài. fromTs: chỉ tính khoản từ ngày đó.
+const USD_STABLE = new Set(["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI"]);
+export function capitalInfo(bn, { depVnd, vnd, px, fromTs = 0 }) {
+  const raw = bn?.extra || null, keep = (g) => g && { ...g, items: (g.items || []).filter((x) => !fromTs || (x.time || 0) >= fromTs) };
+  const ex = raw && fromTs ? { ...raw, deposits: keep(raw.deposits), withdrawals: keep(raw.withdrawals), cardBuys: keep(raw.cardBuys) } : raw;
+  const usdOf = (asset, qty) => { const a = String(asset || "").toUpperCase(); if (USD_STABLE.has(a)) return qty; const p = px(a); return p == null ? null : qty * p; };
+  const sum = (items, f) => { let v = 0; const miss = new Set(); for (const x of items || []) { const u = f(x); if (u == null) miss.add(x.asset || x.crypto); else v += u; } return { v, miss: [...miss] }; };
+  const dep = sum((ex?.deposits?.items || []).filter((x) => !x.internal), (x) => usdOf(x.asset, x.amount));
+  const depInt = sum((ex?.deposits?.items || []).filter((x) => x.internal), (x) => usdOf(x.asset, x.amount));
+  const wd = sum(ex?.withdrawals?.items, (x) => usdOf(x.asset, x.amount + (x.fee || 0)));
+  const card = (ex?.cardBuys?.items || []).reduce((s, x) => s + (x.fiat === "USD" ? x.amount : 0), 0); // thẻ VND đã nằm trong sổ nạp VND (depVnd) → không cộng lại
+  const vndUsd = depVnd / vnd;
+  return { ex, usdOf, dep, depInt, wd, card, vndUsd, onchain: card + dep.v - wd.v, inUsd: vndUsd + card + dep.v - wd.v };
+}
+
 // ---------- Giá + biến động 24h (Binance Spot) ----------
 export const STABLES = new Set(["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI"]);
 export async function fetchTickers(syms) {

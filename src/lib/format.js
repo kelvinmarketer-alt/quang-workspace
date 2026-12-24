@@ -98,3 +98,9 @@ export function timeLeft(until, now = Date.now()) {
   const d = Math.floor(h / 24), rh = h % 24;
   return `còn ${d} ngày${rh ? ` ${rh} giờ` : ""}`;
 }
+// 25/12: giờ + ngày cùng một kiểu "11:30 24/12" (trình duyệt tự ra "11:30 24-12", lẫn với ngày kiểu 24/12 ở chỗ khác)
+export function gioNgay(t) {
+  const d = new Date(t); if (!t || isNaN(d)) return "—";
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", hour12: false }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.hour}:${p.minute} ${p.day}/${p.month}`;
+}

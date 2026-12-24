@@ -5,6 +5,7 @@ import { ChevronDown, AlertTriangle } from "lucide-react";
 import { Card } from "../ui.jsx";
 import { formatVND, fmtUsd, fmtUsdSigned, fmtNum } from "../../lib/format.js";
 import { supabase } from "../../lib/supabase.js";
+import { capitalInfo } from "../../lib/coinShared.js";
 
 const STABLE = new Set(["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI"]);
 const dShort = (t) => (t ? new Date(t + 7 * 3600000).toISOString().slice(0, 10).split("-").reverse().join("/") : "—");
@@ -58,25 +59,9 @@ export default function DepositCheck({ bn, tot, vnd, depVnd, px, fundVal, held =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, !!bn?.extra, fromTs]);
   // "Tính từ ngày" (sếp đặt ở ô Sửa cạnh "đã nạp"): nạp/rút on-chain + mua thẻ cũng chỉ tính từ ngày đó, cho khớp với "đã nạp" P2P
-  const exRaw = bn?.extra || null;
-  const inRange = (x) => !fromTs || (x.time || 0) >= fromTs;
-  const ex = exRaw && fromTs ? {
-    ...exRaw,
-    deposits: exRaw.deposits && { ...exRaw.deposits, items: (exRaw.deposits.items || []).filter(inRange) },
-    withdrawals: exRaw.withdrawals && { ...exRaw.withdrawals, items: (exRaw.withdrawals.items || []).filter(inRange) },
-    cardBuys: exRaw.cardBuys && { ...exRaw.cardBuys, items: (exRaw.cardBuys.items || []).filter(inRange) },
-  } : exRaw;
-  const usdOf = (asset, qty) => { const a = String(asset || "").toUpperCase(); if (STABLE.has(a)) return qty; const p = px(a); return p == null ? null : qty * p; };
-  const sumItems = (items, f) => { let v = 0, miss = []; for (const x of items || []) { const u = f(x); if (u == null) { miss.push(x.asset || x.crypto); continue; } v += u; } return { v, miss: [...new Set(miss)] }; };
-
-  const dep = sumItems((ex?.deposits?.items || []).filter((x) => !x.internal), (x) => usdOf(x.asset, x.amount));
-  const depInt = sumItems((ex?.deposits?.items || []).filter((x) => x.internal), (x) => usdOf(x.asset, x.amount));
-  const wd = sumItems(ex?.withdrawals?.items || [], (x) => usdOf(x.asset, x.amount + (x.fee || 0)));
+  const { ex, usdOf, dep, depInt, wd, card, vndUsd, inUsd } = capitalInfo(bn, { depVnd, vnd, px, fromTs }); // 25/12: cùng hàm với khung đầu trang
   const cardVnd = (ex?.cardBuys?.items || []).filter((x) => x.fiat === "VND");
-  const card = (ex?.cardBuys?.items || []).reduce((s, x) => s + (x.fiat === "USD" ? x.amount : 0), 0); // thẻ VND đã nằm trong sổ nạp VND (depVnd) → không cộng lại
   const cardOther = [...new Set((ex?.cardBuys?.items || []).filter((x) => x.fiat !== "VND" && x.fiat !== "USD").map((x) => x.fiat))];
-  const vndUsd = depVnd / vnd;
-  const inUsd = vndUsd + card + dep.v - wd.v;
   const now = tot.binance;
   const diff = now - inUsd;
   const exitedTotal = ex2 ? ex2.total : 0;

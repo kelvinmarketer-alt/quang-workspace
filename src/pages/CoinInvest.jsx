@@ -6,7 +6,7 @@ import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
 import { formatVND, fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtNum, fmtPct } from "../lib/format.js";
-import { useBinance, useUsdVnd, depositInfo } from "../lib/coinShared.js";
+import { useBinance, useUsdVnd, depositInfo, capitalInfo } from "../lib/coinShared.js";
 import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
 import DepositCheck from "../components/coinbot/DepositCheck.jsx";
@@ -100,11 +100,13 @@ function PnlTile({ label, value, tone = "text-slate-800", sub }) {
 
 // Biểu đồ phân bổ (donut) + chú thích có %
 function Allocation({ slices, total }) {
+  const [open, setOpen] = useState(false); // 25/12: điện thoại gập sẵn, dòng tóm tắt đã đủ tỷ trọng
   if (!(total > 0) || !slices.length) return null;
   return (
     <Card className="!p-3 sm:!p-4">
-      <div className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-slate-800"><ChartPie size={15} className="text-amber-500" /> Phân bổ tài sản Binance</div>
-      <div className="flex items-center gap-3 sm:gap-5">
+      <div className="hidden items-center gap-1.5 text-[13px] font-extrabold text-slate-800 sm:mb-2 sm:flex"><ChartPie size={15} className="text-amber-500" /> Phân bổ tài sản Binance</div>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-1.5 text-left sm:hidden"><ChartPie size={15} className="shrink-0 text-amber-500" /><span className="min-w-0 flex-1"><span className="block text-[13px] font-extrabold text-slate-800">Phân bổ</span><span className="block text-[11.5px] font-semibold tabular-nums text-slate-400">{slices.slice(0, 4).map((x) => `${x.name} ${fmtPct((x.value / total) * 100, 0)}`).join(" · ")}</span></span><ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} /></button>
+      <div className={`items-center gap-3 sm:mt-0 sm:flex sm:gap-5 ${open ? "mt-3 flex" : "hidden"}`}>
         <div className="relative h-[124px] w-[124px] shrink-0 sm:h-[150px] sm:w-[150px]">
           <Donut slices={slices} total={total} label="Phân bổ tài sản Binance" fmtValue={(v) => fmtUsd(v)} fmtShare={(p) => fmtPct(p, 1)}
             center={<div><div className="text-[11px] font-semibold text-slate-500">Tổng</div><div className="text-[12px] font-extrabold tabular-nums text-slate-800">{fmtUsd(total, 0)}</div></div>} />
@@ -155,6 +157,7 @@ function Fills({ list, sym }) {
 // 1 dòng coin — dùng chung điện thoại & máy tính (Tailwind sm: đổi bố cục)
 function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
+  const [more, setMore] = useState(false); // 25/12: điện thoại — bấm vào coin mới mở vốn / giá vốn / lịch sử (trang Coin dài 3,7 màn)
   const hasHist = r.recent?.length > 0;
   const pnlPct = r.pnl != null && r.invested > 0 ? (r.pnl / r.invested) * 100 : null;
   const priceTone = r.price == null ? "bg-slate-100 text-slate-500" : r.avgCost != null && r.price < r.avgCost ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700";
@@ -165,9 +168,11 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
     </>
   );
   const showExtra = r.realized != null || r.fees > 0 || hasHist;
+  const canMore = !r.stable || showExtra;
   return (
     <Card className="!p-3">
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="relative flex items-center gap-2.5 sm:gap-3">
+        {canMore && <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} aria-label={`Chi tiết ${r.symbol}`} className="absolute -inset-1 rounded-xl sm:hidden" />}
         <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-indigo-600 text-[12px] font-extrabold text-white sm:h-10 sm:w-10 sm:text-[13px]">{(r.symbol || "?").slice(0, 4)}</div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -179,7 +184,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
           <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
             <span className="whitespace-nowrap">Số lượng {fmtQty(r.qty)}</span>
             {r.earnQty > 0 && <span className="whitespace-nowrap rounded bg-violet-50 px-1 font-semibold text-violet-600">Earn {fmtQty(r.earnQty)}</span>}
-            {btns && <span className="flex sm:hidden">{btns}</span>}
+            {btns && <span className="relative flex sm:hidden">{btns}</span>}
           </div>
           {!r.stable && (
             <div className="mt-1 hidden flex-wrap items-center gap-1.5 text-[11px] sm:flex">
@@ -194,9 +199,10 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
           <div className="text-sm font-extrabold tabular-nums text-slate-800">{r.value != null ? fmtUsd(r.value) : "…"}</div>
           {r.pnl != null && !r.stable && <div className={`text-[11px] font-bold tabular-nums ${toneOf(r.pnl)}`}>{fmtUsdSigned(r.pnl)}{pnlPct != null ? ` (${sPct(pnlPct)})` : ""}</div>}
         </div>
+        {canMore && <ChevronDown size={15} aria-hidden="true" className={`shrink-0 text-slate-400 transition sm:hidden ${more ? "rotate-180" : ""}`} />}
       </div>
       {!r.stable && (
-        <div className="mt-2 grid grid-cols-3 gap-1.5 sm:hidden">
+        <div className={`mt-2 grid-cols-3 gap-1.5 sm:hidden ${more ? "grid" : "hidden"}`}>
           <div className="min-w-0 rounded-lg bg-indigo-50 px-2 py-1.5">
             <div className="truncate text-[10px] font-semibold text-indigo-500">Vốn đang giữ</div>
             <div className="break-words text-[12px] font-bold tabular-nums text-indigo-700">{r.invested != null ? fmtUsd(r.invested) : "—"}</div>
@@ -213,7 +219,7 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
         </div>
       )}
       {showExtra && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px]">
+        <div className={`mt-2 flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px] sm:flex ${more ? "flex" : "hidden"}`}>
           {r.realized != null && <span className="text-slate-500">Lãi đã chốt <b className={`tabular-nums ${toneOf(r.realized)}`}>{fmtUsdSigned(r.realized)}</b></span>}
           {r.fees > 0 && <span className="text-slate-500">Phí <b className="tabular-nums text-slate-700">{fmtUsd(r.fees)}</b></span>}
           {r.tradeCount > 0 && <span className="hidden text-slate-400 sm:inline">{fmtNum(r.tradeCount)} lệnh</span>}
@@ -224,9 +230,9 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
           )}
         </div>
       )}
-      {r.unmatched > 0 && <div className="mt-1 text-[10.5px] leading-snug text-amber-600">Đã bán {fmtQty(r.unmatched)} {r.symbol} không rõ giá vốn (vd nạp từ ví ngoài) — phần này không tính vào lãi đã chốt.</div>}
+      {r.unmatched > 0 && <div className={`mt-1 sm:block ${more ? "" : "hidden"} text-[10.5px] leading-snug text-amber-600`}>Đã bán {fmtQty(r.unmatched)} {r.symbol} không rõ giá vốn (vd nạp từ ví ngoài) — phần này không tính vào lãi đã chốt.</div>}
       {r.truncated && <div className="mt-1 text-[10.5px] leading-snug text-amber-600">Quá 5.000 lệnh/cặp — chỉ đọc 5.000 lệnh đầu, giá vốn có thể lệch.</div>}
-      {open && hasHist && <Fills list={r.recent} sym={r.symbol} />}
+      {open && hasHist && <div className={more ? "" : "hidden sm:block"}><Fills list={r.recent} sym={r.symbol} /></div>}
     </Card>
   );
 }
@@ -359,9 +365,11 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
 
   // So với tiền VND đã nạp (P2P + fiat) — CHỈ tài sản Binance, không gồm coin nhập tay
   const hasDep = depVnd > 0 && tot.missing === 0;
-  const vsDepVnd = hasDep ? tot.binance * vnd - depVnd : null;
-  const vsDep = hasDep ? vsDepVnd / vnd : null;
-  const vsDepPct = hasDep ? (vsDepVnd / depVnd) * 100 : null;
+  // 25/12: trừ cả tiền đã rút ra ví ngoài (cùng hàm với bảng Đối chiếu) → 2 chỗ ra đúng 1 số
+  const cap = capitalInfo(bn, { depVnd, vnd, px, fromTs });
+  const vsDep = hasDep ? tot.binance - cap.inUsd : null;
+  const vsDepVnd = hasDep ? vsDep * vnd : null;
+  const vsDepPct = hasDep ? (vsDep / cap.inUsd) * 100 : null;
 
   // Phân bổ: mỗi coin (Spot + Earn, gồm USDT) + lát "Futures"; coin < 1,5% gộp "Khác"
   const alloc = useMemo(() => {
@@ -381,6 +389,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   }, [binRows, tot.fut]);
 
   const rowsCount = binRows.length + manRows.length;
+  const dust = (r) => r.value != null && r.value < 1 && !r.recent?.length; // 25/12: vài xu còn sót gom 1 dòng, không chiếm cả thẻ
   const positions = Array.isArray(fut?.positions) ? fut.positions : [];
   const headPnl = isOwner ? vsDep : manRows.length ? tot.manPnl : null;
 
@@ -408,7 +417,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
                   {headPnl >= 0 ? <TrendingUp size={16} className="shrink-0" /> : <TrendingDown size={16} className="shrink-0" />}
                   {isOwner ? `${fmtUsdSigned(vsDep)} (${sPct(vsDepPct)})` : `${fmtUsdSigned(tot.manPnl)}${tot.manPct != null ? ` (${sPct(tot.manPct)})` : ""}`}
                 </div>
-                {isOwner && <div className="mt-0.5 text-[12px] text-amber-100/70"><span className={`font-bold tabular-nums ${headPnl >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{sVnd(vsDepVnd)}</span> so với đã nạp {formatVND(depVnd)}{fromTs ? ` (từ ${new Date(fromTs).toLocaleDateString("vi-VN")})` : ""} {isChu && <button onClick={() => setDepEdit(depEdit == null ? { extra: String(ledger.extraVnd || ""), from: ledger.fromDate || "" } : null)} className="ml-1 font-bold text-amber-200 underline">{depEdit == null ? "Sửa" : "Đóng"}</button>}</div>}
+                {isOwner && <div className="mt-0.5 text-[12px] text-amber-100/70"><span className={`font-bold tabular-nums ${headPnl >= 0 ? "text-emerald-300" : "text-rose-300"}`}>{sVnd(vsDepVnd)}</span> so với tiền bỏ vào<span className="block">nạp {formatVND(depVnd)}{Math.abs(cap.onchain) >= 0.5 ? ` ${cap.onchain < 0 ? "− rút" : "+ ví ngoài"} ${formatVND(Math.abs(cap.onchain) * vnd)}` : ""}</span><span className="block">{fromTs ? `từ ${new Date(fromTs).toLocaleDateString("vi-VN")}` : ""} {isChu && <button onClick={() => setDepEdit(depEdit == null ? { extra: String(ledger.extraVnd || ""), from: ledger.fromDate || "" } : null)} className="font-bold text-amber-200 underline">{depEdit == null ? "Sửa" : "Đóng"}</button>}</span></div>}
                 {isChu && depEdit != null && (
                   <div className="mt-2 rounded-xl bg-white/10 p-3 text-[12px] text-amber-50">
                     <div><b>Đã nạp</b> = lệnh nạp/mua P2P trừ bán P2P {fromTs ? <>từ <b>{new Date(fromTs).toLocaleDateString("vi-VN")}</b></> : "toàn thời gian"}: <b>{formatVND(ledgerVnd)}</b> ({ledgerList.length} lệnh){Number(ledger.extraVnd) ? <> + tự thêm <b>{formatVND(ledger.extraVnd)}</b></> : null}. Toàn bộ lịch sử: {allList.length} lệnh, nạp ròng {formatVND(allVnd)}{allList.length ? ` (từ ${new Date(Math.min(...allList.map((x) => x.date))).toLocaleDateString("vi-VN")})` : ""}.</div>
@@ -481,8 +490,8 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         <div className="grid gap-3 sm:gap-4 lg:grid-cols-5">
           <Card className="!p-3 sm:!p-4 lg:col-span-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <div className="flex items-center gap-1 text-[13px] font-extrabold text-slate-800">Lãi/lỗ tách bạch <InfoTip>“So với đã nạp” (khung trên) = toàn bộ tài sản Binance (USDT, Earn, Futures, lãi đã chốt; quy VND theo tỉ giá hôm nay) trừ tiền VND đã nạp. Lãi/lỗ từng coin chỉ so giá hiện tại với giá vốn TB của chính coin đó. Biến động 24h = lãi/lỗ của lượng coin đang giữ trong 24 giờ qua.</InfoTip></div>
-              <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-600"><Bot size={12} className="shrink-0" /> Bot chỉ giao dịch bằng ví Futures · Spot anh tự quản lý</span>
+              <div className="flex items-center gap-1 text-[13px] font-extrabold text-slate-800">Lãi/lỗ tách bạch <InfoTip>“So với đã nạp” (khung trên) = toàn bộ tài sản Binance (USDT, Earn, Futures, lãi đã chốt; quy VND theo tỉ giá hôm nay) trừ tiền đã nạp (đã bớt phần rút ra ví ngoài). Lãi/lỗ từng coin chỉ so giá hiện tại với giá vốn TB của chính coin đó. Biến động 24h = lãi/lỗ của lượng coin đang giữ trong 24 giờ qua.</InfoTip></div>
+              <span className="hidden items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-600 sm:flex"><Bot size={12} className="shrink-0" /> Bot chỉ giao dịch bằng ví Futures · Spot anh tự quản lý</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <PnlTile label="Biến động 24h" value={tot.missing ? "…" : fmtUsdSigned(tot.d24)} tone={toneOf(tot.d24)}
@@ -533,7 +542,8 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
           {binRows.length > 0 && (
             <div className="space-y-2">
               <div className="px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">Coin trên Binance · Spot + Earn</div>
-              {binRows.map((r) => <CoinRow key={r.key} r={r} vnd={vnd} canW={canW} />)}
+              {binRows.filter((r) => !dust(r)).map((r) => <CoinRow key={r.key} r={r} vnd={vnd} canW={canW} />)}
+              {binRows.some(dust) && <div className="px-3 text-[11.5px] text-slate-400 sm:px-0">Số dư lẻ dưới 1$: {binRows.filter(dust).map((r) => `${r.symbol} ${fmtUsd(r.value)}`).join(" · ")}</div>}
             </div>
           )}
           {manRows.length > 0 && (

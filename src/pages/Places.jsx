@@ -111,6 +111,7 @@ export default function Places() {
     URL.revokeObjectURL(url);
   };
 
+  const none = ready && !all.length; // 25/12: chưa có quán nào → điện thoại hiện hướng dẫn trước, bản đồ thấp lại, ẩn bộ lọc
   const filtered = q || kind !== "all" || status !== "all" || price;
 
   return (
@@ -132,11 +133,11 @@ export default function Places() {
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Thèm gì? Gõ món hoặc tên quán…" aria-label="Tìm món hoặc địa điểm" className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-base sm:text-sm" />
       </div>
-      <div className="flex flex-wrap gap-1 sm:gap-1.5">
+      <div className={`flex-wrap gap-1 sm:gap-1.5 lg:flex ${none ? "hidden" : "flex"}`}>
         <button aria-pressed={kind === "all"} onClick={() => setKind("all")} className={kindTab(kind === "all")}>Tất cả</button>
         {Object.entries(KINDS).map(([k, v]) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)} className={kindTab(kind === k)}><span className="hidden sm:inline">{v.emoji} </span>{v.label}</button>)}
       </div>
-      <div className="grid grid-cols-3 gap-2 sm:flex">
+      <div className={`grid-cols-3 gap-2 lg:flex ${none ? "hidden" : "grid sm:flex"}`}>
         <select aria-label="Đã đi hay muốn đi" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}><option value="all">Cả hai</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select aria-label="Giá mỗi người" value={price} onChange={(e) => setPrice(Number(e.target.value))} className={selectCls}>{PRICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <select aria-label="Sắp xếp" value={sort} onChange={(e) => changeSort(e.target.value)} className={selectCls}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
@@ -144,8 +145,8 @@ export default function Places() {
 
       {/* Điện thoại: bản đồ trên, danh sách dưới. Máy tính: danh sách cột trái, bản đồ chiếm phần còn lại. */}
       <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:items-start">
-        <div className="relative lg:sticky lg:top-20 lg:order-2">
-          <PlacesMap places={list} q={q} here={here} recenter={recenter} onSelect={setOpenId} className="h-[46dvh] min-h-[280px] lg:h-[calc(100dvh-19rem)] lg:min-h-[420px]" />
+        <div className={`relative lg:sticky lg:top-20 lg:order-2 ${none ? "order-2" : ""}`}>
+          <PlacesMap places={list} q={q} here={here} recenter={recenter} onSelect={setOpenId} className={`${none ? "h-[30dvh] min-h-[200px]" : "h-[46dvh] min-h-[280px]"} lg:h-[calc(100dvh-19rem)] lg:min-h-[420px]`} />
           <button onClick={goHere} disabled={locating} aria-label="Tới chỗ đang đứng" title="Tới chỗ đang đứng" className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-lg">{locating ? <Loader2 size={18} className="animate-spin" /> : <LocateFixed size={18} />}</button>
         </div>
         <div className="min-w-0 space-y-2 lg:order-1">

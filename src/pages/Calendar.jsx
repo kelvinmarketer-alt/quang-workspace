@@ -215,7 +215,7 @@ export default function Calendar() {
             {remindNow.map((r) => (
               <span key={r.id + r.date} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-sm">
                 <span className={`h-2 w-2 rounded-full ${KIND_COLOR[r.kind] || "bg-slate-400"}`} />
-                {r.title} · <span className="text-amber-600">{r.daysUntil === 0 ? "hôm nay" : `còn ${r.daysUntil}n`}</span>
+                {r.title} · <span className="text-amber-600">{r.daysUntil === 0 ? "hôm nay" : `còn ${r.daysUntil} ngày`}</span>
               </span>
             ))}
           </div>
@@ -372,7 +372,7 @@ export default function Calendar() {
                   {r.done ? (
                     <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 px-2 py-1 text-[11px] font-extrabold text-emerald-700"><CircleCheck size={11} /> Xong</span>
                   ) : (
-                    <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold ${r.daysUntil === 0 ? "bg-rose-100 text-rose-600" : r.willRemind ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{r.willRemind && <BellRing size={10} />}{r.daysUntil === 0 ? "Hôm nay" : `${r.daysUntil}n`}</span>
+                    <span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-extrabold ${r.daysUntil === 0 ? "bg-rose-100 text-rose-600" : r.willRemind ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{r.willRemind && <BellRing size={10} />}{r.daysUntil === 0 ? "Hôm nay" : `${r.daysUntil} ngày`}</span>
                   )}
                   {fam && (
                     <div className="mt-1 -mr-1.5 flex justify-end gap-0.5">

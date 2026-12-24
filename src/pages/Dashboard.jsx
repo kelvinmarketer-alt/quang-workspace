@@ -13,12 +13,13 @@ import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { tasksOn } from "../lib/features.js";
 import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtToDate, allInstallments, recentReceipts, groupReceivables } from "../lib/selectors.js";
-import { MONTHS_VI, fmtDateVI, todayISO, dueText } from "../lib/format.js";
+import { MONTHS_VI, fmtDateVI, gioNgay, todayISO, dueText } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
 import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt, atText, reportStatus, peekAlerts, rememberAlerts, alertsFresh } from "../lib/reports.js";
 import { vnToday } from "../lib/vnTime.js";
 import { peekBankSnap } from "../lib/bank.js";
+import { rawToName, renameAlert, withAdsNames } from "../lib/adsNames.js";
 import { missingInstallments, monthBook } from "../lib/tpbank.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
@@ -104,7 +105,8 @@ export default function Dashboard() {
     [isOwner, customerList, projects, tasks, rep.data, settings.reportLinks, settings.reportLog]);
   const health = useMemo(() => rows.filter((r) => r.jobs.length || r.ads.length || r.webs.length || r.pages.length).sort((a, b) => b.score - a.score || b.revenue - a.revenue), [rows]);
   const attention = useMemo(() => health.filter((r) => r.state === "b"), [health]);
-  const health5 = useMemo(() => [...health].sort((a, b) => badN(b) - badN(a)).slice(0, 5), [health]);
+  const health5 = useMemo(() => [...health].sort((a, b) => badN(b) - badN(a)).slice(0, 6), [health]);
+  const adNames = useMemo(() => rawToName(withAdsNames({ accounts: rep.data?.ads }, customerList)?.accounts), [rep.data, customerList]); // 25/12: cảnh báo ghi tên khách, không ghi tên tài khoản
   const miss = useMemo(() => (isOwner ? missingMeasure(rows, rep.data, settings.measureSkip || {}) : NONE), [isOwner, rows, rep.data, settings.measureSkip]);
   // kênh lỗi → hiện số lần trước kèm giờ; chưa từng có số mới hiện "?" (không bao giờ hiện 0)
   const { spend: adsSpend, prev: adsPrev, error: adsErr, staleAt: adsAt } = adsSpendSummary(rep.data);
@@ -238,14 +240,14 @@ export default function Dashboard() {
         <button type="button" onClick={() => setPhoneMore((v) => !v)} aria-expanded={phoneMore} className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-slate-50 py-2 text-[12.5px] font-bold text-slate-600 sm:hidden">
           {phoneMore ? "Thu gọn" : "Xem thêm"} <ChevronDown size={14} className={`transition ${phoneMore ? "rotate-180" : ""}`} />
         </button>
-        <div className={phoneMore ? "" : "hidden sm:block"}><Feed rows={health} recent={recent} isOwner={ownerUi} uid={isOwner ? ownerId : null} miss={miss} /></div>
+        <div className={phoneMore ? "" : "hidden sm:block"}><Feed names={adNames} rows={health} recent={recent} isOwner={ownerUi} uid={isOwner ? ownerId : null} miss={miss} /></div>
       </div>
     ),
     // 4 số chính — điện thoại 2 ô/hàng; máy tính wrapper "contents" để 4 ô vẫn nằm thẳng trong lưới 12 cột
     kpi: (c) => (
       <div key="kpi" className={`grid grid-cols-2 gap-3 sm:gap-4 md:col-span-2 md:grid-cols-4 lg:contents ${c}`}>
         {/* 13/11: dự án đã thành Lương → doanh thu = LN gộp; gộp thành Thu nhập năm + Thu nhập tháng gần nhất (so tháng trước) */}
-        <Kpi label={`Thu nhập ${year === curY ? `T1–T${curM}` : year}`} value={tot.gp} delta={pctOf(tot.gp, prevTot.gp)} sub={`so ${year - 1}`} spark={shown.filter((m) => !(year === curY && m.month === curM)).map((m) => m.grossProfit)} /* 09/12: bỏ tháng đang chạy khỏi đường nhỏ (trước tụt về 0) */ color="#10b981" />
+        <Kpi label={`Thu nhập ${year === curY ? `T1–T${curM}` : year}`} value={tot.gp} delta={pctOf(tot.gp, prevTot.gp)} sub={prevTot.gp > 0 ? `so ${year - 1}` : `chưa có số ${year - 1}`} spark={shown.filter((m) => !(year === curY && m.month === curM)).map((m) => m.grossProfit)} /* 09/12: bỏ tháng đang chạy khỏi đường nhỏ (trước tụt về 0) */ color="#10b981" />
         {(() => { const last = shown[shown.length - 1], before = shown[shown.length - 2]; const running = year === curY && last?.month === curM; // tháng đang chạy dở → không so % với cả tháng trước (dễ hiểu nhầm là giảm)
           return <Kpi label={last ? `Thu nhập ${MONTHS_VI[last.month - 1]}` : "Thu nhập tháng"} value={last?.grossProfit || 0} delta={before && !running ? pctOf(last.grossProfit, before.grossProfit) : null} sub={before ? (running ? `${MONTHS_VI[before.month - 1]}: ${formatShort(before.grossProfit)}` : `so ${MONTHS_VI[before.month - 1]}`) : ""} color="#6366f1" note="Theo đợt job, kể cả chưa thu" />; })()}
         {/* 09/12: "Công nợ tới hạn" trùng ô "Cần thu" ở Việc hôm nay → chủ đã đặt mục tiêu năm thì ô này là TIẾN ĐỘ NĂM (gộp khối Tiến độ năm) */}
@@ -261,12 +263,12 @@ export default function Dashboard() {
     health: (c) => (
       <div key="health" className={`card p-4 ${mdPair ? "" : "md:col-span-2"} lg:col-span-8 ${c}`}>
         {ownerUi ? <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 5 ? <span className="text-[12px] font-semibold text-slate-400">· {health.length}</span> : null}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-800">Sức khoẻ thương hiệu{health.length > 6 ? <span className="text-[12px] font-semibold text-slate-400">· 6/{health.length}</span> : null}
             <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
           {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số mới: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")}{oldAt ? ` — đang hiện số lúc ${atText(oldAt)}.` : " — kênh lỗi đang để xám, đừng đọc là “tốt”."}</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2 md:max-lg:[&>button:last-child:nth-child(odd)]:col-span-2">{health5.map((r) => (
+          <div className={`grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 ${health5.length === 5 ? "xl:grid-cols-5" : ""} max-sm:[&>button:last-child:nth-child(odd)]:col-span-2 md:max-lg:[&>button:last-child:nth-child(odd)]:col-span-2`}>{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="min-w-0 break-words text-[13px] font-bold leading-tight text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
@@ -275,7 +277,7 @@ export default function Dashboard() {
             </button>))}
             {/* 22/12: chưa có số → 5 ô chờ đúng chiều cao ô thật, số về không đẩy phần dưới */}
             {!health.length && (ownerWait || rep.loading
-              ? <><span className="sr-only">Đang lấy số các kênh…</span>{Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" className="h-[68px] animate-pulse rounded-2xl bg-slate-50" />)}</>
+              ? <><span className="sr-only">Đang lấy số các kênh…</span>{Array.from({ length: 6 }, (_, i) => <div key={i} aria-hidden="true" className="h-[68px] animate-pulse rounded-2xl bg-slate-50" />)}</>
               : <div className="col-span-full text-[13px] text-slate-400">Chưa có thương hiệu đang chạy.</div>)}</div>
           {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />tốt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />cần xử lý</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
         </> : <>
@@ -361,7 +363,7 @@ function MiniTile({ to, icon: Icon, label, value, sub, tone = "text-slate-900" }
 
 // Thông báo: Cảnh báo (quảng cáo 48 giờ + kênh đi xuống) · Thu tiền gần đây
 // Danh sách cảnh báo lần tải gần nhất nhớ trong tab theo TÀI KHOẢN (lib/reports.js) — mở lại Tổng quan hiện ngay, tải lỗi vẫn còn danh sách cũ
-function Feed({ rows, recent, isOwner, uid, miss = [] }) {
+function Feed({ names, rows, recent, isOwner, uid, miss = [] }) {
   const [pick, setTab] = useState(null), tab = pick || (isOwner ? "warn" : "money");
   const [alerts, setAlerts] = useState(() => peekAlerts(uid));
   const [alertErr, setAlertErr] = useState(false), [tries, setTries] = useState(0);
@@ -389,7 +391,7 @@ function Feed({ rows, recent, isOwner, uid, miss = [] }) {
           {down.slice(0, 3).map((x) => <Link key={x.key} to={`/bao-cao/${x.id}`} className="flex gap-2 rounded-xl bg-rose-50/60 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />{x.text}</Link>)}
           {alertErr && <div role="alert" className="flex items-center gap-2 rounded-xl bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">{alerts ? "Không tải được cảnh báo mới (đang hiện lần trước)" : "Không tải được cảnh báo"}</span><button type="button" onClick={() => setTries((n) => n + 1)} className="shrink-0 font-bold text-indigo-600 hover:underline">Thử lại</button></div>}
           {alerts == null ? (alertErr ? null : <div className="flex items-center gap-2 py-2 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải cảnh báo…</div>)
-            : alerts.slice(0, 4).map((x) => <Link key={x.key} to="/quang-cao" className="flex gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" /><span className="min-w-0"><span className="line-clamp-2">{x.text}</span><span className="text-[11px] text-slate-400">{new Date(x.sent_at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span></Link>)}
+            : alerts.slice(0, 4).map((x) => <Link key={x.key} to="/quang-cao" className="flex gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" /><span className="min-w-0"><span className="line-clamp-2">{renameAlert(x.text, names)}</span><span className="text-[11px] text-slate-400">{gioNgay(x.sent_at)}</span></span></Link>)}
           {alerts && !alertErr && !alerts.length && !down.length && !miss.length && <div className="py-2 text-[12.5px] text-emerald-600">Không có cảnh báo 48 giờ qua.</div>}
         </div>
       ) : (

@@ -134,6 +134,7 @@ export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onR
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left">
         {open ? <ChevronDown size={18} className="text-slate-400" /> : <ChevronRight size={18} className="text-slate-400" />}
         <span className="text-base font-extrabold">{a.name}</span>
+        {a.rawName && <span className="text-[11px] text-slate-400">tên trên {isG ? "Google" : "Facebook"}: {a.rawName}</span>}
         <Badge tone={isG ? "emerald" : "sky"}>{isG ? "Google" : "Meta"}</Badge>
         <Badge tone={a.group === "conv" ? "indigo" : "amber"}>{a.group === "conv" ? "Chuyển đổi" : "Thương hiệu"}</Badge>
         {isG && a.lastSync && <span className="text-[11px] text-slate-400">số đến {new Date(a.lastSync).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>}

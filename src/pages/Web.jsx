@@ -13,7 +13,7 @@ import { cached, clearWebCache, dropWebCache, hasErrors, useSiteSums } from "../
 import { useVisibleRefresh } from "../lib/visibleRefresh.js";
 import { Star, Bot, CalendarClock } from "lucide-react";
 import { aiWebAnalysis } from "../lib/ai.js";
-import { downloadCSV } from "../lib/format.js";
+import { downloadCSV, gioNgay } from "../lib/format.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { ask } from "../components/ConfirmDialog.jsx";
 import { AnswerCard, Leaderboard, SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
@@ -72,9 +72,13 @@ export function RangePicker({ value, onChange }) {
   const [draft, setDraft] = useState({ since: value?.since, until: value?.until });
   // kỳ bị đổi từ bên ngoài (vd nút "Xem 7 ngày") → đóng ô tuỳ chọn cho nút sáng đúng kỳ
   useEffect(() => { if (value?.key !== "custom") setOpen(false); }, [value?.key]);
-  const btn =(on) => `shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-bold ${on ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`;
+  const btn =(on) => `hidden shrink-0 rounded-lg px-3 sm:block py-1.5 text-[12px] font-bold ${on ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`;
   return (
     <>
+      {/* 25/12: điện thoại gom 7 nút thành 1 ô chọn (trước chiếm gần nửa màn đầu) */}
+      <select aria-label="Khoảng ngày" value={open ? "custom" : value?.key || ""} onChange={(e) => { const k = e.target.value; if (k === "custom") { setDraft({ since: value?.since, until: value?.until }); setOpen(true); } else { setOpen(false); onChange(makePeriod(k)); } }} className="min-h-9 shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-bold text-slate-800 sm:hidden">
+        {PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}<option value="custom">Tuỳ chọn…</option>
+      </select>
       {/* 03/12: aria-pressed — trình đọc màn hình biết kỳ nào đang chọn */}
       {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={!open && value?.key === k} onClick={() => { setOpen(false); onChange(makePeriod(k)); }} className={btn(!open && value?.key === k)}>{l}</button>)}
       <button type="button" aria-pressed={open || value?.key === "custom"} aria-expanded={open} onClick={() => { setDraft({ since: value?.since, until: value?.until }); setOpen(true); }} className={btn(open || value?.key === "custom")}>Tuỳ chọn</button>
@@ -758,10 +762,10 @@ export default function Web() {
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
-          <span className="min-w-0 flex-1 basis-40 text-[11px] leading-snug text-slate-400">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
-          <button type="button" onClick={refresh} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> {anyBusy ? "Đang tải…" : "Làm mới"}</button>
+          <span className="min-w-0 flex-1 basis-28 text-[11px] leading-snug text-slate-400 sm:basis-40">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
+          <button type="button" onClick={refresh} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60 sm:min-h-0"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> <span className="sr-only sm:not-sr-only">{anyBusy ? "Đang tải…" : "Làm mới"}</span></button>
         </div>
-        {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="break-words text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
+        {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {gioNgay(meta.conn.last_sync_at)}{meta.conn.last_error ? <span className="break-words text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {gioNgay(meta.conn.last_sync_at)}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
         <StaleNote wait={S.wait} total={sites?.length || 0} unit="web" />
         {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}
       </Card>

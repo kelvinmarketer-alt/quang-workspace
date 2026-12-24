@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { ChevronDown, Landmark, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Card, MoneyInput, formatVND } from "../ui.jsx";
+import { gioNgay } from "../../lib/format.js";
 import { ask, guardClose, markDirty } from "../ConfirmDialog.jsx";
-import { FUND_TYPES, bankName, deleteAccount, nextTail, saveAccount, saveBalanceSnapshot, typeCode, typeOf } from "../../lib/bank.js";
+import { FUND_TYPES, bankName, bankTail, deleteAccount, nextTail, saveAccount, saveBalanceSnapshot, typeCode, typeOf } from "../../lib/bank.js";
 import { num } from "./fundUtil.js";
 
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
 const TYPE_LABEL = Object.fromEntries(FUND_TYPES);
-const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "");
+const timeVN = (iso) => (iso ? gioNgay(iso) : "");
 
 function FundEditModal({ acc, isTotal, onClose, onSave }) {
   const [name, setName] = useState(acc?.name || "");
@@ -177,7 +178,7 @@ export default function AccountsManager({ total, others, accounts, onChanged, se
           <div key={a.tail} className="flex items-center gap-3 py-2.5">
             <div className="min-w-0 flex-1">
               <div className="break-words text-sm font-bold leading-snug text-slate-800">{a.name}{a.isTotal && <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">Quỹ công ty</span>}</div>
-              <div className="text-[11px] text-slate-400">{TYPE_LABEL[typeOf(a)]}{typeOf(a) === "bank" ? ` · ${bankName(a)} ••${a.tail}` : ""}{a.balanceAt ? ` · cập nhật ${timeVN(a.balanceAt)}` : ""}</div>
+              <div className="text-[11px] text-slate-400">{TYPE_LABEL[typeOf(a)]}{typeOf(a) === "bank" ? ` · ${bankTail(a)}` : ""}{a.balanceAt ? ` · cập nhật ${timeVN(a.balanceAt)}` : ""}</div>
             </div>
             <div className="shrink-0 text-right text-sm font-extrabold tabular-nums text-slate-900">{a.balance != null ? formatVND(a.balance) : <span className="text-xs font-bold text-slate-400">Chưa có số dư</span>}</div>
             <button onClick={() => setEdit({ acc: a, isTotal: !!a.isTotal })} aria-label={`Sửa ${a.name}`} title="Sửa" className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"><Pencil size={14} /></button>

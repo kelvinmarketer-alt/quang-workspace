@@ -4,7 +4,8 @@ import { Badge, Card, DateField, MoneyInput } from "../ui.jsx";
 import { Warn, dec, dm, int, vnd } from "./adsUtil.jsx";
 import { ask } from "../ConfirmDialog.jsx";
 import { baselineOf } from "../../lib/adsDiagnose.js";
-import { fmtNum, fmtShort, todayISO } from "../../lib/format.js";
+import { fmtNum, fmtShort, gioNgay, todayISO } from "../../lib/format.js";
+import { renameAlert } from "../../lib/adsNames.js";
 import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -94,7 +95,7 @@ export function BalanceBox({ a, onChanged }) {
       {rows?.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">{rows.slice(0, 10).map((r) => (
           <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] ring-1 ring-sky-100">
-            {new Date(r.at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · {r.kind === "anchor" ? "số dư" : "nạp"} {fmtShort(r.amount)}
+            {gioNgay(r.at)} · {r.kind === "anchor" ? "số dư" : "nạp"} {fmtShort(r.amount)}
             <button onClick={async () => { if (await ask(`Xoá lần ${r.kind === "anchor" ? "ghi số dư" : "nạp tiền"} ${fmtShort(r.amount)}?`, { ok: "Xoá", danger: true })) del(r.id); }} aria-label="Xoá" className="-m-1.5 p-1.5 text-slate-300 hover:text-rose-500"><Trash2 size={13} /></button>
           </span>
         ))}</div>
@@ -108,7 +109,7 @@ export function BalanceBox({ a, onChanged }) {
 // 01/12: nhớ danh sách cảnh báo trong máy → mở trang hiện ngay, không bật ra sau ~1 giây đẩy cả trang xuống (giật bố cục). Đăng xuất là xoá (qws-swr:).
 const ALERT_LS = (u) => `qws-swr:ads-alerts:${u}`;
 const alertsSaved = (u) => { try { const c = JSON.parse(localStorage.getItem(ALERT_LS(u)) || "null"); return Array.isArray(c?.v) ? c.v.filter((x) => Date.now() - Date.parse(x.sent_at) < 2 * 86400000) : null; } catch { return null; } };
-export function AlertsPanel({ tick }) {
+export function AlertsPanel({ tick, names }) {
   const { myEmail = "" } = useData();
   const [list, setList] = useState(() => alertsSaved(myEmail));
   const [all, setAll] = useState(false);
@@ -120,7 +121,7 @@ export function AlertsPanel({ tick }) {
   const groups = useMemo(() => {
     const m = new Map();
     for (const x of list || []) {
-      const t = String(x.text || ""), i = t.indexOf(":");
+      const t = renameAlert(x.text, names), i = t.indexOf(":");
       const name = (i > 0 ? t.slice(0, i) : "Khác").replace(/^[^\p{L}\p{N}]+/u, "").trim() || "Khác";
       const body = i > 0 ? t.slice(i + 1).trim() : t;
       const hot = /giới hạn chi tiêu|hết tiền|hết ngân sách|từ chối|bị khoá|bị khóa|vô hiệu|lỗi thanh toán/i.test(t);
@@ -129,10 +130,10 @@ export function AlertsPanel({ tick }) {
     }
     return [...m.values()].map((g) => ({ ...g, items: g.items.sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at))) }))
       .sort((a, b) => (b.hot - a.hot) || String(b.items[0].sent_at).localeCompare(String(a.items[0].sent_at)));
-  }, [list]);
+  }, [list, names]);
   if (err && !list?.length) return <div className="px-3 sm:px-0"><Warn onRetry={() => setRetry((n) => n + 1)}>Không tải được cảnh báo 48 giờ qua: {err}</Warn></div>;
   if (!list?.length) return null;
-  const tm = (x) => new Date(x.sent_at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const tm = (x) => gioNgay(x.sent_at);
   const nHot = groups.filter((g) => g.hot).length;
   return (
     <Card>
@@ -141,7 +142,7 @@ export function AlertsPanel({ tick }) {
         <div key={g.name} className={`rounded-xl px-2.5 py-1.5 ${g.hot ? "bg-rose-50/70" : "bg-slate-50"}`}>
           <button type="button" onClick={() => setOpenG(open ? null : g.name)} aria-expanded={open} disabled={g.items.length < 2} className="flex w-full items-start gap-2 text-left text-xs">
             <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}</b> <span className="text-slate-600">{x.body}</span></span>
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">{tm(x)}{g.items.length > 1 ? ` · +${g.items.length - 1}` : ""}</span>
+            <span className="shrink-0 whitespace-nowrap text-right text-[11px] text-slate-400">{tm(x)}{g.items.length > 1 && <span className="block font-semibold text-indigo-600">{open ? "Thu gọn" : `${g.items.length - 1} tin trước`}</span>}</span>
           </button>
           {open && <div className="mt-1 space-y-0.5 border-t border-slate-200/70 pt-1">{g.items.slice(1).map((y) => <div key={y.key} className="flex gap-2 text-[11.5px]"><span className="shrink-0 text-slate-400">{tm(y)}</span><span className="text-slate-600">{y.body}</span></div>)}</div>}
         </div>

@@ -8,7 +8,7 @@ import { useInvestTotal, useUsdVnd } from "../lib/coinShared.js";
 import PnlCalendar from "../components/PnlCalendar.jsx";
 import { fmtUsd } from "../lib/format.js";
 import { vnMonth, vnToday } from "../lib/vnTime.js";
-import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo, bankName, MOMO, nextMomoTail, saveAccount, saveBalanceSnapshot } from "../lib/bank.js";
+import { accountsView, loadBankCached, ownFunds, ownFundsTotal, isMomo, bankTail, MOMO, nextMomoTail, saveAccount, saveBalanceSnapshot } from "../lib/bank.js";
 import MomoAddModal from "../components/funds/MomoAddModal.jsx";
 import { diffPatch, pctParts, toAmount } from "../lib/financeUtil.js";
 
@@ -305,7 +305,7 @@ export default function Assets() {
               </form>
             ) : (
               <div key={f.tail} className="flex items-baseline gap-2 text-sm">
-                <span className="min-w-0 flex-1 break-words font-semibold text-slate-700">{f.name}<span className="block text-[11px] font-normal text-slate-400">{isMomo(f) ? "MoMo" : `${bankName(f)} ••${f.tail}`}</span></span>
+                <span className="min-w-0 flex-1 break-words font-semibold text-slate-700">{f.name}<span className="block text-[11px] font-normal text-slate-400">{bankTail(f)}</span></span>
                 <span className="shrink-0 tabular-nums font-bold text-slate-800">{formatVND(Math.round(f.balance))}</span>
                 <button type="button" onClick={() => setFundEdit({ tail: f.tail, name: f.name, value: Math.round(f.balance), cur: f.balance })} aria-label={`Sửa quỹ ${f.name}`} title="Sửa tên / số dư" className="shrink-0 self-center rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={13} /></button>
                 {f.kind !== "main" || isMomo(f) || !f.last ? <button type="button" onClick={() => hideFund(f)} aria-label={`Ẩn quỹ ${f.name}`} title="Ẩn quỹ (thôi cộng vào tài sản)" className="shrink-0 self-center rounded-lg p-1 text-slate-300 hover:bg-rose-50 hover:text-rose-500"><Trash2 size={13} /></button> : <span aria-hidden="true" className="w-[21px] shrink-0" />}

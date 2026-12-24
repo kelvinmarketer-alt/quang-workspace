@@ -9,7 +9,9 @@ export const KIND_LABEL = { main: "Tài khoản thanh toán", group: "Quỹ nhó
 export const MOMO = "MOMO";
 export const isMomo = (a) => String(a?.bank || "").toUpperCase() === MOMO;
 export const kindOf = (a) => (isMomo(a) && a.kind !== "member" ? "momo" : a.kind);
-export const tailLabel = (a) => (isMomo(a) ? "MoMo" : `••${a.tail}`);
+export const tailLabel = (a) => (isMomo(a) ? "MoMo" : /^\d+$/.test(String(a.tail)) ? `••${a.tail}` : bankName(a));
+// 25/12: quỹ tự thêm có mã nội bộ (vd "nh1") → không hiện "••nh1"; chỉ hiện đuôi khi là số tài khoản thật
+export const bankTail = (a) => (isMomo(a) ? "MoMo" : `${bankName(a)}${/^\d+$/.test(String(a?.tail || "")) ? ` ••${a.tail}` : ""}`);
 // 11/12: TPBank ••8888 (tài khoản tổng) vào qua webhook SePay (hàm qws-sepay) → tên ngân hàng theo mã cột bank
 const BANK_NAME = { TCB: "Techcombank", TPB: "TPBank", BIDV: "BIDV", VCB: "Vietcombank", MB: "MB", ACB: "ACB", VPB: "VPBank", CTG: "VietinBank", MOMO: "MoMo", SAVE: "Tiết kiệm", FUND: "Quỹ", BANK: "Ngân hàng" };
 export const bankName = (a) => BANK_NAME[String(a?.bank || "TCB").toUpperCase()] || String(a?.bank);

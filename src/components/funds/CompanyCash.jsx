@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, Info, Landmark, Plus, RefreshCw, Repeat, Settings2, Sparkles, Trash2 } from "lucide-react";
 import { Card, formatShort, formatVND } from "../ui.jsx";
+import { gioNgay } from "../../lib/format.js";
 import { ask } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 import { useAuth } from "../../lib/auth.jsx";
@@ -22,7 +23,7 @@ import { SpendCatManager } from "./FundModals.jsx";
 import SePayConnect from "./SePayConnect.jsx";
 import MissingInstallments from "./MissingInstallments.jsx";
 
-const timeVN = (iso) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—");
+const timeVN = gioNgay;
 const shiftM = (m, d) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo - 1 + d, 1)).toISOString().slice(0, 7); };
 const monthVi = (m) => `Tháng ${+m.slice(5)}/${m.slice(0, 4)}`;
 const signed = (n) => (n > 0 ? "+" : "−") + formatVND(Math.abs(n)).replace(/^-/, "");

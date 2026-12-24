@@ -8,6 +8,7 @@ import { classifyAdsError, loadHealth, saveHealth, tokenWarnings, updateHealth }
 import { diagnose } from "../lib/adsDiagnose.js";
 import { loadBrandKpis, withBrandTargets, withGoalBase } from "../lib/brandKpi.js";
 import { loadCampaignGoalsMany, peekCampaignGoals } from "../lib/fbAds.js";
+import { rawToName, withAdsNames } from "../lib/adsNames.js";
 import { adsCustomer } from "../lib/reports.js";
 import { useVisibleRefresh } from "../lib/visibleRefresh.js";
 import { todayISO } from "../lib/format.js";
@@ -32,7 +33,9 @@ export default function Ads() {
   const setGroup = (g) => { setGroupS(g); lsSet("qws-ads-group", g); };
   const { since, until } = period;
   const rKey = `${since}|${until}|${compare}`;
-  const [data, setData] = useState(() => { const o = adsSaved(myEmail); if (o && o.key === rKey && !REPORT_CACHE.has(rKey)) REPORT_CACHE.set(rKey, { at: o.at || 0, v: o.v }); return REPORT_CACHE.get(rKey)?.v || o?.v || null; });
+  const [rawData, setData] = useState(() => { const o = adsSaved(myEmail); if (o && o.key === rKey && !REPORT_CACHE.has(rKey)) REPORT_CACHE.set(rKey, { at: o.at || 0, v: o.v }); return REPORT_CACHE.get(rKey)?.v || o?.v || null; });
+  const data = useMemo(() => withAdsNames(rawData, customerList), [rawData, customerList]); // 25/12: tên khách thay tên đặt trên Facebook / Google
+  const alertNames = useMemo(() => rawToName(data?.accounts), [data]);
   const [dataKey, setDataKey] = useState(() => (REPORT_CACHE.get(rKey) ? rKey : adsSaved(myEmail)?.key || "")); // kỳ của số đang hiện
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false); // tải ngầm
@@ -143,8 +146,8 @@ export default function Ads() {
       <Card>
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={period} onChange={setPeriod} />
-          <label className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-slate-500"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />So với kỳ trước</label>
-          <button onClick={() => load({ force: true })} disabled={loading} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"><RefreshCw size={13} className={loading || syncing ? "animate-spin" : ""} />Làm mới</button>
+          <label className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-slate-500"><input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />So <span className="hidden sm:inline">với </span>kỳ trước</label>
+          <button onClick={() => load({ force: true })} disabled={loading} aria-label="Làm mới" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"><RefreshCw size={13} className={loading || syncing ? "animate-spin" : ""} /><span className="hidden sm:inline">Làm mới</span></button>
         </div>
         <div className="mt-2 text-[11px] text-slate-400">
           {dm(since)}{since !== until && " → " + dm(until)}
@@ -166,7 +169,7 @@ export default function Ads() {
       {/* 03/12: máy chủ vừa tự thay token ở Cài đặt bằng token còn sống của Văn phòng AI */}
       {!stale && (data?.accounts || []).some((a) => a.tokenHealed) && <div role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">Token ở Cài đặt của {(data.accounts || []).filter((a) => a.tokenHealed).map((a) => a.name).join(", ")} đã hết hạn — app đã tự dùng token còn sống bên Văn phòng AI và cập nhật lại Cài đặt.</div>}
       <div className={`transition-opacity ${stale ? "opacity-50" : ""}`}><AdsAnswer diag={diag} tot={tot} group={group} live={live} /></div>
-      <AlertsPanel tick={data?.updatedAt} />
+      <AlertsPanel tick={data?.updatedAt} names={alertNames} />
 
       <div className="flex flex-wrap items-center gap-2 px-3 sm:px-0">
         {[["conv", "Chuyển đổi", Target], ["brand", "Thương hiệu", Megaphone]].map(([k, l, I]) => (
