@@ -1,7 +1,7 @@
 // SỨC KHOẺ — kho dữ liệu riêng (bảng qws_health, mỗi người vài dòng nhỏ; KHÔNG nằm trong khối dữ liệu chung của app).
 // Lý do tách: bấm "uống 1 ly" chỉ gửi 1 dòng vài trăm byte, không phải đẩy lại cả khối chung; máy chủ nhắc cũng đọc bảng này.
 // Hiện ngay từ bản nhớ trong máy, rồi chỉ tải các dòng ĐỔI SAU lần đồng bộ trước (tiết kiệm băng thông Supabase).
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { supabase } from "./supabase.js";
 import { useAuth } from "./auth.jsx";
 import { withDefaults, dayKeyOf, uid as rid } from "./health.js";
@@ -11,13 +11,13 @@ const KEEP_DAYS = 200; // giữ trong máy ~6 tháng gần nhất (đủ vẽ bi
 const cacheKey = (u) => `qws-cache:health:${u}`; // tiền tố qws-cache: → tự xoá khi đăng xuất (auth.jsx)
 
 // 03/12: loadErr = lần tải từ máy chủ gần nhất bị lỗi (khác lỗi LƯU) → trang không hiểu nhầm "chưa có dữ liệu" thành người dùng mới
-let S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "" }; // cloud: idle | saving | ok | error | off (chưa tạo bảng)
+let S = { uid: null, cfg: null, days: {}, vit: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "" }; // cloud: idle | saving | ok | error | off (chưa tạo bảng)
 const subs = new Set();
 let saveTimer = null, loading = null, lastPull = 0, retries = 0, flushing = null, flushAgain = false;
 
 function persist() {
   if (!S.uid) return;
-  try { localStorage.setItem(cacheKey(S.uid), JSON.stringify({ cfg: S.cfg, days: S.days, sync: S.sync, dirty: S.dirty })); } catch { /* đầy bộ nhớ → bỏ qua */ }
+  try { localStorage.setItem(cacheKey(S.uid), JSON.stringify({ cfg: S.cfg, days: S.days, vit: S.vit, sync: S.sync, dirty: S.dirty })); } catch { /* đầy bộ nhớ → bỏ qua */ }
 }
 function set(patch, keep = true) { S = { ...S, ...patch }; if (keep) persist(); subs.forEach((f) => f()); }
 function trimDays(days) {
@@ -53,28 +53,30 @@ async function pull() {
   const u = S.uid; if (!u) return;
   let q = supabase.from(TABLE).select("k, data, updated_at").eq("user_id", u).neq("k", "rs");
   // 23/12: bảng này còn chứa địa điểm + ảnh của "Ăn gì, ở đâu" (khoá pl:, ph:) → chỉ lấy cfg và các ngày (d:), không tải ảnh quán về trang Sức khoẻ
-  const onlyHealth = (from) => `k.eq.cfg,and(k.gte."d:${from}",k.lt."e")`;
+  // 24/12: v:ngày = giấc ngủ, nhịp tim, vận động do Phím tắt iPhone gửi lên (hàm qws-health-ingest ghi, app chỉ đọc)
+  const onlyHealth = (from) => `k.eq.cfg,and(k.gte."d:${from}",k.lt."e"),and(k.gte."v:${from}",k.lt."v;")`;
   // 02/12: lùi 10 phút — máy khác chạy đồng hồ chậm ghi updated_at nhỏ hơn mốc của máy này → trước bị bỏ sót vĩnh viễn
   q = S.sync ? q.or(onlyHealth("")).gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(onlyHealth(dayKeyOf(Date.now() - KEEP_DAYS * 86400000)));
   const { data, error } = await q;
   if (u !== S.uid) return;
   if (error) { const off = /does not exist|schema cache|404/i.test(error.message || ""); set({ ready: true, cloud: off ? "off" : "error", loadErr: off ? "" : error.message || "Mất mạng" }, false); return; }
-  let cfg = S.cfg, sync = S.sync; const days = { ...S.days };
+  let cfg = S.cfg, sync = S.sync; const days = { ...S.days }, vit = { ...S.vit };
   for (const r of data || []) {
     if (r.updated_at > sync) sync = r.updated_at;
     const mine = S.dirty.includes(r.k); // máy này đang có bản sửa chưa lưu
     if (r.k === "cfg") { if (!mine) cfg = r.data; } // cấu hình: giữ bản trong máy
+    else if (r.k.startsWith("v:")) vit[r.k.slice(2)] = r.data;
     else if (r.k.startsWith("d:")) days[r.k.slice(2)] = mine ? mergeDay(days[r.k.slice(2)], r.data) : r.data; // ngày: gộp cả hai
   }
   lastPull = Date.now();
-  set({ cfg, days: trimDays(days), sync, ready: true, loadErr: "", cloud: S.dirty.length ? S.cloud : "ok" });
+  set({ cfg, days: trimDays(days), vit: trimDays(vit), sync, ready: true, loadErr: "", cloud: S.dirty.length ? S.cloud : "ok" });
   if (S.dirty.length) flush();
 }
 
 function start(u) {
   if (S.uid === u) { refresh(5 * 60000); return; }
   let c = null; try { c = JSON.parse(localStorage.getItem(cacheKey(u)) || "null"); } catch { /* bỏ qua */ }
-  S = { uid: u, cfg: c?.cfg || null, days: c?.days || {}, sync: c?.sync || "", dirty: Array.isArray(c?.dirty) ? c.dirty : [], ready: !!c, cloud: "idle", loadErr: "" };
+  S = { uid: u, cfg: c?.cfg || null, days: c?.days || {}, vit: c?.vit || {}, sync: c?.sync || "", dirty: Array.isArray(c?.dirty) ? c.dirty : [], ready: !!c, cloud: "idle", loadErr: "" };
   subs.forEach((f) => f());
   loading = pull().finally(() => { loading = null; });
 }
@@ -147,6 +149,18 @@ if (typeof document !== "undefined") {
   setInterval(() => { if (S.uid && S.dirty.length && S.cloud === "error" && navigator.onLine !== false && retries < 10) { retries++; flush(); } }, 30000);
 }
 
+// Số bước do iPhone gửi thay cho số nhập tay, trừ khi anh vừa sửa tay SAU lần gửi đó. Chỉ để hiển thị — không ghi vào d:ngày.
+export function withVitSteps(days, vit) {
+  let out = days;
+  for (const [k, v] of Object.entries(vit || {})) {
+    const d = days[k] || {};
+    if (!v?.steps || v.steps === d.steps || (d._at?.steps || 0) > (v.at || 0)) continue;
+    if (out === days) out = { ...days };
+    out[k] = { ...d, steps: v.steps };
+  }
+  return out;
+}
+
 const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 const snap = () => S;
 export function useHealth() {
@@ -154,9 +168,10 @@ export function useHealth() {
   const s = useSyncExternalStore(subscribe, snap, snap);
   useEffect(() => { if (user?.id) start(user.id); }, [user?.id]);
   const mine = s.uid === user?.id;
-  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days: mine ? s.days : {}, pending: s.dirty.length, loadErr: mine ? s.loadErr || "" : "" };
+  const days = useMemo(() => (mine ? withVitSteps(s.days, s.vit) : {}), [mine, s.days, s.vit]);
+  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days, vit: mine ? s.vit || {} : {}, pending: s.dirty.length, loadErr: mine ? s.loadErr || "" : "" };
 }
 // 03/12: nút "Thử lại" khi tải lỗi — tải lại ngay (bỏ qua mốc 60 giây)
 export const retryLoad = () => refresh(0);
 // Cho kiểm thử: đặt lại kho
-export function __resetHealth(next) { clearTimeout(saveTimer); flushing = null; flushAgain = false; S = { uid: null, cfg: null, days: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "", ...(next || {}) }; lastPull = next ? Date.now() : 0; subs.forEach((f) => f()); }
+export function __resetHealth(next) { clearTimeout(saveTimer); flushing = null; flushAgain = false; S = { uid: null, cfg: null, days: {}, vit: {}, sync: "", dirty: [], ready: false, cloud: "idle", loadErr: "", ...(next || {}) }; lastPull = next ? Date.now() : 0; subs.forEach((f) => f()); }

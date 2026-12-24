@@ -203,3 +203,17 @@ describe("Sức khoẻ — menu và quyền", () => {
     expect(document.querySelector('a[href="/suc-khoe"]')).toBeNull();
   });
 });
+
+describe("Sức khoẻ — số từ iPhone & vòng tay (24/12)", () => {
+  it("có số thì hiện thẻ Giấc ngủ & nhịp tim; số bước lấy từ iPhone", async () => {
+    await mount("/suc-khoe", { cfg: { profile }, vit: { [today()]: { at: Date.now(), steps: 4321, km: 3.2, kcal: 250, sleep: { min: 432, deep: 80, rem: 90, hr: 56 } } } });
+    expect(screen.getByText("Giấc ngủ & nhịp tim")).toBeTruthy();
+    expect(screen.getAllByText("7g12").length).toBeGreaterThan(0);
+    expect(screen.getByText("56")).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Đã đi 4\.321/ })).toBeTruthy();
+  });
+  it("chưa có số thì không hiện thẻ", async () => {
+    await mount("/suc-khoe", { cfg: { profile } });
+    expect(screen.queryByText("Giấc ngủ & nhịp tim")).toBeNull();
+  });
+});

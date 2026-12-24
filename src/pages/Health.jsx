@@ -10,6 +10,7 @@ import { btnGhost, btnPrimary, num, FieldErr } from "../components/health/bits.j
 import { onTabKey } from "../lib/tabKeys.js";
 
 // SỨC KHOẺ (20/11/2026, sếp duyệt): uống nước + nhắc, tập gym, ăn uống — 4 tab. Dữ liệu riêng từng tài khoản (bảng qws_health).
+import Vitals from "../components/health/Vitals.jsx";
 const Gym = lazy(() => import("../components/health/Gym.jsx"));
 const Food = lazy(() => import("../components/health/Food.jsx"));
 const HealthSettings = lazy(() => import("../components/health/HealthSettings.jsx"));
@@ -31,7 +32,7 @@ function CloudChip({ cloud, pending, loadErr }) {
   return cloud === "ok" ? <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-400"><Check size={13} /> Đã lưu</span> : null;
 }
 
-function Today({ cfg, days, todayKey, go }) {
+function Today({ cfg, days, vit, todayKey, go }) {
   const day = days[todayKey] || {};
   const drunk = waterTotal(day), goal = waterGoal(cfg, day), glass = cfg.water.glassMl || 250;
   const tot = mealTotals(day);
@@ -126,9 +127,11 @@ function Today({ cfg, days, todayKey, go }) {
             <button onClick={saveSteps} disabled={!(num(stepIn) >= 1) || !!stepErr} className={btnGhost}>Lưu</button>
           </div>
           <FieldErr text={stepErr} />
-          <p className="mt-1.5 text-[12px] text-slate-400">Tự gửi từ iPhone: xem Phím tắt ở tab Cài đặt.</p>
+          {!vit[todayKey]?.steps && <p className="mt-1.5 text-[12px] text-slate-400">Tự lấy từ iPhone: tab Cài đặt → iPhone & vòng tay.</p>}
         </Card>
       </div>
+
+      <Vitals vit={vit} todayKey={todayKey} />
 
       {/* CHUỖI + HUY CHƯƠNG */}
       <Card>
@@ -167,7 +170,7 @@ function Today({ cfg, days, todayKey, go }) {
 
 export default function Health() {
   const { setToast } = useData();
-  const { ready, cloud, pending, rawCfg, cfg, days, loadErr } = useHealth();
+  const { ready, cloud, pending, rawCfg, cfg, days, vit, loadErr } = useHealth();
   // 03/12: lần đầu mở trên máy này (chưa có bản trong máy) mà tải lỗi → KHÔNG hiện form "Bắt đầu" (dễ nhập lại đè chỉ số thật trên máy chủ)
   const loadFailed = ready && !!loadErr && !rawCfg && !Object.keys(days).length;
   const [sp, setSp] = useSearchParams();
@@ -253,10 +256,10 @@ export default function Health() {
               <ProfileForm profile={null} compact />
             </Card>
           )}
-          {tab === "today" && <Today cfg={cfg} days={days} todayKey={todayKey} go={go} />}
+          {tab === "today" && <Today cfg={cfg} days={days} vit={vit} todayKey={todayKey} go={go} />}
           {tab === "gym" && <Gym cfg={cfg} days={days} todayKey={todayKey} />}
           {tab === "an" && <Food key={todayKey} cfg={cfg} days={days} todayKey={todayKey} />}
-          {tab === "caidat" && <HealthSettings cfg={cfg} />}
+          {tab === "caidat" && <HealthSettings cfg={cfg} vit={vit} />}
           {tab === "today" && cfg.plan.routines.length === 0 && <p className="text-center text-[13px] text-slate-500">Chưa có lịch tập. <Link to="/suc-khoe?tab=gym" className="inline-flex min-h-6 items-center font-bold text-indigo-600">Chọn lịch tập mẫu →</Link></p>}
         </Suspense>
       )}

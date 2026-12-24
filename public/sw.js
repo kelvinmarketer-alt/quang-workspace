@@ -13,6 +13,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (/\.shortcut$/.test(url.pathname)) return; // 24/12: file phím tắt iPhone tải thẳng — không được lưu nhầm làm vỏ app
   if (/^\/qt-(auto|edit)\//.test(url.pathname)) return; // 15/12: trang quản trị Automation nhúng (/qt-auto/…) — không lưu làm vỏ app
   if (req.mode === "navigate") {
     // 16/11/2026: Văn phòng AI (/van-phong/…) là trang riêng → lưu riêng, không đè trang Workspace khi mất mạng

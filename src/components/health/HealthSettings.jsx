@@ -7,6 +7,7 @@ import { targets, waterGoal, GOALS, ACTIVITY, fastState, checkProfile, checkWate
 import { setCfg } from "../../lib/healthStore.js";
 import { pushSupported, permission, enablePush, isSubscribed } from "../../lib/push.js";
 import { supabase } from "../../lib/supabase.js";
+import PhoneSync from "./PhoneSync.jsx";
 import { num, inputCls, btnPrimary, btnGhost, Toggle, Field, FieldErr } from "./bits.jsx";
 
 // Form chỉ số cơ thể — dùng ở Cài đặt và ở màn hình chào lần đầu
@@ -71,9 +72,9 @@ function PushStatus() {
 
 const timeCls = inputCls + " tabular-nums";
 // Nhóm cài đặt gập lại được: tiêu đề + tóm tắt giá trị đang đặt
-function Fold({ title, sub, children, open }) {
+function Fold({ title, sub, children, open, onToggle }) {
   return (
-    <details open={open} className="card group p-0">
+    <details open={open} onToggle={onToggle} className="card group p-0">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 sm:p-5"><span className="min-w-0"><span className="block text-base font-extrabold tracking-tight text-slate-900">{title}</span><span className="block truncate text-[12.5px] text-slate-500">{sub}</span></span><ChevronDown size={18} className="shrink-0 text-slate-400 transition group-open:rotate-180" /></summary>
       <div className="px-4 pb-4 sm:px-5 sm:pb-5">{children}</div>
     </details>
@@ -91,7 +92,8 @@ function WaterGoalField({ value, auto, onSave }) {
     </Field>
   );
 }
-export default function HealthSettings({ cfg }) {
+export default function HealthSettings({ cfg, vit }) {
+  const [phone, setPhone] = useState(false); // chỉ lấy mã khi anh mở mục này
   const up = (path, v) => setCfg((c) => {
     const next = JSON.parse(JSON.stringify(c)); let o = next; const ks = path.split(".");
     for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] = o[ks[i]] || {};
@@ -140,18 +142,12 @@ export default function HealthSettings({ cfg }) {
         </div>
       </Fold>
 
+      <Fold title="iPhone & vòng tay" sub="tự lấy giấc ngủ, nhịp tim, số bước" onToggle={(e) => { if (e.currentTarget.open) setPhone(true); }}>
+        {phone && <PhoneSync vit={vit} />}
+      </Fold>
+
       <Fold title="Bước chân" sub={`mục tiêu ${(Number(cfg.stepsGoal) || 8000).toLocaleString("vi-VN")} bước mỗi ngày`}>
         <div className="sm:max-w-[220px]"><Field label="Mục tiêu mỗi ngày"><select value={Number(cfg.stepsGoal) || 8000} onChange={(e) => up("stepsGoal", Number(e.target.value))} className={inputCls}>{[5000, 6000, 8000, 10000, 12000].map((m) => <option key={m} value={m}>{m.toLocaleString("vi-VN")} bước</option>)}</select></Field></div>
-        <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-slate-600">
-          <b className="text-slate-900">Tự gửi số bước từ iPhone (làm một lần):</b>
-          <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-            <li>Mở app <b>Phím tắt</b> → tab Tự động hoá → dấu + → chọn "Thời gian trong ngày", đặt 21:00, hằng ngày, "Chạy ngay".</li>
-            <li>Thêm tác vụ <b>Tìm mẫu sức khoẻ</b>: loại "Số bước", ngày bắt đầu "là hôm nay".</li>
-            <li>Thêm tác vụ <b>Tính số liệu thống kê</b>: "Tổng" của kết quả trên.</li>
-            <li>Thêm tác vụ <b>Mở URL</b>: <code className="rounded bg-white px-1">https://boss.2bkin.io.vn/suc-khoe?buoc=</code> rồi chèn biến "Số liệu thống kê" vào cuối.</li>
-          </ol>
-          <p className="mt-1">Lần đầu link mở bằng Safari, anh đăng nhập một lần ở đó. Chưa cài thì cứ nhập tay ở tab Hôm nay.</p>
-        </div>
       </Fold>
 
       <Fold title="Nhịn ăn theo giờ" sub={cfg.fast.on ? `đang bật · ăn ${fs.start}–${fs.end}` : "đang tắt"}>
