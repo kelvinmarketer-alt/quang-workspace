@@ -7,7 +7,7 @@ const MA = ["DE40", "US500", "USTEC", "XAUUSD", "XTIUSD", "BTCUSD"];
 const ROWS = [
   { id: "status", data: { ts: now, online: true, connected: true, algo: true, eaAgeS: 5,
     account: { login: 1, server: "ICMarketsSC-Demo", demo: true, currency: "USD", leverage: 5000, balance: 1053.96, equity: 1053.96 },
-    ea: { ts: Math.floor(now / 1000), ea: "Victor V5", ten: "Bot K + BTC 1%", stop: false, peak: 1053.96, brake: 1, todayPnl: 0, dailyStop: 0, riskBase: 2, magic: 5900,
+    ea: { ts: Math.floor(now / 1000), ea: "Victor V5", ten: "Bot K + BTC 1% (cân bằng)", stop: false, peak: 1053.96, brake: 1, todayPnl: 0, dailyStop: 0, riskBase: 2, magic: 5900,
       slots: MA.map((sym, k) => ({ k, sym, name: sym, en: true, risk: 2, max: 1, open: 0, offUntil: 0 })) },
     positions: [], orders: [], log: [], bridge: { version: "t", startedAt: now } } },
   { id: "history", data: { updatedAt: now, equity: [],
@@ -41,7 +41,7 @@ describe("EA MT5 — Bot K", () => {
     const M = (await import("../src/pages/CoinMT5.jsx")).default;
     await act(async () => { render(<M active />); });
     await act(async () => { await new Promise((ok) => setTimeout(ok, 30)); });
-    expect(screen.getByText("Bot K + BTC 1% · MT5")).toBeTruthy();
+    expect(screen.getByText("Bot K + BTC 1% (cân bằng) · MT5")).toBeTruthy();
     expect(screen.queryByText(/Victor/)).toBeNull();
     expect(screen.getByText(/6 mã · tối đa 2(,00)?%\/lệnh/)).toBeTruthy();
     expect(screen.getByText("DAX Đức")).toBeTruthy();

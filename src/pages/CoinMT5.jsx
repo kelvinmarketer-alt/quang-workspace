@@ -17,6 +17,7 @@ import { usePoll } from "../lib/usePoll.js";
 // lệnh Victor có slot = -1, tên "V5 phá đỉnh XAUUSD"…; thống kê theo mã (sym). Lịch sử QWS cũ (slot 0–5) vẫn còn, tách riêng. Không có trường ea → hiển thị QWS_Gop như cũ.
 // 24/12/2026: sếp thay Victor V5 bằng Bot K (5 mã, 8 kiểu lệnh, magic 5900–5979). Nhận biết qua status.ea.ten === "Bot K" (trường ea.ea vẫn là "Victor V5" cho bản app cũ);
 // 24/12/2026 (sáng): bot chung "Bot K + BTC 1%" (K\BotK_BTC1): thêm BTCUSD, 11 kiểu lệnh, magic 5980–5990, lãi tháng K và BTC tính riêng; status.ea.ten = "Bot K + BTC 1%".
+// 24/12/2026 (11:19): thay bằng bản cân bằng (K\BotK_BTC_v4), cùng mã và magic; status.ea.ten = "Bot K + BTC 1% (cân bằng)".
 // lệnh Bot K có slot = -1, tên bắt đầu "K " ("K phá biên XAUUSD"…). Dùng chung khung hiển thị theo mã với Victor; lệnh Victor + QWS cũ gom vào `old`.
 const T = "qws_mt5_bot";
 const SLOTS = ["D vàng", "D BTC", "D ETH", "US500 sốc", "Nikkei sốc", "Russell lệch"];
@@ -27,8 +28,8 @@ const V_NAME = { XAUUSD: "Vàng", XAGUSD: "Bạc", XTIUSD: "Dầu", USDJPY: "Yê
 const BT = { cagr: 25.1, month: 2.03, mdd: 9.4, win: 57.4, perMonth: 6.6, pf: 2.0 };
 // Victor luật gốc 2,72%, vốn 1.000$, 2018 → 20/11/2026 — mô phỏng Python (mt5-research/reports/victor_1k.html mục 01, 04, 05)
 const BT_V = { mdd: 77.2, low: 297, win: 52, perMonth: 55 };
-// Bot K + BTC 1%: Strategy Tester MT5 trên chính EA này, vốn 1.000$ — năm 2026 (01/01 → 22/12): 3.174$, 1.161 lệnh, thắng 37,1%; sụt sâu nhất lấy từ lần chạy 2020–2026
-const BT_K = { mdd: 35, end: 3174, win: 37, perMonth: 99 };
+// Bot K + BTC 1% (cân bằng): Strategy Tester MT5 trên chính EA này, vốn 1.000$ — năm 2026 (01/01 → 22/12): 5.181$, 1.088 lệnh, thắng 39,1%; sụt sâu nhất lấy từ lần chạy 2020–2026
+const BT_K = { mdd: 32, end: 5181, win: 39, perMonth: 91 };
 const isQws = (x) => x.slot >= 0;
 const isKTrade = (x) => !isQws(x) && /^K /.test(x.name || "");
 const START_BAL = 1000;
@@ -138,7 +139,7 @@ export default function CoinMT5({ active }) {
       <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12.5px] leading-snug text-slate-600">
         <li>Chạy file <b>supabase/SETUP-MT5-BOT.sql</b> (repo quang-workspace) ở Supabase → SQL Editor để tạo bảng <code>qws_mt5_bot</code>.</li>
         <li>Trên máy bàn: bấm <b>C:\mt5-research\bridge\cai-cau-noi.bat</b> (cầu nối tự chạy mỗi khi đăng nhập Windows).</li>
-        <li>MT5 mở sẵn, EA <b>Bot K + BTC 1%</b> (K\BotK_BTC1) gắn trên chart, bật Algo Trading. Quay lại đây: trạng thái hiện trong ~30 giây.</li>
+        <li>MT5 mở sẵn, EA <b>Bot K + BTC 1% (cân bằng)</b> (K\BotK_BTC_v4) gắn trên chart, bật Algo Trading. Quay lại đây: trạng thái hiện trong ~30 giây.</li>
       </ol>
     </Card>
   );
@@ -189,7 +190,7 @@ export default function CoinMT5({ active }) {
           <Num label="Equity" v={fmtUsd(a.equity)} sub={`lãi/lỗ đang mở ${fmtUsdSigned((a.equity || 0) - (a.balance || 0))}`} t={tone((a.equity || 0) - (a.balance || 0))} />
           <Num label="Sụt từ đỉnh" v={dd != null ? `${fmtNum(dd, 2)}%` : "—"} sub={`đỉnh ${fmtUsd(peak)} · ${isV ? `kiểm thử từng sụt ${fmtNum(btV.mdd, 0)}%` : "giới hạn 10%"}`} t={dd >= (isV ? 20 : 6) ? "text-rose-600" : "text-slate-900"} />
           {isV
-            ? <Num label="Rủi ro / lệnh" v={isK ? `tối đa ${fmtNum(riskBase, 2)}%` : `${fmtNum(riskBase, 2)}% × hệ số`} sub={isK ? "BTC gốc 1% · tháng lãi đủ 3% thì đánh nhỏ lại (K và BTC tính riêng)" : "không phanh sụt vốn · không trần lệnh mở"} />
+            ? <Num label="Rủi ro / lệnh" v={isK ? `tối đa ${fmtNum(riskBase, 2)}%` : `${fmtNum(riskBase, 2)}% × hệ số`} sub={isK ? "BTC gốc 1% · tháng lãi đủ mốc (K 3%, BTC 2%) thì đánh nhỏ lại · tháng lỗ 25% thì ngừng vào lệnh mới" : "không phanh sụt vốn · không trần lệnh mở"} />
             : <Num label="Phanh sụt vốn" v={brakeTxt} sub="6% → ½ · 8% → ¼ · 10% → dừng" t={brake != null && brake < 1 ? "text-amber-600" : "text-slate-900"} />}
           <Num label="Hôm nay" v={fmtUsdSigned(ea.todayPnl)} sub={isV || ea.dailyStop === 0 ? "không dừng theo ngày" : `dừng ngày khi lỗ ${fmtNum(ea.dailyStop ?? 2, 1)}%`} t={tone(ea.todayPnl)} />
           <Num label={isK ? "Lệnh K + BTC đã đóng" : isV ? "Lệnh Victor đã đóng" : "Lệnh đã đóng"} v={S.n} sub={S.n ? `thắng ${fmtNum(S.win, 0)}% · PF ${S.pf != null ? fmtNum(S.pf, 2) : "—"}` : "chưa có"} />
@@ -293,7 +294,7 @@ export default function CoinMT5({ active }) {
           <Num label="Số lệnh / tháng" v={rateDays ? fmtNum((S.n / rateDays) * 30.4, 1) : "—"} sub={`kiểm thử ~${isV ? btV.perMonth : BT.perMonth}`} />
         </div>
         <div className="mt-2 flex items-start gap-1.5 text-[11.5px] leading-snug text-slate-500"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-500" />{isK
-          ? "Bot K + BTC thắng ít lệnh (khoảng 37%), lãi đến từ một số ít lệnh lớn nên sẽ có chuỗi thua dài. Cần ít nhất 1–2 tháng mới so được với kiểm thử; số kiểm thử rất nhạy với vốn đầu và số lô làm tròn, kết quả thật có thể thấp hơn. Kết quả quá khứ không đảm bảo tương lai."
+          ? "Bot K + BTC thắng ít lệnh (khoảng 39%), lãi đến từ một số ít lệnh lớn nên sẽ có chuỗi thua dài. Cần ít nhất 1–2 tháng mới so được với kiểm thử; số kiểm thử rất nhạy với vốn đầu và số lô làm tròn, kết quả thật có thể thấp hơn. Kết quả quá khứ không đảm bảo tương lai."
           : isV
           ? "Victor vào lệnh dày (~55 lệnh/tháng) nên vài tuần đã có đủ lệnh để so. Số kiểm thử Victor là mô phỏng Python (chưa chạy Strategy Tester); luật gốc không phanh, không dừng ngày nên sụt vốn có thể rất sâu. Kết quả quá khứ không đảm bảo tương lai."
           : "Cần vài tháng (≥ 30–50 lệnh) mới so được với kiểm thử; vài tuần đầu lệch nhiều là bình thường. Kết quả quá khứ không đảm bảo tương lai."}</div>
