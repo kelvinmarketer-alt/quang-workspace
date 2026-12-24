@@ -134,19 +134,21 @@ export function DocCard({ d, folderName, customerName, snippet, query, onOpen, o
         </div>
       </div>
       {snippet ? <p className="line-clamp-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-600" title="Đoạn khớp trong nội dung"><Hl text={tidySnippet(snippet)} q={query} /></p>
-        : d.excerpt ? <p className="line-clamp-2 text-[12px] leading-snug text-slate-500"><Hl text={tidyExcerpt(d.excerpt)} q={query} /></p> : null}
+        : d.excerpt ? <p className="hidden text-[12px] leading-snug text-slate-500 sm:line-clamp-2"><Hl text={tidyExcerpt(d.excerpt)} q={query} /></p> : null}
+      <div className="mt-auto flex items-end gap-2">{/* 25/12: nhãn + nút chung 1 hàng cho thẻ thấp lại */}
       {(folderName || customerName || (d.tags || []).length > 0) && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5 pb-1">
           {customerName && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-600"><Users size={11} />{customerName}</span>}
           {folderName && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500"><Folder size={11} />{folderName}</span>}
           {(d.tags || []).map((t) => <span key={t} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600"><Tag size={10} />{t}</span>)}
         </div>
       )}
-      <div className="mt-auto flex justify-end gap-1 pt-1">
+      <div className="ml-auto flex shrink-0 gap-1">
         {!readOnly && <button type="button" onClick={stop(onShare)} title={shared ? "Đang chia sẻ bằng link — bấm để quản lý" : "Chia sẻ bằng link online"} aria-label={`Chia sẻ ${d.title}`} className={`rounded-lg p-1.5 hover:bg-indigo-50 ${shared ? "text-indigo-600" : "text-slate-400 hover:text-indigo-600"}`}><Link2 size={15} /></button>}
         {!readOnly && <button type="button" onClick={stop(onEdit)} title="Sửa thông tin / chuyển thư mục" aria-label={`Sửa ${d.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Pencil size={15} /></button>}
         <button type="button" onClick={stop(onDownload)} title="Tải file gốc về máy" aria-label={`Tải ${d.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Download size={15} /></button>
         {!readOnly && <button type="button" onClick={stop(onDelete)} title="Xoá tài liệu" aria-label={`Xoá ${d.title}`} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button>}
+      </div>
       </div>
     </div>
   );

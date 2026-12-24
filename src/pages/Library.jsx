@@ -105,7 +105,7 @@ export default function LibraryPage() {
 
   const toggle = (id) => setExpanded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Ý HAY HÔM NAY: 1 ý áp dụng được rút từ 1 đoạn tài liệu, cố định theo ngày (cùng ý với thông báo 7h sáng); bấm "Đổi ý khác" để xem ý khác. Nhớ trong ngày để không gọi AI lại mỗi lần mở trang.
-  const [idea, setIdea] = useState(null), [ideaBusy, setIdeaBusy] = useState(false), [ideaN, setIdeaN] = useState(0), [ideaTick, setIdeaTick] = useState(0);
+  const [idea, setIdea] = useState(null), [ideaBusy, setIdeaBusy] = useState(false), [ideaN, setIdeaN] = useState(0), [ideaTick, setIdeaTick] = useState(0), [ideaFull, setIdeaFull] = useState(false);
   const hasIndexed = !readOnly && docs.some((d) => d.indexed_at);
   useEffect(() => {
     if (state !== "ok" || !hasIndexed) return undefined;
@@ -238,9 +238,9 @@ export default function LibraryPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-indigo-600 text-white"><LibraryIcon size={22} /></div>
+          <div className="hidden h-11 w-11 place-items-center rounded-2xl bg-indigo-600 text-white sm:grid"><LibraryIcon size={22} /></div>
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Kho tài liệu</h1>
+            <h1 className="sr-only sm:not-sr-only text-xl font-extrabold tracking-tight text-slate-900">Kho tài liệu</h1>
             <div className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-slate-400">{state === "ok" ? <>
               <span>{`${readOnly ? "Chỉ xem · " : ""}${docs.length.toLocaleString("vi-VN")} tài liệu · ${folders.length.toLocaleString("vi-VN")} thư mục · ${fmtSize(totalBytes)}`}</span>
               {loadedAt > 0 && <span>· cập nhật {new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>}
@@ -316,14 +316,14 @@ export default function LibraryPage() {
 
       {state === "ok" && !readOnly && view === "docs" && hasIndexed && !ideaGone && (idea || ideaBusy) && (
         <div className="card flex items-start gap-3 !p-4" aria-label="Ý hay hôm nay">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-500"><Lightbulb size={20} /></div>
+          <div className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-500 sm:grid"><Lightbulb size={20} /></div>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Ý hay hôm nay</div>
             {idea ? <>
-              <p className="mt-0.5 text-[14.5px] font-semibold leading-snug text-slate-800">{idea.idea}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-                {idea.doc_id && <button type="button" onClick={() => setReader(idea.doc_id)} className="max-w-full truncate font-semibold text-indigo-600 hover:underline">Từ: {idea.doc_title}</button>}
-                <button type="button" onClick={() => setIdeaN((n) => n + 1)} disabled={ideaBusy} className="flex items-center gap-1 font-semibold text-slate-400 hover:text-slate-700 disabled:opacity-50"><RefreshCw size={12} className={ideaBusy ? "animate-spin" : ""} /> Đổi ý khác</button>
+              <button type="button" onClick={() => setIdeaFull((v) => !v)} aria-expanded={ideaFull} className="mt-0.5 block w-full text-left sm:pointer-events-none"><span className={`text-[14.5px] font-semibold leading-snug text-slate-800 ${ideaFull ? "" : "line-clamp-2 sm:line-clamp-none"}`}>{idea.idea}</span></button>
+              <div className="mt-1.5 flex items-center justify-between sm:flex-wrap sm:justify-start gap-x-3 gap-y-1 text-[12px]">
+                {idea.doc_id && <button type="button" onClick={() => setReader(idea.doc_id)} className="min-w-0 max-w-full truncate font-semibold text-indigo-600 hover:underline">Từ: {idea.doc_title}</button>}
+                <button type="button" onClick={() => setIdeaN((n) => n + 1)} disabled={ideaBusy} className="flex shrink-0 items-center gap-1 font-semibold text-slate-400 hover:text-slate-700 disabled:opacity-50"><RefreshCw size={12} className={ideaBusy ? "animate-spin" : ""} /> Đổi ý khác</button>
               </div>
             </> : <div className="mt-1.5 h-4 w-3/4 animate-pulse rounded bg-slate-100" />}
           </div>

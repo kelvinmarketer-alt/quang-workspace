@@ -93,6 +93,7 @@ export default function Reports() {
 // ---------------- Bảng tổng ----------------
 // Cột bảng tổng — sếp bật/tắt được (lưu settings.reportHide = các cột đang ẩn, cột mới mặc định hiện)
 const COLS = [["rev", "Thu nhập tháng"], ["ads", "Quảng cáo"], ["web", "Website Google"], ["fp", "Fanpage"], ["seo", "SEO (hiển thị)"], ["late", "Việc trễ"], ["rep", "Báo cáo"]];
+const SHORT = { ads: "Quảng cáo", web: "Website", fp: "Fanpage", seo: "SEO" };
 
 function ReportMatrix() {
   const { rows, rep } = useRows();
@@ -119,6 +120,8 @@ function ReportMatrix() {
     window.print();
   };
   const miniComp = (r) => { const c = comps[r.id]; return !loading && c?.bad.length ? <span title={c.bad.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}`).join(" · ")} className="mt-0.5 block whitespace-nowrap text-[11px] font-bold text-amber-600">thiếu {c.bad.length}/{c.total} số</span> : null; };
+  const okCell = (r, k) => !loading && !!SHORT[k] && r.cells[k]?.v != null && !["b", "w"].includes(r.cells[k].t);
+  const fullCell = (r, k) => k !== "rep" && !okCell(r, k) && !!(k === "rev" ? r.revenue || r.debt : k === "late" ? r.late : r.cells[k]?.v != null || loading);
   const chips = [["att", "Cần xử lý trước"], ["all", "Theo thu nhập"]];
   const cell = {
     rev: (r) => <td key="rev" className="whitespace-nowrap px-3 py-2.5 tabular-nums"><div className="font-bold text-slate-800">{r.revenue ? formatShort(r.revenue) : "—"}</div>{r.prevRevenue > 0 && <div className="text-[11px] text-slate-400">T trước {formatShort(r.prevRevenue)}</div>}{r.debt > 0 && <div className="text-[11px] font-bold text-rose-500">nợ {formatShort(r.debt)}</div>}</td>,
@@ -131,13 +134,13 @@ function ReportMatrix() {
   };
   return (
     <div className="bento space-y-4 p-3 sm:p-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 sm:flex-wrap sm:items-end">
         <div>
           <h2 className="sr-only">Trung tâm báo cáo</h2>{/* 09/12: trùng tiêu đề thanh trên */}
-          <p className="text-[13px] text-slate-500"><span className="hidden sm:inline">Mọi thương hiệu và job trên 1 bảng · kênh: </span> 30 ngày {fmtDateVI(rep.period.since)} – {fmtDateVI(rep.period.until)}<span className="hidden sm:inline"> so với 30 ngày trước · doanh thu: tháng này</span></p>
+          <p className="text-[13px] text-slate-500"><span className="hidden sm:inline">Mọi thương hiệu và job trên 1 bảng · kênh: </span> 30 ngày <span className="whitespace-nowrap sm:hidden">{fmtDateVI(rep.period.since).slice(0, 5)} – {fmtDateVI(rep.period.until).slice(0, 5)}</span><span className="hidden sm:inline">{fmtDateVI(rep.period.since)} – {fmtDateVI(rep.period.until)}</span><span className="hidden sm:inline"> so với 30 ngày trước · doanh thu: tháng này</span></p>
         </div>
-        <div className="no-print flex flex-wrap gap-2">
-          <button onClick={rep.reload} disabled={rep.loading} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-4 py-2 text-[13px] font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-60"><RefreshCw size={14} className={rep.loading ? "animate-spin" : ""} /> {rep.loading ? "Đang lấy số…" : "Làm mới"}</button>
+        <div className="no-print flex shrink-0 gap-2">
+          <button onClick={rep.reload} disabled={rep.loading} aria-label="Làm mới" className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-4 py-2 text-[13px] font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-60"><RefreshCw size={14} className={rep.loading ? "animate-spin" : ""} /><span className="hidden sm:inline">{rep.loading ? "Đang lấy số…" : "Làm mới"}</span></button>
           <button onClick={printPdf} className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-[13px] font-bold text-white hover:bg-slate-700"><Printer size={14} /> Xuất PDF</button>
         </div>
       </div>
@@ -157,8 +160,8 @@ function ReportMatrix() {
 
       <div className="card overflow-hidden p-0">
         <div className="no-print flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
-          {chips.map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold ${f === k ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50"}`}>{l}</button>)}
-          <button onClick={() => setPick((v) => !v)} aria-expanded={pick} className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-bold ${pick ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}><Columns3 size={14} /> Cột {hide.length > 0 && <span className="opacity-70">{cols.length}/{COLS.length}</span>}</button>
+          {chips.map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={`rounded-full px-2.5 py-1.5 text-[12.5px] font-bold sm:px-3 ${f === k ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50"}`}>{l}</button>)}
+          <button onClick={() => setPick((v) => !v)} aria-expanded={pick} className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-bold ${pick ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}><Columns3 size={14} className="hidden sm:block" /> Cột {hide.length > 0 && <span className="opacity-70">{cols.length}/{COLS.length}</span>}</button>
           <span className="ml-auto hidden text-[11.5px] text-slate-400 sm:inline">Màu: <i className="mx-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />tốt <i className="mx-1 inline-block h-2 w-2 rounded-full bg-amber-400" />theo dõi <i className="mx-1 inline-block h-2 w-2 rounded-full bg-rose-500" />cần xử lý</span>
           {pick && <div className="flex w-full flex-wrap gap-1.5 pt-1">
             {COLS.map(([k, l]) => { const on = !hide.includes(k); return <button key={k} onClick={() => flip(k)} aria-pressed={on} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-bold ${on ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-400 line-through"}`}>{on && <Check size={12} />}{l}</button>; })}
@@ -173,14 +176,16 @@ function ReportMatrix() {
                 <span className="min-w-0 flex-1"><span className="block truncate font-bold text-slate-800">{r.name}</span><span className="block truncate text-[11.5px] text-slate-400">{r.jobs.length ? [...new Set(r.jobs.map((j) => jobKind(j) || j.name))].join(", ") : "không job đang chạy"}</span></span>
                 {cols.some(([k]) => k === "rep") && <span className="shrink-0 text-right"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-bold ${TONE[r.rep.t]}`}>{r.rep.v}</span>{miniComp(r)}</span>}
               </span>
-              <span className="grid grid-cols-2 gap-x-3 gap-y-1.5 pl-4">
-                {cols.filter(([k]) => k !== "rep" && (k === "rev" ? r.revenue || r.debt : k === "late" ? r.late : r.cells[k]?.v != null || loading)).map(([k, h]) => (
+              {/* 25/12: điện thoại chỉ bày đủ kênh có vấn đề; kênh ổn gom 1 dòng (bấm thương hiệu xem đủ) */}
+              {cols.some(([k]) => fullCell(r, k)) && <span className="grid grid-cols-2 gap-x-3 gap-y-1.5 pl-4">
+                {cols.filter(([k]) => fullCell(r, k)).map(([k, h]) => (
                   <span key={k} className="min-w-0"><span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">{h}</span>
                     {k === "rev" ? <span className="text-[13px] font-bold tabular-nums text-slate-800">{r.revenue ? formatShort(r.revenue) : "—"}{r.debt > 0 && <span className="ml-1 text-[11px] text-rose-500">nợ {formatShort(r.debt)}</span>}</span>
                       : k === "late" ? <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[12px] font-bold text-amber-700">{r.late} việc</span>
                       : <CellPill x={r.cells[k]} loading={loading} />}
                   </span>))}
-              </span>
+              </span>}
+              {cols.some(([k]) => okCell(r, k)) && <span className="pl-4 text-[12px] leading-snug text-slate-500">{cols.filter(([k]) => okCell(r, k)).map(([k]) => `${SHORT[k]} ${r.cells[k].v}`).join(" · ")}</span>}
             </button>
           ))}
           {!list.length && <div className="p-8 text-center text-slate-400">Chưa có thương hiệu nào đang chạy.</div>}
