@@ -48,7 +48,7 @@ async function demoTrades(session) {
   let fin = null;
   if (!demoRunning(session)) { const c = await demoFromCache(session); if (c && (isPhone() || Date.now() - c.at < BOT_TTL)) fin = c.fin; }
   if (!fin) {
-    if (isPhone()) throw new Error("điện thoại không tự tính — mở Bot Coin → Demo tự động 1 lần là có");
+    if (isPhone()) throw new Error("điện thoại không tự tính lệnh mô phỏng");
     fin = await demoResult(session);
   }
   const trades = fin ? toBotTrades(session, fin) : [];
@@ -397,7 +397,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
           {!hasKey && <div className="mt-2 flex items-center gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] font-semibold text-amber-700"><SettingsIcon size={13} /> Chưa có API key OpenAI — vào Cài đặt.</div>}
           {aiErr && <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-2 text-[12px] font-semibold text-rose-600">{aiErr}</div>}
           {!ai ? (
-            <div className="mt-3 rounded-xl bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">Bấm <b>Phân tích</b> để AI đọc khối lượng, động lượng, SMC, price action theo bộ kiến thức của bạn và đưa ra điểm vào / cắt lỗ / chốt lời.</div>
+            <div className="mt-3 rounded-xl bg-slate-50 px-3 py-6 text-center text-[12px] text-slate-500">Bấm <b>Phân tích</b> để AI đọc khối lượng, động lượng, SMC, price action theo bộ kiến thức của anh và đưa ra điểm vào / cắt lỗ / chốt lời.</div>
           ) : (
             <div className="mt-2.5 space-y-2.5">
               <div className="flex items-center gap-2">
@@ -606,9 +606,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
             </div>
           )}
           {/* Lệnh bot demo trên biểu đồ (các cặp của bot × M5/M15) */}
-          {botEligible && isOwner && !multi && (
+          {session && botEligible && isOwner && !multi && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5 text-[11px]">
-              {session ? (<>
                 <label className="flex cursor-pointer items-center gap-1.5 font-bold text-slate-600">
                   <input type="checkbox" checked={botOn} onChange={(e) => { setBotOn(e.target.checked); ls.set("qws_mkt_bot", e.target.checked); }} />
                   <Bot size={13} className="text-emerald-500" /> Hiện lệnh bot demo
@@ -621,9 +620,6 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
                       {botStat.n > botStat.inView && <span className="text-slate-400"> · {botStat.inView} lệnh trong 300 nến đang hiện</span>}
                       {bot.busy && <Loader2 size={11} className="ml-1 inline animate-spin text-slate-400" />}
                     </span>)}
-              </>) : (
-                <span className="flex items-center gap-1 text-slate-400"><Bot size={13} className="shrink-0" /> Chưa có phiên bot demo — bật ở tab <b className="text-slate-500">Demo tự động</b> để thấy lệnh demo trên biểu đồ này.</span>
-              )}
             </div>
           )}
         </Card>

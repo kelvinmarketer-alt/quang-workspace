@@ -23,7 +23,7 @@ export default function OfficePage({ page }) {
   setOwnerAccess(user.id);
   const P = PAGES[page];
   return (
-    <div className="office-page px-3 py-3 sm:px-5 sm:py-5">
+    <div className="office-page bento px-3 py-3 sm:px-5 sm:py-5">
       <Suspense fallback={<Wait />}><P /></Suspense>
       <DialogHost />
     </div>

@@ -22,7 +22,7 @@ import { jobKind } from "../lib/selectors.js";
 
 const TONE = { g: "bg-emerald-50 text-emerald-700", w: "bg-amber-50 text-amber-700", b: "bg-rose-50 text-rose-700", n: "bg-slate-100 text-slate-400" };
 const DOT = { g: "bg-emerald-500", w: "bg-amber-400", b: "bg-rose-500", n: "bg-slate-200" };
-const STATE = { g: ["emerald", "Đạt chỉ tiêu"], w: ["amber", "Cần theo dõi"], b: ["rose", "Cần chú ý"] };
+const STATE = { g: ["emerald", "Đang tốt"], w: ["amber", "Cần theo dõi"], b: ["rose", "Cần xử lý"], n: ["slate", "Chưa có số"] };
 const CAT = { Web: "indigo", App: "sky", ADS: "rose", Coaching: "amber", Seo: "emerald", Landing: "sky", "Lương": "violet", Khác: "slate" };
 const PJ = { doing: ["amber", "Đang làm"], done: ["emerald", "Hoàn thành"], paused: ["sky", "Tạm dừng"], cancel: ["rose", "Đã huỷ"] };
 const pct = (d) => (d == null ? "" : `${d >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(d))}%`);
@@ -118,7 +118,7 @@ function ReportMatrix() {
     window.print();
   };
   const miniComp = (r) => { const c = comps[r.id]; return !loading && c?.bad.length ? <span title={c.bad.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}`).join(" · ")} className="mt-0.5 block whitespace-nowrap text-[11px] font-bold text-amber-600">thiếu {c.bad.length}/{c.total} số</span> : null; };
-  const chips = [["att", "Cần chú ý trước"], ["all", "Theo thu nhập"]];
+  const chips = [["att", "Cần xử lý trước"], ["all", "Theo thu nhập"]];
   const cell = {
     rev: (r) => <td key="rev" className="whitespace-nowrap px-3 py-2.5 tabular-nums"><div className="font-bold text-slate-800">{r.revenue ? formatShort(r.revenue) : "—"}</div>{r.prevRevenue > 0 && <div className="text-[11px] text-slate-400">T trước {formatShort(r.prevRevenue)}</div>}{r.debt > 0 && <div className="text-[11px] font-bold text-rose-500">nợ {formatShort(r.debt)}</div>}</td>,
     ads: (r) => <td key="ads" className="px-3 py-2.5"><CellPill x={r.cells.ads} loading={loading} /></td>,
@@ -144,8 +144,8 @@ function ReportMatrix() {
       <MatrixAnswer list={list} loading={loading} miss={miss} errors={rep.data?.errors || []} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Thương hiệu · job đang chạy" value={`${active.length} · ${active.reduce((a, r) => a + r.jobs.length, 0)}`} sub={`${rows.length} khách đang hoạt động`} />
-        <Tile label="Đạt chỉ tiêu" value={list.filter((r) => r.state === "g").length} sub="không kênh nào dưới chỉ tiêu" tone="text-emerald-600" />
-        <Tile label="Cần chú ý" value={list.filter((r) => r.state === "b").length} sub="có kênh đi xuống / đắt" tone="text-rose-600" />
+        <Tile label="Đang tốt" value={list.filter((r) => r.state === "g").length} sub="mọi kênh đều xanh" tone="text-emerald-600" />
+        <Tile label="Cần xử lý" value={list.filter((r) => r.state === "b").length} sub="có kênh đi xuống / đắt" tone="text-rose-600" />
         <Tile label={`Báo cáo tháng ${Number(monthKey().slice(5))} đã gửi`} value={`${repSt.sent}/${repSt.due}`} sub="bấm thương hiệu để soạn & đánh dấu" />
       </div>
 
@@ -158,7 +158,7 @@ function ReportMatrix() {
         <div className="no-print flex flex-wrap items-center gap-2 border-b border-slate-100 p-3">
           {chips.map(([k, l]) => <button key={k} onClick={() => setF(k)} aria-pressed={f === k} className={`rounded-full px-3 py-1.5 text-[12.5px] font-bold ${f === k ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50"}`}>{l}</button>)}
           <button onClick={() => setPick((v) => !v)} aria-expanded={pick} className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12.5px] font-bold ${pick ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}><Columns3 size={14} /> Cột {hide.length > 0 && <span className="opacity-70">{cols.length}/{COLS.length}</span>}</button>
-          <span className="ml-auto hidden text-[11.5px] text-slate-400 sm:inline">Màu: <i className="mx-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />đạt <i className="mx-1 inline-block h-2 w-2 rounded-full bg-amber-400" />theo dõi <i className="mx-1 inline-block h-2 w-2 rounded-full bg-rose-500" />dưới chỉ tiêu</span>
+          <span className="ml-auto hidden text-[11.5px] text-slate-400 sm:inline">Màu: <i className="mx-1 inline-block h-2 w-2 rounded-full bg-emerald-500" />tốt <i className="mx-1 inline-block h-2 w-2 rounded-full bg-amber-400" />theo dõi <i className="mx-1 inline-block h-2 w-2 rounded-full bg-rose-500" />cần xử lý</span>
           {pick && <div className="flex w-full flex-wrap gap-1.5 pt-1">
             {COLS.map(([k, l]) => { const on = !hide.includes(k); return <button key={k} onClick={() => flip(k)} aria-pressed={on} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-bold ${on ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 text-slate-400 line-through"}`}>{on && <Check size={12} />}{l}</button>; })}
           </div>}
@@ -216,11 +216,11 @@ function MatrixAnswer({ list, loading, miss, errors = [] }) {
   if (loading) return <AnswerCard eyebrow="Trung tâm báo cáo" title="Đang lấy số các kênh…" />;
   // 01/11: kênh lỗi → nói rõ, KHÔNG báo "mọi thứ đạt" (trước mất mạng là ra "Cả 10 thương hiệu không có kênh nào dưới chỉ tiêu")
   const failed = errors.map((e) => String(e).split(":")[0]).filter(Boolean);
-  if (failed.length) return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={`Chưa lấy được số ${failed.join(", ").toLowerCase()} — bấm Làm mới`} desc="Kênh lỗi đang để trống, đừng đọc là 'đạt chỉ tiêu'. Thường do mạng chập chờn hoặc trang tải lại giữa chừng." />;
+  if (failed.length) return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={`Chưa lấy được số ${failed.join(", ").toLowerCase()} — bấm Làm mới`} desc="Kênh lỗi đang để trống, đừng đọc là 'tốt'. Thường do mạng chập chờn hoặc trang tải lại giữa chừng." />;
   const bad = list.filter((r) => r.state === "b"), good = list.filter((r) => r.state === "g");
   const why = (r) => Object.entries(r.cells).filter(([, x]) => x.t === "b").map(([k]) => CH[k]).join(", ");
   const desc = [bad.slice(0, 2).map((r) => `${r.name} tụt ${why(r) || "nhiều việc trễ"}`).join(" · "), miss.length ? `${miss.length} job chưa gắn đo lường` : null].filter(Boolean).join(" · ");
-  return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${good.length} đang đạt chỉ tiêu` : `Cả ${list.length} thương hiệu không có kênh nào dưới chỉ tiêu`} desc={desc} live="Số các kênh nhớ 20 phút" />;
+  return <AnswerCard eyebrow="Trung tâm báo cáo · 30 ngày" title={bad.length ? `${bad.length} thương hiệu cần xử lý, ${good.length} đang tốt` : `Cả ${list.length} thương hiệu không có kênh nào cần xử lý`} desc={desc} live="Tự lấy số mới mỗi giờ" />;
 }
 function Tile({ label, value, sub, tone = "text-slate-900" }) {
   return (

@@ -82,3 +82,22 @@ export function judgeGoal(row, base) {
   const tone = { great: "emerald", good: "emerald", warn: "amber", bad: "rose" }[key];
   return { key, label, tone, ratio, reason: `${GOALS[row.goal]?.costLabel}: ${Math.round(row.goalCost).toLocaleString("vi-VN")}đ = ${Math.round(ratio * 100)}% ${base.label} (${Math.round(base.value).toLocaleString("vi-VN")}đ)` };
 }
+
+// Gắn mục tiêu vào mọi dòng của 1 tài khoản Meta (chiến dịch, dịch vụ, QC, nhóm QC). g = { byId, byName } từ loadCampaignGoalsMany
+const int = (v) => (v == null ? "—" : Math.round(v).toLocaleString("vi-VN"));
+export function enrichGoals(a, g) {
+  if (a.platform === "google" || a.error) return a;
+  const def = a.group === "conv" ? "msg" : "reach";
+  const W = (row, goal) => { const x = withGoal(row, goal); const G = GOALS[goal]; return { ...x, goalResText: goal === "reach" ? `${int(x.reach)} người` : `${int(x.goalResults)} ${G.unit}` }; };
+  const campaigns = (a.campaigns || []).map((c) => W(c, (g && (g.byId[c.id] || g.byName[c.name])) || def));
+  const gByName = Object.fromEntries(campaigns.map((c) => [c.name, c.goal]));
+  const dom = (list) => { const m = {}; for (const c of list) m[c.goal] = (m[c.goal] || 0) + (c.spend || 0); return Object.entries(m).sort((x, y) => y[1] - x[1])[0]?.[0] || def; };
+  const services = a.services ? a.services.map((s) => W(s, dom(campaigns.filter((c) => c.service === s.name)))) : a.services;
+  const msgCamps = campaigns.filter((c) => c.goal === "msg" || c.goal === "lead");
+  return {
+    ...a, campaigns, services, goalsLoaded: !!g,
+    ads: (a.ads || []).map((x) => W(x, gByName[x.campaign] || def)),
+    adsets: a.adsets ? a.adsets.map((x) => W(x, gByName[x.campaign] || def)) : a.adsets,
+    goalSummary: g ? { spend: msgCamps.reduce((t, c) => t + (c.spend || 0), 0), results: msgCamps.reduce((t, c) => t + (c.msgs || 0) + (c.leads || 0), 0), otherSpend: campaigns.filter((c) => c.goal !== "msg" && c.goal !== "lead").reduce((t, c) => t + (c.spend || 0), 0) } : null,
+  };
+}

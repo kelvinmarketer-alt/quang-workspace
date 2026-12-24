@@ -50,7 +50,7 @@ export default function StaffTab() {
   // Khoá / mở lại: hỏi lại cả 2 chiều (đổi quyền vào của người thật)
   const toggle = async (s) => {
     const pj = [...s.brands, ...(s.view_brands || [])].map(bname).filter(Boolean).join(", ") || "chưa có dự án nào";
-    if (!(await ask(s.active ? `Khoá ${s.name}?\n\nNgười này mất quyền vào ngay cho tới khi bạn mở lại; việc đã ghi vẫn giữ trên báo cáo.` : `Mở lại quyền cho ${s.name}?\n\nNgười này vào lại được các dự án đã giao: ${pj}.`, { danger: s.active, ok: s.active ? "Khoá" : "Mở lại" }))) return;
+    if (!(await ask(s.active ? `Khoá ${s.name}?\n\nNgười này mất quyền vào ngay cho tới khi anh mở lại; việc đã ghi vẫn giữ trên báo cáo.` : `Mở lại quyền cho ${s.name}?\n\nNgười này vào lại được các dự án đã giao: ${pj}.`, { danger: s.active, ok: s.active ? "Khoá" : "Mở lại" }))) return;
     const { error } = await supabase.from("office_staff").update({ active: !s.active }).eq("email", s.email); if (error) return toastErr(error);
     toast(s.active ? `Đã khoá ${s.name}` : `Đã mở lại quyền cho ${s.name}`); load();
   };

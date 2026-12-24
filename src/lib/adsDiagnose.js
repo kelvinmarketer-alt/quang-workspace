@@ -1,6 +1,6 @@
 import { judgeGoal } from "./adsGoals.js";
 // CHẤM ĐIỂM HIỆU QUẢ QUẢNG CÁO — tính bằng CODE (không để AI tự tính số → hết sai chiều tăng/giảm).
-// Mốc so sánh (theo thứ tự ưu tiên): KPI bạn đặt (Giá/KQ mục tiêu) → giá/KQ kỳ trước (đủ ≥5 KQ) → giá/KQ TB tài khoản.
+// Mốc so sánh (theo thứ tự ưu tiên): KPI anh đặt (Giá/KQ mục tiêu) → giá/KQ kỳ trước (đủ ≥5 KQ) → giá/KQ TB tài khoản.
 
 export const VERDICT = {
   great: { label: "Rất tốt", tone: "emerald" },
@@ -49,8 +49,9 @@ function brandJudge(a) {
 }
 
 // Mốc giá/KQ cho 1 tài khoản
+export const kpiLabel = (kpi) => (kpi?.fromBrand ? "chỉ tiêu đã duyệt" : "KPI anh đặt");
 export function baselineOf(a, kpi) {
-  if (kpi?.cpr > 0) return { value: kpi.cpr, source: "kpi", label: "KPI bạn đặt" };
+  if (kpi?.cpr > 0) return { value: kpi.cpr, source: "kpi", label: kpiLabel(kpi) };
   if (a.prev?.results >= 5 && a.prev.cpr) return { value: a.prev.cpr, source: "prev", label: "giá/KQ kỳ trước" };
   if (a.totals?.results >= 3 && a.totals.cpr) return { value: a.totals.cpr, source: "avg", label: "TB tài khoản kỳ này" };
   return null;
@@ -99,7 +100,7 @@ export function diagnose(accounts, { targets = {}, adsResults = [], since, until
     let verdict = bl?.source === "avg" ? { key: "thin", ...VERDICT.thin, label: "Chưa có KPI", reason: "đặt KPI giá/kết quả để chấm tài khoản" } : judge(t, target);
     // Meta có mục tiêu từng chiến dịch: chấm TK theo phần chạy tin nhắn/lead (không lấy tiền chạy tiếp cận/video chia cho tin nhắn)
     const gs = a.goalSummary;
-    const kpiBase = kpi.cpr > 0 ? { value: kpi.cpr, label: "KPI bạn đặt" } : null;
+    const kpiBase = kpi.cpr > 0 ? { value: kpi.cpr, label: kpiLabel(kpi) } : null;
     if (gs && goalBase) {
       verdict = gs.spend > 0 ? judgeGoal({ spend: gs.spend, goal: "msg", goalResults: gs.results, goalCost: gs.results ? gs.spend / gs.results : null }, kpiBase || goalBase.msg)
         : { key: "thin", ...VERDICT.thin, label: "Không chạy tin nhắn", reason: "kỳ này không có chiến dịch tối ưu tin nhắn/lead" };

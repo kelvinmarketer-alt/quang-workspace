@@ -420,14 +420,14 @@ export function ExpenseImageModal({ fund, apiKey, aiReady, model, cats, onManage
         <div className="flex items-center justify-between border-b border-slate-100 p-5 pb-4">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-extrabold"><Camera size={18} className="text-indigo-500" /> Ghi giao dịch từ ảnh · {fund.name}</h3>
-            <p className="mt-0.5 text-xs text-slate-400">AI tự đọc số tiền + phân biệt <b className="text-emerald-600">Nạp (+)</b> / <b className="text-rose-600">Chi (−)</b>. Bạn chỉnh lại rồi ghi 1 loạt.</p>
+            <p className="mt-0.5 text-xs text-slate-400">AI tự đọc số tiền + phân biệt <b className="text-emerald-600">Nạp (+)</b> / <b className="text-rose-600">Chi (−)</b>. Anh chỉnh lại rồi ghi 1 loạt.</p>
           </div>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
         </div>
 
         {!hasKey && (
           <div className="mx-4 mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-700">
-            <AlertCircle size={15} className="mt-0.5 shrink-0" /> Chưa có OpenAI key (vào <b>Cài đặt</b> để bật tự đọc số tiền). Bạn vẫn thêm ảnh và <b>nhập tay</b> số tiền được.
+            <AlertCircle size={15} className="mt-0.5 shrink-0" /> Chưa có OpenAI key (vào <b>Cài đặt</b> để bật tự đọc số tiền). Anh vẫn thêm ảnh và <b>nhập tay</b> số tiền được.
           </div>
         )}
 

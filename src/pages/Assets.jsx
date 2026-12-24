@@ -153,7 +153,30 @@ function useBankAccounts(enabled) {
 const CALC_CHANGES = { "2026-12-07": { v: -17_120_000, label: "Đổi cách tính (ước tính): khoản ngân hàng nhập tay → số dư quỹ — không phải mất tiền" } };
 // 22/12: 11→14/12 số dư quỹ đang xoá rồi nhập lại (mốc 11/12 ghi quỹ = 0) → lịch hiện −312tr rồi +274tr. Phần quỹ các ngày này
 // đánh dấu, KHÔNG cộng vào biến động; dữ liệu mốc giữ nguyên.
-const BAD_DAYS = new Set(["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]);
+const BAD_SPANS = [["2026-12-11", "2026-12-14"]]; // các ngày nhập lại số dư quỹ
+
+// 13/11: biến động theo ngày = chênh lệch giữa 2 mốc ngày liên tiếp, tách Đầu tư Coin / Quỹ & nhập tay / Đổi cách tính.
+// 24/12: những ngày nhập lại quỹ vẫn không cộng từng ngày, nhưng PHẦN CHÊNH CUỐI CÙNG (trước → sau khi nhập xong) ghi 1 dòng "Đổi cách tính"
+// ở ngày cuối → tổng lịch khớp với dòng "so với tháng trước" (trước lệch đúng phần này).
+export function assetCalItems(daily) {
+  const h = [...(daily || [])].sort((a, b) => a.d.localeCompare(b.d)), out = [], net = new Map(), lastOf = new Map();
+  for (let i = 1; i < h.length; i++) {
+    const di = (h[i].invest || 0) - (h[i - 1].invest || 0), dm = (h[i].total - (h[i].invest || 0)) - (h[i - 1].total - (h[i - 1].invest || 0));
+    if (Math.abs(di) >= 1000) out.push({ d: h[i].d, v: di, src: "coin", label: "Đầu tư Coin (giá + lãi/lỗ)" });
+    const cc = CALC_CHANGES[h[i].d];
+    if (cc) out.push({ d: h[i].d, v: cc.v, src: "calc", label: cc.label });
+    const dm2 = cc ? dm - cc.v : dm;
+    const span = BAD_SPANS.find(([a, b]) => h[i].d >= a && h[i].d <= b);
+    if (span) {
+      net.set(span, (net.get(span) || 0) + dm2); lastOf.set(span, h[i].d);
+      if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", skip: true, label: "Số dư quỹ đang nhập lại, app ghi nhầm" });
+      continue;
+    }
+    if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", label: "Quỹ cá nhân & khoản nhập tay" });
+  }
+  for (const [span, v] of net) if (Math.abs(v) >= 1000) out.push({ d: lastOf.get(span), v, src: "calc", label: "Sửa số quỹ cho khớp ngân hàng (11–14/12)" });
+  return out;
+}
 
 export default function Assets() {
   const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay, setToast } = useData();
@@ -223,29 +246,14 @@ export default function Assets() {
     if (Object.keys(patch).length) updateAsset(modal.id, withAssetLog(live, patch));
   };
 
-  // 13/11: biến động theo ngày = chênh lệch giữa 2 mốc ngày liên tiếp, tách Đầu tư Coin / Khoản nhập tay
-  const calItems = useMemo(() => {
-    const h = [...assetDaily].sort((a, b) => a.d.localeCompare(b.d)), out = [];
-    for (let i = 1; i < h.length; i++) {
-      const di = (h[i].invest || 0) - (h[i - 1].invest || 0), dm = (h[i].total - (h[i].invest || 0)) - (h[i - 1].total - (h[i - 1].invest || 0));
-      if (Math.abs(di) >= 1000) out.push({ d: h[i].d, v: di, src: "coin", label: "Đầu tư Coin (giá + lãi/lỗ)" });
-      const cc = CALC_CHANGES[h[i].d];
-      if (cc) out.push({ d: h[i].d, v: cc.v, src: "calc", label: cc.label });
-      const dm2 = cc ? dm - cc.v : dm;
-      if (BAD_DAYS.has(h[i].d)) {
-        if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", skip: true, label: "Số dư quỹ đang nhập lại, app ghi nhầm" });
-        continue;
-      }
-      if (Math.abs(dm2) >= 1000) out.push({ d: h[i].d, v: dm2, src: "manual", label: "Quỹ cá nhân & khoản nhập tay" });
-    }
-    return out;
-  }, [assetDaily]);
+  const calItems = useMemo(() => assetCalItems(assetDaily), [assetDaily]);
 
   if (!isOwner) return <Card className="py-10 text-center text-sm text-slate-500">Trang Tài sản chỉ chủ workspace xem được.</Card>;
 
   const hist = [...assetHistory].sort((a, b) => a.m.localeCompare(b.m)).slice(-12);
   const prev = [...assetHistory].filter((h) => h.m < monthNow()).sort((a, b) => b.m.localeCompare(a.m))[0];
   const delta = prev ? S.net - prev.total : null;
+  const calcDelta = calItems.filter((x) => x.src === "calc" && x.d.startsWith(monthNow())).reduce((t, x) => t + x.v, 0); // phần do sửa số quỹ, không phải lãi/lỗ
   const hMax = Math.max(1, ...hist.map((h) => Math.abs(h.total)));
   // Cơ cấu (chỉ phần tài sản, không gồm nợ): Đầu tư Coin + từng loại nhập tay — 03/12: % cộng đúng 100
   const { parts } = assetParts(S, investVnd);
@@ -262,7 +270,7 @@ export default function Assets() {
               <div className="mt-1 break-words text-3xl font-extrabold tabular-nums sm:text-4xl">{formatVND(S.net)}</div>
               <div className="mt-1 text-[12px] text-indigo-200">
                 Tài sản {formatShort(S.gross)} − nợ {formatShort(S.debt)}
-                {delta != null && <> · <b className={delta >= 0 ? "text-emerald-300" : "text-rose-300"}>{delta >= 0 ? "+" : "−"}{formatShort(Math.abs(delta))}</b> so với {mLabel(prev.m)}</>}
+                {delta != null && <> · <b className={delta >= 0 ? "text-emerald-300" : "text-rose-300"}>{delta >= 0 ? "+" : "−"}{formatShort(Math.abs(delta))}</b> so với {mLabel(prev.m)}{Math.abs(calcDelta) >= 1000 ? ` (gồm ${calcDelta < 0 ? "−" : "+"}${formatShort(Math.abs(calcDelta))} do sửa số quỹ)` : ""}</>}
               </div>
             </div>
             <button onClick={() => setModal({})} className="flex shrink-0 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-bold text-white hover:bg-white/20"><Plus size={15} /> Thêm khoản</button>
@@ -397,7 +405,7 @@ export default function Assets() {
 
       <PnlCalendar title="Lịch biến động tài sản" items={calItems} base="VND" rate={vnd} unit="lần đổi" word="Biến động" sources={[{ k: "coin", l: "Đầu tư Coin" }, { k: "manual", l: "Quỹ & khoản nhập tay" }, { k: "calc", l: "Đổi cách tính" }]}
         empty="Bắt đầu ghi từ hôm nay — mỗi ngày anh mở trang Tài sản app ghi 1 mốc, lịch hiện chênh lệch so với mốc trước."
-        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp. 07/12: ~−17,1tr là do đổi cách tính (ngân hàng nhập tay → số dư quỹ), không phải mất tiền. Ngày có chấm vàng (11–14/12): số dư quỹ đang nhập lại nên phần quỹ không tính." />
+        note="Mỗi lần mở trang ghi 1 mốc/ngày. Ngày không mở trang thì phần thay đổi dồn vào ngày mở kế tiếp. 07/12: ~−17,1tr là do đổi cách tính (ngân hàng nhập tay → số dư quỹ), không phải mất tiền. Ngày có chấm vàng (11–14/12): số dư quỹ đang nhập lại nên từng ngày không tính, phần chênh sau khi nhập xong ghi 1 dòng ở ngày cuối." />
 
       {/* Theo tháng */}
       {hist.length > 0 && (

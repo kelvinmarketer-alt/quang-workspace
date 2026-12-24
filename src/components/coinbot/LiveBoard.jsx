@@ -8,17 +8,12 @@ import { SignalFunnel } from "./botShared.jsx";
 import { Card } from "../ui.jsx";
 import { TFS } from "../../lib/paperBot.js";
 import { normLive } from "../../lib/liveStats.js";
+import { liveCfg } from "./liveCfg.js";
 import { demoFromCache } from "../../lib/coinShared.js";
 // 05/12: biểu đồ = đúng bộ biểu đồ trang Thị trường (đổi khung, vẽ, căn chart, chỉ báo, toàn màn hình) + lệnh thật — tải lười khi tới khối này
 const LiveProChart = lazy(() => import("./LiveProChart.jsx"));
 
-// Danh sách cặp / khung bot thật đang chạy (cfgSummary bot gửi lên) + cặp còn lệnh dù đã bị xoá khỏi danh sách
-export function liveCfg(st) {
-  const c = st?.cfgSummary || {}, act = Object.values(st?.active || {});
-  const coins = [...new Set([...(Array.isArray(c.coins) ? c.coins : []), ...act.map((a) => a?.coin).filter(Boolean)])];
-  const tfs = [...new Set([...(Array.isArray(c.tfs) ? c.tfs : []), ...act.map((a) => a?.tf)])].filter((t) => TFS[t]);
-  return { coins, tfs: tfs.length ? tfs : ["4h"], cfgVer: c.cfgVer, sw: c.sw, rr: c.rr, offStreams: Array.isArray(c.offStreams) ? c.offStreams : [] };
-}
+export { liveCfg };
 
 // Lệnh thật → đúng dạng lệnh của Demo (để bảng tín hiệu / biểu đồ đọc được). price: { COIN: giá realtime }
 export function liveTrades(st, hist, price = {}) {

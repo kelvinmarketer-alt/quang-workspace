@@ -62,7 +62,7 @@ export default function IcalSettings() {
     setFeed(r.data); setCounts(b.counts);
   };
   const rotate = async () => {
-    if (!(await ask("Đổi link lịch?\nLink cũ ngừng hoạt động ngay. Bạn phải đăng ký lại link mới trên điện thoại (và xoá lịch đăng ký cũ).", { ok: "Đổi link", danger: true }))) return;
+    if (!(await ask("Đổi link lịch?\nLink cũ ngừng hoạt động ngay. Anh phải đăng ký lại link mới trên điện thoại (và xoá lịch đăng ký cũ).", { ok: "Đổi link", danger: true }))) return;
     setBusy(true); setErr("");
     const r = await safe(icalSave(uid, { token: newToken() }));
     setBusy(false);
@@ -101,8 +101,8 @@ export default function IcalSettings() {
 
       {state === "none" && (
         <div className="space-y-3 text-[13px] leading-relaxed text-slate-600">
-          <p>Đưa <b>việc cần làm, giỗ / Rằm / lễ, hạn thu tiền</b> sang <b>Lịch của iPhone hoặc Google Calendar</b> bằng một đường link. Từ đó bạn xem và nhận chuông nhắc ngay trong Lịch điện thoại, kể cả khi không mở app.</p>
-          <p className="text-slate-500">Chỉ một chiều: từ app ra điện thoại. Sửa bên Lịch điện thoại không quay về app. Ai có link thì xem được lịch của bạn, nên đừng gửi link cho người lạ.</p>
+          <p>Đưa <b>việc cần làm, giỗ / Rằm / lễ, hạn thu tiền</b> sang <b>Lịch của iPhone hoặc Google Calendar</b> bằng một đường link. Từ đó anh xem và nhận chuông nhắc ngay trong Lịch điện thoại, kể cả khi không mở app.</p>
+          <p className="text-slate-500">Chỉ một chiều: từ app ra điện thoại. Sửa bên Lịch điện thoại không quay về app. Ai có link thì xem được lịch của anh, nên đừng gửi link cho người lạ.</p>
           <button type="button" disabled={busy} onClick={enable} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow disabled:opacity-60">{busy ? <Loader2 size={15} className="animate-spin" /> : <CalendarDays size={15} />} Bật link lịch</button>
         </div>
       )}
@@ -110,7 +110,7 @@ export default function IcalSettings() {
       {state === "on" && feed && (
         <div className="space-y-4">
           <div>
-            <div className="mb-1 text-[12px] font-bold text-slate-500">Link lịch của bạn (giữ kín)</div>
+            <div className="mb-1 text-[12px] font-bold text-slate-500">Link lịch của anh (giữ kín)</div>
             <div className="flex flex-col gap-2 sm:flex-row">
               <input readOnly value={icalUrl(feed.token)} aria-label="Link lịch" onFocus={(e) => e.target.select()} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[12px] text-slate-600" />
               <button type="button" onClick={copy} className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-4 py-2 text-[13px] font-bold ${copied ? "border-emerald-200 bg-emerald-50 text-emerald-600" : "border-slate-200 bg-white text-indigo-600 hover:bg-indigo-50"}`}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Đã copy" : "Copy link"}</button>
@@ -118,7 +118,7 @@ export default function IcalSettings() {
             </div>
             <div className="mt-1.5 text-[11.5px] text-slate-400">
               {counts ? `Hiện có ${counts.family + counts.holidays + counts.tasks + counts.receivables} mục trên lịch (${counts.tasks} việc, ${counts.receivables} hạn thu, ${counts.family} sự kiện riêng, ${counts.holidays} lễ / Mùng 1 / Rằm). ` : ""}
-              Cập nhật lần cuối {fmtTime(feed.updated_at)}. App tự gửi bản mới mỗi khi bạn sửa dữ liệu (cần mở app).
+              Cập nhật lần cuối {fmtTime(feed.updated_at)}. App tự gửi bản mới mỗi khi anh sửa dữ liệu (cần mở app).
             </div>
           </div>
 

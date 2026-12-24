@@ -60,5 +60,5 @@ export function ConfirmHost() {
 export const markDirty = (e) => { e.currentTarget.dataset.dirty = "1"; };
 export const guardClose = (onClose) => async (e) => {
   const el = e.currentTarget, dirty = el.dataset.dirty || el.parentElement?.dataset?.dirty;
-  if (!dirty || (await ask("Bỏ nội dung đang nhập?\nNhững gì bạn vừa nhập trong form này sẽ mất.", { ok: "Bỏ nội dung", danger: true }))) onClose();
+  if (!dirty || (await ask("Bỏ nội dung đang nhập?\nNhững gì vừa nhập trong form này sẽ mất.", { ok: "Bỏ nội dung", danger: true }))) onClose();
 };

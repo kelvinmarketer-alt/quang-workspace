@@ -603,7 +603,7 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
         </div>
       )}
       <button onClick={() => setHidden(!hidden)} aria-pressed={hidden} title={hidden ? "Hiện hình vẽ" : "Ẩn hình vẽ"} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-slate-500 hover:text-slate-700">{hidden ? <EyeOff size={13} /> : <Eye size={13} />}<span className="hidden sm:inline">{items.length} hình</span></button>
-      {items.length > 0 && <button onClick={clearAll} className="rounded-md px-1.5 py-1 text-slate-400 hover:text-rose-600">Xoá hết {sym}</button>}
+      {items.length > 0 && <button onClick={clearAll} aria-label={`Xoá hết hình vẽ ${sym}`} title={`Xoá hết hình vẽ ${sym}`} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-slate-400 hover:text-rose-600"><Trash2 size={13} className="sm:hidden" /><span className="hidden sm:inline">Xoá hết {sym}</span></button>}
       <span className="ml-auto hidden text-[10.5px] font-semibold text-slate-400 md:inline">
         {hint ? `${TOOLS.find((t) => t[0] === tool)?.[1]}: ${hint} · Esc huỷ` : <><Pencil size={10} className="inline" /> bấm hình để chọn, kéo để dời · bấm đúp sửa chữ · Delete xoá · Ctrl+Z hoàn tác</>}
       </span>

@@ -1,7 +1,7 @@
 // Tách từ pages/Library.jsx (28/11/2026) — chỉ di chuyển mã, logic giữ nguyên.
 import { Badge } from "../ui.jsx";
 import { ChevronDown, ChevronRight, Download, FileCode2, FileText, Folder, Link2, Loader2, Pencil, Sparkles, Tag, Trash2, Users, X } from "lucide-react";
-import { FOLDER_COLORS, FOLDER_COLOR_KEYS, KINDS, MAX_FILE_BYTES, descendantIds, extractTitle, flattenTree, fmtDate, fmtSize, fold, folderPath, frameDoc, highlightParts, libAddDoc, libAddFolder, libGet, libUpdateDoc, libUpdateFolder, parseTags, tidySnippet, toPlain } from "../../lib/library.js";
+import { FOLDER_COLORS, FOLDER_COLOR_KEYS, KINDS, MAX_FILE_BYTES, descendantIds, extractTitle, flattenTree, fmtDate, fmtSize, fold, folderPath, frameDoc, highlightParts, libAddDoc, libAddFolder, libGet, libUpdateDoc, tidyExcerpt, libUpdateFolder, parseTags, tidySnippet, toPlain } from "../../lib/library.js";
 import { guardClose, markDirty } from "../ConfirmDialog.jsx";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -134,7 +134,7 @@ export function DocCard({ d, folderName, customerName, snippet, query, onOpen, o
         </div>
       </div>
       {snippet ? <p className="line-clamp-3 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] leading-snug text-slate-600" title="Đoạn khớp trong nội dung"><Hl text={tidySnippet(snippet)} q={query} /></p>
-        : d.excerpt ? <p className="line-clamp-2 text-[12px] leading-snug text-slate-500"><Hl text={d.excerpt} q={query} /></p> : null}
+        : d.excerpt ? <p className="line-clamp-2 text-[12px] leading-snug text-slate-500"><Hl text={tidyExcerpt(d.excerpt)} q={query} /></p> : null}
       {(folderName || customerName || (d.tags || []).length > 0) && (
         <div className="flex flex-wrap gap-1.5">
           {customerName && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-600"><Users size={11} />{customerName}</span>}

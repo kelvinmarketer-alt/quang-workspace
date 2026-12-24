@@ -3,6 +3,7 @@
 import { Suspense, lazy, useMemo, useState } from "react";
 import { ChevronDown, Clock, Loader2, Radar, Zap } from "lucide-react";
 import { Card } from "../ui.jsx";
+import { isPhone } from "../../lib/coinShared.js";
 import { useFoldState } from "../Fold.jsx";
 import InfoTip from "../InfoTip.jsx";
 import { fmtNum, fmtPx, fmtUsdSigned } from "../../lib/format.js";
@@ -22,7 +23,8 @@ const dt = (t) => { if (!t) return "—"; const d = new Date(t), p = (n) => Stri
 
 // syms: mã bot đánh · slots: {sym, risk, max} · done/open/pending: lệnh của bot đang chạy (dạng chung, xem lib/mt5Bot.js) · raw: vị thế gốc (có pnl) · px: { MÃ: giá }
 export default function ForexBoard({ syms, slots = [], done, open, pending, raw = [], px, active, stopped }) {
-  const [boardOpen, setBoardOpen] = useFoldState("qws_fxbot_open", "board", true);
+  // 24/12: điện thoại — chưa có lệnh nào thì gập bảng (như Bot Coin), có lệnh thì mở sẵn
+  const [boardOpen, setBoardOpen] = useFoldState("qws_fxbot_open", "board", raw.length + pending.length > 0 || !isPhone());
   const [pick, setPick] = useState(null);
   const rows = syms.map((sym) => {
     const op = raw.filter((p) => p.sym === sym), pe = pending.filter((o) => o.coin === sym), mine = done.filter((t) => t.coin === sym);

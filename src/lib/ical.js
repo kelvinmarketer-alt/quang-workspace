@@ -9,7 +9,7 @@ import { durOf } from "./schedule.js";
 
 export const ICAL_DEFAULTS = { family: true, holidays: true, tasks: true, receivables: true, amounts: false };
 export const ICAL_GROUPS = [
-  ["family", "Giỗ, sinh nhật, kỷ niệm của tôi", "Sự kiện riêng bạn đã tạo (lặp theo âm lịch hoặc dương lịch)"],
+  ["family", "Giỗ, sinh nhật, kỷ niệm của tôi", "Sự kiện riêng anh đã tạo (lặp theo âm lịch hoặc dương lịch)"],
   ["holidays", "Lễ và Mùng 1 / Rằm", "Tết, Giỗ Tổ, Trung Thu… và mỗi Mùng 1, ngày Rằm"],
   ["tasks", "Công việc chưa xong", "Việc có ngày (có giờ thì hiện đúng giờ, không giờ thì cả ngày)"],
   ["receivables", "Hạn thu tiền khách", "Các đợt thu còn nợ, hiện vào ngày hạn thu"],

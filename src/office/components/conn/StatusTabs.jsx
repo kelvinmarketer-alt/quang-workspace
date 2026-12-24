@@ -16,7 +16,7 @@ export const SOURCES = [
   ["zalo", "Nhóm Zalo", "Bộ nghe ngừng ghi tin nhóm"], ["facebook", "Facebook", "Fanpage + quảng cáo Facebook"], ["gads", "Google Ads", "Số chi phí, click, chuyển đổi"],
   ["google", "Search Console + GA4", "Số web từ Google"], ["youtube", "YouTube", "Theo dõi video mới, số kênh"], ["pancake", "Pancake", "Tin nhắn page"],
   ["sapo", "Sapo", "Doanh thu Busansan"], ["partner", "Grab / ShopeeFood", "Đơn app giao hàng (chỉ xem)"], ["fabi", "FABI", "Doanh thu Phi Trường"], ["clients", "Cổng khách hàng", "Cập nhật số cho khách xem"],
-  ["gmail", "Gmail (thư nháp)", "Văn phòng soạn nháp, bạn bấm Gửi"],
+  ["gmail", "Gmail (thư nháp)", "Văn phòng soạn nháp, anh bấm Gửi"],
 ]; // Google Maps (gbp) đã bỏ khỏi danh sách 11/11/2026: sếp báo không dùng được → máy chạy mặc định không lấy (bật lại: prefs.gbp_on)
 export function SourceSwitches({ off, onChange, ready }) {
   // App riêng sếp thêm (tab App riêng) cũng bật/tắt được ở đây — khoá "app:<MÃ>"

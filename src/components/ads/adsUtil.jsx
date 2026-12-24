@@ -1,7 +1,6 @@
 // Tách từ pages/Ads.jsx (28/11/2026) — chỉ di chuyển mã, logic giữ nguyên.
 import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react";
 import { CsvButton, SortTh, sortRows, useSort } from "../../pages/Web.jsx";
-import { GOALS, withGoal } from "../../lib/adsGoals.js";
 import { downloadCSV, fmtNum, fmtPct } from "../../lib/format.js";
 
 export const vnd = (v) => (v == null ? "—" : Math.round(v).toLocaleString("vi-VN") + "đ");
@@ -40,22 +39,7 @@ export const GOAL_COLS = [
   ["costMsg", "Chi phí/tin nhắn", (v) => vnd(v), "bad"], ["msgs", "Tin nhắn", (v) => int(v)], ["reach", "Tiếp cận", (v) => int(v)],
   ["ctr", "CTR", (v) => pct(v)], ["cpm", "CPM", (v) => vnd(v), "bad"], ["frequency", "Tần suất", (v) => dec(v), "bad"],
 ];
-export function enrichGoals(a, g) {
-  if (a.platform === "google" || a.error) return a;
-  const def = a.group === "conv" ? "msg" : "reach";
-  const W = (row, goal) => { const x = withGoal(row, goal); const G = GOALS[goal]; return { ...x, goalResText: goal === "reach" ? `${int(x.reach)} người` : `${int(x.goalResults)} ${G.unit}` }; };
-  const campaigns = (a.campaigns || []).map((c) => W(c, (g && (g.byId[c.id] || g.byName[c.name])) || def));
-  const gByName = Object.fromEntries(campaigns.map((c) => [c.name, c.goal]));
-  const dom = (list) => { const m = {}; for (const c of list) m[c.goal] = (m[c.goal] || 0) + (c.spend || 0); return Object.entries(m).sort((x, y) => y[1] - x[1])[0]?.[0] || def; };
-  const services = a.services ? a.services.map((s) => W(s, dom(campaigns.filter((c) => c.service === s.name)))) : a.services;
-  const msgCamps = campaigns.filter((c) => c.goal === "msg" || c.goal === "lead");
-  return {
-    ...a, campaigns, services, goalsLoaded: !!g,
-    ads: (a.ads || []).map((x) => W(x, gByName[x.campaign] || def)),
-    adsets: a.adsets ? a.adsets.map((x) => W(x, gByName[x.campaign] || def)) : a.adsets,
-    goalSummary: g ? { spend: msgCamps.reduce((t, c) => t + (c.spend || 0), 0), results: msgCamps.reduce((t, c) => t + (c.msgs || 0) + (c.leads || 0), 0), otherSpend: campaigns.filter((c) => c.goal !== "msg" && c.goal !== "lead").reduce((t, c) => t + (c.spend || 0), 0) } : null,
-  };
-}
+export { enrichGoals } from "../../lib/adsGoals.js"; // 24/12: dời sang lib để Trung tâm báo cáo dùng chung
 export const colsOf = (a) => (a.platform === "google" ? COLS.gads : COLS[a.group]);
 
 export function Delta({ cur, prev, bad }) {

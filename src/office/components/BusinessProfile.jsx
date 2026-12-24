@@ -47,7 +47,7 @@ export default function BusinessProfile({ brand }) {
     const { error } = await supabase.from("office_brands").update(patch).eq("id", brand.id);
     setBusy(false);
     if (error) return toastErr(error);
-    toast(confirm ? "Đã xác nhận hồ sơ ✓ — nhân viên AI dùng từ việc tiếp theo" : unconfirm ? "Đã lưu nháp ✓ — khách tạm không thấy hồ sơ cho tới khi bạn bấm Xác nhận" : "Đã lưu ✓");
+    toast(confirm ? "Đã xác nhận hồ sơ ✓ — nhân viên AI dùng từ việc tiếp theo" : unconfirm ? "Đã lưu nháp ✓ — khách tạm không thấy hồ sơ cho tới khi anh bấm Xác nhận" : "Đã lưu ✓");
     load();
   };
   const draft = async () => {
@@ -68,7 +68,7 @@ export default function BusinessProfile({ brand }) {
         {ACCESS.role === "owner" && <button disabled={busy} onClick={draft} className="ml-auto flex min-h-[44px] items-center gap-1.5 rounded-xl bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 disabled:opacity-40 md:min-h-[36px]"><Sparkles size={14} />{n ? "Nhờ AI soạn lại" : "Nhờ AI soạn nháp"}</button>}
       </div>
       <div className="text-xs text-slate-500">Nhân viên AI đọc hồ sơ này mỗi khi làm việc của {brand.name}: đề xuất đúng giá, biên lãi, ngưỡng chi phí. Sửa trực tiếp rồi bấm Xác nhận. Mục có nhãn "Khách thấy" hiện trên link báo cáo khi hồ sơ đã xác nhận.</div>
-      {dirty && row.profile_ok_at && <div className="rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Bạn đang sửa hồ sơ đã xác nhận. Bấm <b>Xác nhận đúng</b> để khách thấy bản mới. Bấm <b>Lưu nháp</b> thì dấu xác nhận bị gỡ, khách tạm không thấy hồ sơ.</div>}
+      {dirty && row.profile_ok_at && <div className="rounded-xl bg-amber-50 px-3 py-2 text-[12px] text-amber-900">Anh đang sửa hồ sơ đã xác nhận. Bấm <b>Xác nhận đúng</b> để khách thấy bản mới. Bấm <b>Lưu nháp</b> thì dấu xác nhận bị gỡ, khách tạm không thấy hồ sơ.</div>}
       <div className="grid gap-3 sm:grid-cols-2">
         {PROFILE_FIELDS.map(([k, l], i) => (
           <label key={k} className="block">

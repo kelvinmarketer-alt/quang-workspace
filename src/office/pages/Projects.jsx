@@ -404,7 +404,7 @@ function Internal({ project }) {
   }, [project.id]);
   return (
     <div className="space-y-3">
-      <div className="text-xs text-slate-400">Chỉ bạn thấy mục này (không hiện ở link khách).{project.qws_id ? " Đồng bộ từ Quang Workspace 30 phút/lần — sửa tài nguyên ở Quang Workspace." : ""}</div>
+      <div className="text-xs text-slate-400">Chỉ anh thấy mục này (không hiện ở link khách).{project.qws_id ? " Đồng bộ từ Quang Workspace 30 phút/lần — sửa tài nguyên ở Quang Workspace." : ""}</div>
       <div className="card p-4">
         <div className="mb-2 text-sm font-extrabold text-slate-700">Tài nguyên {project.brand && <span className="text-xs font-bold text-slate-400">· {project.brand}</span>}</div>
         {res === null ? <div className="text-sm text-slate-400">Đang tải…</div> : !res.length ? <div className="text-sm text-slate-400">Chưa có tài nguyên (thêm ở Quang Workspace → Tài nguyên).</div> :

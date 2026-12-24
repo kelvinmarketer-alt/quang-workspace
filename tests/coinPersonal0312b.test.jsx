@@ -63,14 +63,12 @@ describe("EA MT5 (03/12 lượt 2)", () => {
 });
 
 describe("Coin Tổng quan (03/12 lượt 2)", () => {
-  it("chưa có phiên Demo → giải thích + nút 'Tạo phiên Demo' mở tab Demo", async () => {
+  it("24/12: không còn chữ Demo nào; bot chưa báo → nút 'Mở Bot thật'", async () => {
     const go = vi.fn();
     const O = (await import("../src/pages/CoinOverview.jsx")).default;
-    await act(async () => { render(<MemoryRouter><O active go={go} noAssets /></MemoryRouter>); });
+    let c; await act(async () => { c = render(<MemoryRouter><O active go={go} noAssets /></MemoryRouter>).container; });
     await tick();
-    expect(screen.getByText(/Chưa có phiên Demo\. Tạo phiên ở tab Demo tự động/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Tạo phiên Demo/ }));
-    expect(go).toHaveBeenCalledWith("bot");
+    expect(c.textContent).not.toMatch(/demo/i);
     fireEvent.click(screen.getByRole("button", { name: /Mở Bot thật/ }));
     expect(go).toHaveBeenCalledWith("live");
   });

@@ -168,7 +168,7 @@ export function VBadge({ v, cell }) {
 export const vCol = ["_v", "Đánh giá", (v) => <VBadge v={v} cell />];
 
 export function KpiBox({ a, kpi, onSave }) {
-  const [f, setF] = useState({ cpr: kpi?.cpr ? String(kpi.cpr) : "", cpa: kpi?.cpa ? String(kpi.cpa) : "" });
+  const [f, setF] = useState({ cpr: kpi?.cpr && !kpi.fromBrand ? String(kpi.cpr) : "", cpa: kpi?.cpa ? String(kpi.cpa) : "" });
   const [ok, setOk] = useState(false);
   const bl = baselineOf(a, kpi);
   return (
@@ -179,7 +179,7 @@ export function KpiBox({ a, kpi, onSave }) {
         <label className="flex items-center gap-1.5">Giá/khách chốt mục tiêu <MoneyInput value={f.cpa} onChange={(v) => setF({ ...f, cpa: v })} placeholder="VD 300.000" className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5" /></label>
         <button onClick={() => { onSave({ cpr: Number(f.cpr) || 0, cpa: Number(f.cpa) || 0 }); setOk(true); setTimeout(() => setOk(false), 1500); }} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white">{ok ? "✓ Đã lưu" : "Lưu KPI"}</button>
       </div>
-      <div className="mt-1.5 text-[11px] text-slate-500">{kpi?.cpr ? "Đang chấm theo KPI của bạn." : bl ? `Chưa đặt KPI → tạm so với ${bl.label} (${vnd(bl.value)}).` : "Chưa đặt KPI và chưa đủ dữ liệu để có mốc so sánh."} Dưới 80% mốc = Rất tốt · ≤110% = Đạt · ≤150% = Hơi đắt · cao hơn = Đắt · tiêu ≥1,5× mốc mà 0 kết quả = Đốt tiền.</div>
+      <div className="mt-1.5 text-[11px] text-slate-500">{kpi?.fromBrand ? `Đang chấm theo chỉ tiêu anh đã duyệt ở Thương hiệu (${vnd(kpi.cpr)}).` : kpi?.cpr ? "Đang chấm theo KPI của anh." : bl ? `Chưa đặt KPI → tạm so với ${bl.label} (${vnd(bl.value)}).` : "Chưa đặt KPI và chưa đủ dữ liệu để có mốc so sánh."} Dưới 80% mốc = Rất tốt · ≤110% = Đạt · ≤150% = Hơi đắt · cao hơn = Đắt · tiêu ≥1,5× mốc mà 0 kết quả = Đốt tiền.</div>
     </div>
   );
 }

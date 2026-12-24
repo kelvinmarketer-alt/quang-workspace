@@ -42,9 +42,9 @@ export default function PlanImport({ brand, onClose, redo }) {
   };
   return (
     <div className="card space-y-2 border-2 border-violet-200 p-4" {...att.bind}>
-      <div className="flex items-center gap-2"><Sparkles size={16} className="text-violet-600" /><span className="text-sm font-extrabold text-slate-800">{redo ? "Yêu cầu AI đề xuất lại" : "AI lập chỉ tiêu từ kế hoạch của bạn"}</span>
+      <div className="flex items-center gap-2"><Sparkles size={16} className="text-violet-600" /><span className="text-sm font-extrabold text-slate-800">{redo ? "Yêu cầu AI đề xuất lại" : "AI lập chỉ tiêu từ kế hoạch của anh"}</span>
         <button onClick={() => onClose?.()} aria-label="Đóng" className="ml-auto grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100"><X size={16} /></button></div>
-      <p className="text-[12px] text-slate-500">Gửi kế hoạch sơ bộ bằng <b>ảnh</b> (chụp / dán Ctrl+V), <b>file</b> (Excel, PDF, Word), <b>link Google Sheet</b> hoặc <b>mô tả</b>. AI đọc rồi điền mục tiêu + kế hoạch từng kênh → hiện ở đây <b>chờ bạn duyệt</b>; chỉ tiêu đã duyệt không bị đè.</p>
+      <p className="text-[12px] text-slate-500">Gửi kế hoạch sơ bộ bằng <b>ảnh</b> (chụp / dán Ctrl+V), <b>file</b> (Excel, PDF, Word), <b>link Google Sheet</b> hoặc <b>mô tả</b>. AI đọc rồi điền mục tiêu + kế hoạch từng kênh → hiện ở đây <b>chờ anh duyệt</b>; chỉ tiêu đã duyệt không bị đè.</p>
       <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={4} placeholder={"Vd: Tháng 11 web 12 bài SEO, 4 bài tối ưu; fanpage 25 bài + 8 reels; QC ngân sách 15tr, 80 tin nhắn, chi phí/tin ≤ 150k…\n(dán ảnh kế hoạch vào đây cũng được)"} className={input} />
       <div className="flex flex-wrap items-center gap-2">
         <AttachButton att={att} />

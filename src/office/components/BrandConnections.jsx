@@ -8,7 +8,7 @@ import { useBrandList, normVi } from "../lib/brands.js";
 import { SRC_KINDS } from "../lib/sources.js";
 import { humanErr } from "../lib/human.js";
 import { useLoad, must } from "../lib/useLoad.js";
-import { HEALTH_NAME, HEALTH_FIX, healthIssues, healthBad, healthMsg } from "../lib/healthText.js";
+import { HEALTH_NAME, HEALTH_FIX, healthIssues, healthBad, healthMsg, systemFault } from "../lib/healthText.js";
 import { Sheet, Skeleton } from "./ui.jsx";
 import { ask, toast, toastErr } from "./dialog.jsx";
 
@@ -38,7 +38,7 @@ async function loadAll() {
     supabase.from("office_client_sources").select("client_id,kind,ref_id,name"),
     supabase.from("office_zalo_groups").select("id,name,in_group,followed").order("name"),
     supabase.from("office_health").select("key,ok,detail,updated_at"),
-    supabase.from("office_systems").select("id,brand,kind,name,url,active,last_ok").order("name"),
+    supabase.from("office_systems").select("id,brand,kind,name,url,active,last_ok,last_status").order("name"),
     supabase.from("office_fb_pages").select("page_id,enabled"),
     supabase.from("office_fb_ads").select("account_id,enabled"),
     supabase.from("office_google_props").select("kind,prop_id,enabled"),
@@ -107,7 +107,7 @@ function cellOf(col, b, d, rx, off) {
   const items = d.systems.filter((x) => x.brand === b.name && x.active !== false);
   if (!items.length) return { state: "none", items };
   const bad = items.filter((x) => x.last_ok === false);
-  return bad.length ? { state: "warn", items, text: `${bad.length} mục lỗi`, msg: `Không mở được: ${bad.map((x) => x.name).join(", ")}.` } : { state: "ok", items, text: `${items.length} mục` };
+  return bad.length ? { state: "warn", items, text: `${bad.length} mục lỗi`, msg: `${bad.map((x) => systemFault(x).text).join(" · ")}.` } : { state: "ok", items, text: `${items.length} mục` };
 }
 
 function rowOf(b, d, off, brandList) {
@@ -143,6 +143,11 @@ function buildIssues(d, rows, off) {
   if (!alive.length && d.health.some((r) => r.key.startsWith("runner:"))) out.push({ id: "h:runner", title: "Máy chạy đang tắt", text: "Đội AI không nhận việc và không lấy số mới cho tới khi có một máy bật lại.", go: "tong", label: "Xem máy chạy" });
   for (const r of healthIssues(d.health, d.ignored, off)) {
     const base = r.key.split(":")[0];
+    if (base === "systems" && r.detail?.broken) { // app/web/bot lỗi: thương hiệu có trong danh sách đã có dòng riêng bên dưới → chỉ nêu phần còn lại, không lặp
+      const rest = d.systems.filter((x) => x.active !== false && x.last_ok === false && !rows.some((w) => w.b.name === x.brand));
+      if (rest.length) out.push({ id: "h:systems", title: "App, web, bot", text: `${rest.map((x) => systemFault(x).text).join(" · ")}.`, go: "he-thong", label: "Xem hệ thống" });
+      continue;
+    }
     out.push({ id: `h:${r.key}`, title: HEALTH_NAME(r.key), text: r.ok ? healthMsg(r) : HEALTH_FIX[base] || humanErr(healthMsg(r)), go: ACTION[base] || "tong", label: ACTION[base] === "khoa" ? "Nhập lại tài khoản" : "Xử lý" });
   }
   for (const row of rows) {
@@ -247,7 +252,7 @@ function SysAdd({ b, onClose, onChanged }) {
   return (
     <Sheet onClose={onClose}>
       <div className="space-y-3 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-1 sm:pt-4">
-        <div className="pr-12"><h2 className="font-display text-lg font-semibold text-slate-900">Thêm app, web, bot</h2><p className="text-[13px] text-slate-500">Cho {b.name}. Máy văn phòng kiểm tra 30 phút một lần, hỏng thì báo bạn.</p></div>
+        <div className="pr-12"><h2 className="font-display text-lg font-semibold text-slate-900">Thêm app, web, bot</h2><p className="text-[13px] text-slate-500">Cho {b.name}. Máy văn phòng kiểm tra 30 phút một lần, hỏng thì báo anh.</p></div>
         <label className="block text-[13px] text-slate-600">Loại<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} className={field}><option value="web">Website</option><option value="app">App</option><option value="bot">Bot GitHub</option></select></label>
         <label className="block text-[13px] text-slate-600">Tên<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={field} /></label>
         <label className="block text-[13px] text-slate-600">{f.kind === "bot" ? "Repo GitHub" : "Đường link"}<input value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} placeholder={f.kind === "bot" ? "tên-tài-khoản/tên-repo" : "https://"} className={field} /></label>
@@ -258,11 +263,11 @@ function SysAdd({ b, onClose, onChanged }) {
 }
 
 // Trạng thái từng kênh bằng lời: state ok | down (đã gắn nhưng tắt) | off (cả nguồn đang tắt) | bad | wait
-const ITEM = { ok: ["Đang chạy", "text-emerald-600"], down: ["Đang tắt", "font-semibold text-amber-600"], off: ["Nguồn đang tắt", "text-slate-500"], bad: ["Không mở được", "font-semibold text-amber-600"], wait: ["Chờ kiểm tra", "text-slate-500"] };
+const ITEM = { ok: ["Đang chạy", "text-emerald-600"], down: ["Đang tắt", "font-semibold text-amber-600"], off: ["Nguồn đang tắt", "text-slate-500"], bad: ["Không mở được", "font-semibold text-amber-600"], bot: ["Bot chạy lỗi", "font-semibold text-amber-600"], wait: ["Chờ kiểm tra", "text-slate-500"] };
 function itemsOf(col, cell, d) {
   if (col.kinds) return cell.items.map((s) => ({ key: `${s.kind}|${s.ref_id}`, name: s.name || s.ref_id, sub: col.kinds.length > 1 ? KIND_LABEL[s.kind] : "", state: cell.state === "off" ? "off" : d.enabled[`${s.kind}|${s.ref_id}`] === false ? "down" : "ok", raw: s }));
   if (col.k === "zalo") return cell.items.map((z) => ({ key: z.id, name: z.name, state: cell.state === "off" ? "off" : "ok", raw: z }));
-  if (col.k === "sys") return cell.items.map((x) => ({ key: x.id, name: x.name, sub: x.url || "", state: x.last_ok === false ? "bad" : x.last_ok ? "ok" : "wait", raw: x }));
+  if (col.k === "sys") return cell.items.map((x) => ({ key: x.id, name: x.name, sub: x.url || "", state: x.last_ok === false ? systemFault(x).state : x.last_ok ? "ok" : "wait", raw: x }));
   return [];
 }
 
@@ -274,7 +279,7 @@ function BrandPanel({ row, d, onAdd, onChanged, only, nested }) {
   const on = pool.filter((c) => cells[c.k].state !== "none"), none = pool.filter((c) => cells[c.k].state === "none");
   const run = async (key, fn, msg) => { setBusy(key); try { await fn(); toast(msg); await onChanged(); } catch (e) { toastErr(e); } setBusy(""); };
   const remove = async (col, it) => {
-    const body = col.k === "sys" ? "Máy văn phòng sẽ không kiểm tra mục này nữa, app hoặc web thật không bị ảnh hưởng." : col.k === "zalo" ? "Nhân viên AI sẽ không đọc nhóm này nữa, nhóm Zalo thật không bị ảnh hưởng." : `Nhân viên AI và báo cáo của ${b.name} sẽ không dùng kênh này nữa. Kênh thật không bị ảnh hưởng, bạn có thể thêm lại bất cứ lúc nào.${it.raw?.kind === "fb_ads" || it.raw?.kind === "gads" ? " Số đã lấy được giữ lại để báo cáo kỳ cũ đủ chi tiêu, nên khách vẫn thấy dòng \"TK đã ngừng\" ở các kỳ có số." : ""}`;
+    const body = col.k === "sys" ? "Máy văn phòng sẽ không kiểm tra mục này nữa, app hoặc web thật không bị ảnh hưởng." : col.k === "zalo" ? "Nhân viên AI sẽ không đọc nhóm này nữa, nhóm Zalo thật không bị ảnh hưởng." : `Nhân viên AI và báo cáo của ${b.name} sẽ không dùng kênh này nữa. Kênh thật không bị ảnh hưởng, anh có thể thêm lại bất cứ lúc nào.${it.raw?.kind === "fb_ads" || it.raw?.kind === "gads" ? " Số đã lấy được giữ lại để báo cáo kỳ cũ đủ chi tiêu, nên khách vẫn thấy dòng \"TK đã ngừng\" ở các kỳ có số." : ""}`;
     if (!(await ask(`Gỡ ${it.name} khỏi ${b.name}?\n\n${body}`, { danger: true, ok: "Gỡ", cancel: "Giữ lại" }))) return;
     run(it.key, async () => {
       if (col.k === "sys") must(await supabase.from("office_systems").delete().eq("id", it.raw.id));
@@ -395,7 +400,7 @@ export default function BrandConnections({ off, goTab, demo }) {
     <div className="space-y-4">
       {issues.length > 0 ? (
         <section className="card overflow-hidden border-amber-300" aria-label="Việc cần xử lý">
-          <h2 className="flex items-center gap-2 px-4 pb-1.5 pt-3 font-display text-[15px] font-semibold text-amber-600"><AlertTriangle size={16} className="shrink-0" />{issues.length} việc cần bạn xử lý</h2>
+          <h2 className="flex items-center gap-2 px-4 pb-1.5 pt-3 font-display text-[15px] font-semibold text-amber-600"><AlertTriangle size={16} className="shrink-0" />{issues.length} việc cần xử lý</h2>
           <div className="divide-y divide-slate-200">{issues.map((i) => (
             <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
               <p className="min-w-0 flex-[1_1_320px] text-[13px] text-slate-600"><b className="font-semibold text-slate-900">{i.title}:</b> {i.text}</p>

@@ -308,7 +308,7 @@ export default function PeoplePerms() {
       <div className="mt-1 text-[11px] text-slate-400">Người mới chưa có quyền gì — bấm vào tên để cấp từng phần (hoặc chọn mẫu nhanh Kinh doanh / Marketing / Kế toán / Chỉ xem).</div>
       <div className="mt-3 space-y-2">
         {!office.ready && <div className="flex items-center gap-2 text-xs text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải quyền Văn phòng AI…</div>}
-        {office.ready && people.length === 0 && <div className="py-4 text-center text-xs text-slate-400">Chưa có ai. Chỉ mình bạn dùng app.</div>}
+        {office.ready && people.length === 0 && <div className="py-4 text-center text-xs text-slate-400">Chưa có ai. Chỉ mình anh dùng app.</div>}
         {people.map((p) => <PersonCard key={p.email} p={p} customers={customers} office={office} ownerId={ownerId} onOfficeSaved={() => setTick((t) => t + 1)} onRemove={remove} />)}
       </div>
     </Card>

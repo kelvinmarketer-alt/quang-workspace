@@ -114,7 +114,7 @@ export default function Places() {
   const filtered = q || kind !== "all" || status !== "all" || price;
 
   return (
-    <div className="space-y-3 p-3 sm:p-5">
+    <div className="bento space-y-3 p-3 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={() => setForm({})} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg"><Plus size={16} /> Thêm địa điểm</button>
         <button onClick={() => pick()} disabled={!all.length || picking} className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 disabled:opacity-40"><Shuffle size={16} /> Chọn hộ</button>

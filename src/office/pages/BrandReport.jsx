@@ -180,7 +180,7 @@ export default function BrandReport() {
       </div>
       {/* Trang này chỉ để XEM đúng như khách (gộp 10/11/2026): link khách, phễu bán hàng, ảnh bìa, bài gửi khách → trang thương hiệu › Báo cáo khách; nguồn số → tab Kết nối */}
       <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-indigo-50/70 px-3 py-2 text-[13px] text-slate-600 print:hidden">
-        <span className="min-w-0 flex-[1_1_220px]"><b className="text-slate-800">Đúng màn khách thấy.</b><span className="hidden sm:inline"> Cảnh báo tài khoản QC, việc nên làm và nhãn đánh giá nội bộ chỉ bạn thấy.</span></span>
+        <span className="min-w-0 flex-[1_1_220px]"><b className="text-slate-800">Đúng màn khách thấy.</b><span className="hidden sm:inline"> Cảnh báo tài khoản QC, việc nên làm và nhãn đánh giá nội bộ chỉ anh thấy.</span></span>
         <Link to={`/thuong-hieu/${brandId}#bao-cao-khach`} className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 text-xs font-bold text-indigo-700 ring-1 ring-indigo-100 md:min-h-[36px]"><Settings2 size={14} />Cài đặt link khách</Link>
       </div>
       {d.syncing && <div className="rounded-2xl bg-sky-50 px-4 print:hidden py-2.5 text-sm text-sky-800">⏳ Máy văn phòng đang lấy số các nguồn vừa chọn (lần đầu ~2–3 phút, lấy 6 tháng). Trang tự tải lại khi xong.</div>}

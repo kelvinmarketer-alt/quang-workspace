@@ -53,7 +53,7 @@ export default function ChannelPlan({ cats: catsIn = [], items = [], client, sal
       <div className="text-sm text-slate-500">{editable ? "Chưa có chỉ tiêu theo kênh cho thương hiệu này." : "Chưa có kế hoạch & chỉ tiêu."}</div>
       {editable && <div className="flex flex-wrap justify-center gap-2">
         <button disabled={busy} onClick={() => run({ add: templateCats(client, sales, today) })} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-bold text-white disabled:opacity-50"><Sparkles size={15} />{busy ? "Đang tạo…" : "AI đề xuất theo số 3 tháng"}</button>
-        {planAI && <button onClick={() => setAi("new")} className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-sm font-bold text-white"><Sparkles size={15} />AI lập từ kế hoạch của bạn (ảnh / Sheet / mô tả)</button>}
+        {planAI && <button onClick={() => setAi("new")} className="flex items-center gap-1.5 rounded-xl bg-violet-600 px-3.5 py-2 text-sm font-bold text-white"><Sparkles size={15} />AI lập từ kế hoạch của anh (ảnh / Sheet / mô tả)</button>}
         <button onClick={() => setEdit("other")} className="rounded-xl bg-white px-3.5 py-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200">Tự thêm từng chỉ tiêu</button>
       </div>}
       {editable && <div className="text-xs text-slate-400">{`AI đề xuất: số việc chuẩn mỗi tháng + chỉ số hiệu quả = trung bình 3 tháng gần nhất +${UPLIFT * 100}% (chi phí −5%). Sếp sửa rồi bấm Duyệt.`}</div>}
@@ -75,7 +75,7 @@ export default function ChannelPlan({ cats: catsIn = [], items = [], client, sal
         {editable && planAI && <details ref={aiRef} className="relative ml-auto" open={aiMenu} onToggle={(e) => setAiMenu(e.currentTarget.open)}>
           <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 rounded-xl bg-violet-50 px-3 py-1.5 text-xs font-bold text-violet-700 ring-1 ring-violet-200 md:min-h-[36px]"><Sparkles size={13} />AI đề xuất chỉ tiêu ▾</summary>
           <div className="absolute left-0 z-20 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-xl border sm:left-auto sm:right-0 border-slate-200 bg-white p-1 shadow-xl">
-            {[["redo", "Tính lại theo số thật 3 tháng", "Nhanh, không cần gửi gì"], ["new", "Lập từ kế hoạch của bạn", "Gửi ảnh, Google Sheet hoặc mô tả"]].map(([k, l, sub]) => <button key={k} onClick={() => { setAi(k); setAiMenu(false); }} className="block min-h-[44px] w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-violet-50"><span className="block text-[13px] font-bold text-slate-800">{l}</span><span className="block text-xs text-slate-500">{sub}</span></button>)}
+            {[["redo", "Tính lại theo số thật 3 tháng", "Nhanh, không cần gửi gì"], ["new", "Lập từ kế hoạch của anh", "Gửi ảnh, Google Sheet hoặc mô tả"]].map(([k, l, sub]) => <button key={k} onClick={() => { setAi(k); setAiMenu(false); }} className="block min-h-[44px] w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-violet-50"><span className="block text-[13px] font-bold text-slate-800">{l}</span><span className="block text-xs text-slate-500">{sub}</span></button>)}
           </div>
         </details>}
         {editable && <button onClick={() => setEdit("other")} className={`${planAI ? "" : "ml-auto "}flex min-h-[44px] md:min-h-[36px] items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-600 ring-1 ring-slate-200`}><Plus size={13} />Thêm chỉ tiêu</button>}

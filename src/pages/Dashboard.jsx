@@ -29,7 +29,7 @@ import { DEFAULT_ORDER, PHONE_FIRST, normalizeLayout, isDefaultOrder, visibleBlo
 import { yearProgress, yearRevenueToDate } from "../lib/yearProgress.js";
 
 const KLBL = { ads: "Quảng cáo", web: "Website", fp: "Fanpage", seo: "SEO" };
-const TLBL = { g: "đạt chỉ tiêu", w: "theo dõi", b: "dưới chỉ tiêu", n: "không chạy kênh này" };
+const TLBL = { g: "tốt", w: "theo dõi", b: "cần xử lý", n: "không chạy kênh này" };
 const DOT = { g: "bg-emerald-500", w: "bg-amber-400", b: "bg-rose-500", n: "bg-slate-200" };
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const TYPE_BADGE = { holiday: ["sky", "Lễ DL"], "lunar-holiday": ["amber", "Lễ ÂL"], "lunar-phase": ["indigo", "Âm lịch"], family: ["rose", "Gia đình"], task: ["emerald", "Việc"] };
@@ -145,7 +145,7 @@ export default function Dashboard() {
     ...(isOwner ? adsTodo.slice(0, 2).map((x, i) => ({ k: "a" + i, to: "/quang-cao", tone: "bg-sky-500", title: x.t, sub: `${x.s} · số lúc ${adsTodoAt}` })) : []),
     // 10/11: từ ngày 25, còn thương hiệu chưa gửi báo cáo tháng → nhắc 1 dòng
     ...(isOwner && repUnsent > 0 && now.getDate() >= 25 ? [{ k: "rep", to: "/bao-cao", tone: "bg-amber-400", title: `Báo cáo tháng ${now.getMonth() + 1}: còn ${repUnsent} thương hiệu chưa gửi`, sub: "Mở Báo cáo → bấm thương hiệu để soạn & đánh dấu" }] : []),
-    ...(isOwner ? attention.slice(0, 2).map((r) => ({ k: "b" + r.id, to: `/bao-cao/${r.id}`, tone: "bg-amber-400", title: `${r.name}: ${["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => ({ ads: "quảng cáo", web: "website", fp: "fanpage", seo: "SEO" })[k]).join(", ") || "nhiều việc trễ"} dưới chỉ tiêu`, sub: "Mở báo cáo thương hiệu" })) : []),
+    ...(isOwner ? attention.slice(0, 2).map((r) => ({ k: "b" + r.id, to: `/bao-cao/${r.id}`, tone: "bg-amber-400", title: `${r.name}: ${["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => ({ ads: "quảng cáo", web: "website", fp: "fanpage", seo: "SEO" })[k]).join(", ") || "nhiều việc trễ"} cần xử lý`, sub: "Mở báo cáo thương hiệu" })) : []),
   ].slice(0, 6);
   // 28/11 (đo CLS lần mở mới trên 4G): số kênh chưa về → giữ sẵn chỗ 2 dòng "thương hiệu cần chú ý" bằng dòng chờ mờ,
   // số về thì thay đúng chỗ đó → trang không bị đẩy xuống (lần mở mới trên điện thoại không có bộ nhớ phiên)
@@ -265,19 +265,19 @@ export default function Dashboard() {
             <button type="button" onClick={() => setLegend((v) => !v)} aria-expanded={legend} aria-label="Cách đọc 4 vạch" title="Cách đọc 4 vạch" className="-m-1 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"><Info size={14} /></button></h3>
             <Link to="/bao-cao" className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-[12.5px] font-bold text-slate-700 hover:bg-slate-200">Trung tâm báo cáo <ArrowUpRight size={14} /></Link></div>
           {/* 03/12: kênh lỗi lấy số → nói rõ + Thử lại ngay tại đây (trước chỉ có chữ "?" ở ô Cần chú ý) */}
-          {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số mới: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")}{oldAt ? ` — đang hiện số lúc ${atText(oldAt)}.` : " — kênh lỗi đang để xám, đừng đọc là “đạt”."}</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
+          {rep.data?.errors?.length > 0 && !rep.loading && <div role="alert" className="mb-2.5 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">Chưa lấy được số mới: {rep.data.errors.map((e) => String(e).split(":")[0]).join(", ")}{oldAt ? ` — đang hiện số lúc ${atText(oldAt)}.` : " — kênh lỗi đang để xám, đừng đọc là “tốt”."}</span><button type="button" onClick={rep.reload} className="shrink-0 rounded-lg px-2 py-1 font-bold text-indigo-600 hover:bg-white">Thử lại</button></div>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 max-sm:[&>button:last-child:nth-child(odd)]:col-span-2 md:max-lg:[&>button:last-child:nth-child(odd)]:col-span-2">{health5.map((r) => (
             <button key={r.id} onClick={() => nav(`/bao-cao/${r.id}`)} className="grid gap-2 rounded-2xl bg-slate-50 p-2.5 text-left ring-1 ring-transparent hover:ring-indigo-200">
               <span className="flex min-w-0 items-center gap-2"><BrandAvatar r={r} size={24} /><span className="min-w-0 break-words text-[13px] font-bold leading-tight text-slate-800">{r.name}</span></span>
               <span className="flex gap-1">{["ads", "web", "fp", "seo"].map((k) => { const lb = `${KLBL[k]}: ${rep.loading && !rep.data?.at ? "đang tải" : TLBL[r.cells[k].t] || "không chạy"}${r.cells[k].v ? ` · ${r.cells[k].v}` : ""}`; return <i key={k} title={lb} aria-label={lb} role="img" className={`bar-x h-1.5 flex-1 rounded-full ${rep.loading && !rep.data?.at ? "animate-pulse bg-slate-200" : DOT[r.cells[k].t]}`} />; })}</span>
               {/* 01/11: chữ thay màu — ai khó phân biệt xanh / đỏ vẫn đọc được kênh nào đang dưới chỉ tiêu */}
-              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="text-[11px] font-semibold leading-snug text-rose-600">Dưới chỉ tiêu: {bad.join(", ")}</span> : null; })()}
+              {!(rep.loading && !rep.data?.at) && (() => { const bad = ["ads", "web", "fp", "seo"].filter((k) => r.cells[k].t === "b").map((k) => KLBL[k]); return bad.length ? <span className="text-[11px] font-semibold leading-snug text-rose-600">Cần xử lý: {bad.join(", ")}</span> : null; })()}
             </button>))}
             {/* 22/12: chưa có số → 5 ô chờ đúng chiều cao ô thật, số về không đẩy phần dưới */}
             {!health.length && (ownerWait || rep.loading
               ? <><span className="sr-only">Đang lấy số các kênh…</span>{Array.from({ length: 5 }, (_, i) => <div key={i} aria-hidden="true" className="h-[68px] animate-pulse rounded-2xl bg-slate-50" />)}</>
               : <div className="col-span-full text-[13px] text-slate-400">Chưa có thương hiệu đang chạy.</div>)}</div>
-          {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />đạt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />dưới chỉ tiêu</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
+          {legend && <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-400"><span>4 vạch = Quảng cáo · Website · Fanpage · SEO</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-emerald-500" />tốt</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-amber-400" />theo dõi</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-rose-500" />cần xử lý</span><span><i className="mr-1 inline-block h-1.5 w-2.5 rounded-full bg-slate-200" />không chạy kênh này</span><span>· xếp kênh xấu nhất trước</span></div>}
         </> : <>
           <h3 className="mb-3 text-[15px] font-extrabold text-slate-800">Top khách hàng</h3>
           <div className="space-y-2">{topCust.map(({ c: cu, v }) => (

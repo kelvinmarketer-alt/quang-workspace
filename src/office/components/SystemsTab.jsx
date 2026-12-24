@@ -41,7 +41,7 @@ export default function SystemsTab() {
   return (
     <div className="space-y-4">
       <div className="card flex flex-wrap items-center gap-3 p-4 text-sm text-slate-600">
-        <div className="min-w-0 flex-[1_1_300px]">App, web, bot tự động và worker của các dự án. Máy văn phòng kiểm <b>30 phút / lần</b>: web có mở được không, bot GitHub có chạy lỗi / bị GitHub tự tắt không. Hỏng → báo bạn ngay.
+        <div className="min-w-0 flex-[1_1_300px]">App, web, bot tự động và worker của các dự án. Máy văn phòng kiểm <b>30 phút / lần</b>: web có mở được không, bot GitHub có chạy lỗi / bị GitHub tự tắt không. Hỏng → báo anh ngay.
           <div className="mt-1 text-[12px] text-slate-400">{sum?.detail?.at && !sum.detail.at.startsWith("2000") ? `Kiểm gần nhất ${timeAgo(sum.detail.at)} · ` : ""}{rows.filter((r) => r.active).length} mục đang theo dõi · <b className={bad ? "text-rose-600" : "text-emerald-600"}>{bad} lỗi</b>{sum?.detail && sum.detail.github === false ? " · máy kiểm chưa có quyền GitHub (repo riêng tư chưa xem được)" : ""}</div></div>
         <button onClick={() => setOnlyBad(!onlyBad)} aria-pressed={onlyBad} className={`min-h-[44px] md:min-h-[38px] rounded-xl px-3 py-2.5 text-xs font-bold ring-1 ${onlyBad ? "bg-rose-600 text-white ring-rose-600" : "bg-white text-slate-700 ring-slate-200"}`}>Chỉ mục lỗi ({bad})</button>
         <button onClick={recheck} className="flex items-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200"><RefreshCw size={13} />Kiểm lại ngay</button>

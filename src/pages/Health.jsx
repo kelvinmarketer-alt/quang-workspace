@@ -73,7 +73,7 @@ function Today({ cfg, days, vit, todayKey, go }) {
           <Burst fire={waterBurst} />
           <SectionTitle action={(day.water || []).length > 0 && <button onClick={() => undoWater()} className="inline-flex items-center gap-1 text-[12.5px] font-bold text-slate-400 hover:text-slate-700"><Undo2 size={13} /> Bỏ ly vừa ghi</button>}>Uống nước</SectionTitle>
           <div className="-mt-1 flex gap-4">
-            <button onClick={() => addWater(glass)} aria-label={`Uống 1 ly ${glass} ml`} className="shrink-0 rounded-[30px] transition active:scale-[.97]"><WaterTank ml={drunk} goal={goal} /></button>
+            <button onClick={() => addWater(glass)} title={`Uống 1 ly ${glass} ml`} className="shrink-0 rounded-[30px] transition active:scale-[.97]"><span className="sr-only">Uống 1 ly {glass} ml.</span><WaterTank ml={drunk} goal={goal} /></button>
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="text-[34px] font-extrabold leading-none tracking-tight text-slate-900 sk-num">{(drunkAnim / 1000).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<span className="ml-1 text-base font-bold text-slate-400">/ {vnNum(goal / 1000, 2)} lít</span></div>
               <div className="mt-1.5 text-[13px] text-slate-600">{drunk >= goal ? <b className="text-emerald-600">Đầy bể rồi! Đủ nước hôm nay 🎉</b> : <>Còn <b className="text-slate-900">{goal - drunk} ml</b> · khoảng {Math.ceil((goal - drunk) / glass)} ly nữa</>}</div>
@@ -219,7 +219,7 @@ export default function Health() {
   }, [ready, sp, tab, setSp]);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-3 sm:p-5">
+    <div className="bento mx-auto max-w-5xl space-y-4 p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Sức khoẻ</h1>
         <CloudChip cloud={cloud} pending={pending} loadErr={loadErr} />

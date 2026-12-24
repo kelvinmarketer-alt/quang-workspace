@@ -6,15 +6,16 @@ import { SideDrawer, ViewToggle, loadView, saveView } from "../components/Report
 import { aiAdsAnalysis } from "../lib/ai.js";
 import { classifyAdsError, loadHealth, saveHealth, tokenWarnings, updateHealth } from "../lib/adsTokenHealth.js";
 import { diagnose } from "../lib/adsDiagnose.js";
-import { goalBaselines } from "../lib/adsGoals.js";
+import { loadBrandKpis, withBrandTargets, withGoalBase } from "../lib/brandKpi.js";
 import { loadCampaignGoalsMany, peekCampaignGoals } from "../lib/fbAds.js";
+import { adsCustomer } from "../lib/reports.js";
 import { useVisibleRefresh } from "../lib/visibleRefresh.js";
 import { todayISO } from "../lib/format.js";
 import { useData } from "../lib/store.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccountCard, AdsAnswer, AdsRank, AdsTodo, TokenBanner, sumGroup } from "../components/ads/AdsAccount.jsx";
 import { AiReport, AlertsPanel, Scorecard, invoke } from "../components/ads/AdsPanels.jsx";
-import { dec, dm, enrichGoals, int, lsGet, lsSet, vnd } from "../components/ads/adsUtil.jsx";
+import { dec, dm, int, lsGet, lsSet, vnd } from "../components/ads/adsUtil.jsx";
 
 // ---------- định dạng (kiểu Việt: dấu phẩy thập phân, giống Website / Fanpage) ----------
 const REPORT_CACHE = new Map();
@@ -23,7 +24,7 @@ const LS_ADS = "qws_ads_last";
 const adsSaved = (u) => { try { const o = JSON.parse(lsGet(LS_ADS) || "null"); return o && o.key && o.v && o.u === u ? o : null; } catch { return null; } }; // u = email đang đăng nhập: không hiện số của tài khoản khác trên cùng máy
 
 export default function Ads() {
-  const { isOwner, ownerId, ownerPending, perms = [], settings = {}, adsResults = [], myEmail = "" } = useData();
+  const { isOwner, ownerId, ownerPending, perms = [], settings = {}, adsResults = [], myEmail = "", customerList } = useData();
   const canView = isOwner || (!!ownerId && perms.includes("ads")); // tài khoản phụ có quyền Quảng cáo: xem số liệu (máy chủ chỉ cho chế độ đọc)
   const [period, setPeriod] = usePeriod("7d"); // nhớ chung với Website / Fanpage; chưa chọn bao giờ → 7 ngày (09/12: "Hôm nay" quá ít số, cảnh báo nhảy lung tung)
   const [compare, setCompare] = useState(true);
@@ -97,8 +98,11 @@ export default function Ads() {
     fetchGoals((data?.accounts || []).filter((a) => a.platform !== "google" && !a.error && !goals[a.id] && !goalErr[a.id]).map((a) => a.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
-  const allAccs = useMemo(() => (data?.accounts || []).map((a) => enrichGoals(a, goals[a.id])), [data, goals]);
-  const goalBase = useMemo(() => goalBaselines(allAccs.flatMap((a) => (a.platform === "google" || !a.goalsLoaded ? [] : a.campaigns || []))), [allAccs]);
+  const { list: allAccs, goalBase } = useMemo(() => withGoalBase(data?.accounts, goals), [data, goals]);
+  // 24/12: mốc chấm lấy từ lib/brandKpi — CÙNG thước với Tổng quan và Trung tâm báo cáo
+  const [brandKpis, setBrandKpis] = useState({});
+  useEffect(() => { if (!isOwner) return undefined; let on = true; loadBrandKpis().then((v) => on && setBrandKpis(v)); return () => { on = false; }; }, [isOwner]);
+  const targets = useMemo(() => withBrandTargets(settings.adsTargets, data?.accounts, brandKpis, (a) => adsCustomer(a, customerList || [])), [settings.adsTargets, data, brandKpis, customerList]);
   const accounts = allAccs.filter((a) => a.group === group);
   const tot = useMemo(() => sumGroup(accounts), [data, group]);
   const prevTot = useMemo(() => {
@@ -119,7 +123,7 @@ export default function Ads() {
   const tokenWarns = useMemo(() => (data?.accounts && !stale ? tokenWarnings(health, data.accounts) : []), [health, data, stale]);
   const officeTokErr = useMemo(() => Object.entries(goalErr).filter(([, m]) => classifyAdsError(m) === "token").map(([id]) => ({ id, name: (data?.accounts || []).find((a) => a.id === id)?.name || id })), [goalErr, data]);
 
-  const diag = useMemo(() => (data ? diagnose(accounts, { targets: settings.adsTargets || {}, adsResults, since, until, goalBase }) : null), [allAccs, goalBase, group, settings.adsTargets, adsResults, since, until]);
+  const diag = useMemo(() => (data ? diagnose(accounts, { targets, adsResults, since, until, goalBase }) : null), [allAccs, goalBase, group, targets, adsResults, since, until]);
 
   const aiKey = `${group}|${since}|${until}`;
   const ai = aiState[aiKey] || {};
@@ -210,13 +214,13 @@ export default function Ads() {
 
         {loading && !data && <Card><div className="text-sm text-slate-400">Đang tải số liệu từ Meta…</div></Card>}
         {data && !data.accounts?.length && <Card><div className="text-sm text-slate-500">Chưa có tài khoản quảng cáo nào. Vào <b>Cài đặt → Quảng cáo — tài khoản Meta & Google</b> để dán token và chọn tài khoản.</div></Card>}
-        {view === "cards" && accounts.map((a) => <AccountCard key={a.id} a={a} since={since} until={until} goalBase={goalBase} goalErr={goalErr[a.id]} onRetryGoals={() => fetchGoals([a.id])} onChanged={() => load({ force: true, silent: true })} />)}
+        {view === "cards" && accounts.map((a) => <AccountCard key={a.id} a={a} since={since} until={until} goalBase={goalBase} kpi={targets[a.id]} goalErr={goalErr[a.id]} onRetryGoals={() => fetchGoals([a.id])} onChanged={() => load({ force: true, silent: true })} />)}
       </div>
       {openAcc && (() => { const a = accounts.find((x) => x.id === openAcc); const sc = diag?.accounts?.find((x) => x.id === openAcc); if (!a) return null;
         return (
           <SideDrawer onClose={() => setOpenAcc(null)} label={a.name}>
             {sc && <Scorecard diag={{ ...diag, accounts: [sc] }} onWeek={() => setPeriod(makePeriod("7d"))} />}
-            <AccountCard a={a} since={since} until={until} goalBase={goalBase} goalErr={goalErr[a.id]} onRetryGoals={() => fetchGoals([a.id])} onChanged={() => load({ force: true, silent: true })} />
+            <AccountCard a={a} since={since} until={until} goalBase={goalBase} kpi={targets[a.id]} goalErr={goalErr[a.id]} onRetryGoals={() => fetchGoals([a.id])} onChanged={() => load({ force: true, silent: true })} />
           </SideDrawer>
         ); })()}
     </div>

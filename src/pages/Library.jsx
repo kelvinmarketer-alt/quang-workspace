@@ -243,7 +243,7 @@ export default function LibraryPage() {
               <span>{`${readOnly ? "Chỉ xem · " : ""}${docs.length.toLocaleString("vi-VN")} tài liệu · ${folders.length.toLocaleString("vi-VN")} thư mục · ${fmtSize(totalBytes)}`}</span>
               {loadedAt > 0 && <span>· cập nhật {new Date(loadedAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>}
               <button type="button" onClick={() => load()} aria-label="Tải lại kho tài liệu" title="Tải lại" className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"><RefreshCw size={12} className={reloading ? "animate-spin" : ""} /></button>
-            </> : "Báo cáo và kiến thức học tập của bạn"}</div>
+            </> : "Báo cáo và kiến thức học tập của anh"}</div>
           </div>
           {state === "ok" && !readOnly && (
             <div role="tablist" aria-label="Chế độ" className="inline-flex rounded-full bg-white p-1 shadow-sm ring-1 ring-slate-100 sm:ml-3">
@@ -425,7 +425,7 @@ export default function LibraryPage() {
               </>
             )}
             {capped && <div role="status" className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-700"><AlertTriangle size={14} className="mt-0.5 shrink-0" /> Kho có từ {LIB_LIMIT.toLocaleString("vi-VN")} tài liệu trở lên — chỉ tải {LIB_LIMIT.toLocaleString("vi-VN")} tài liệu cập nhật gần nhất, tài liệu cũ hơn chưa hiện ở đây (tìm theo nội dung vẫn tìm được trên máy chủ).</div>}
-            {!readOnly && <p className="text-center text-[11px] text-slate-400">Kéo thẻ tài liệu thả vào thư mục bên trái để chuyển nhanh (máy tính). Tối đa {fmtSize(MAX_FILE_BYTES)} mỗi file. PDF sẽ hỗ trợ ở bước sau.</p>}
+            {!readOnly && <p className="text-center text-[11px] text-slate-400"><span className="hidden lg:inline">Kéo thẻ thả vào thư mục bên trái để chuyển nhanh. </span>Tối đa {fmtSize(MAX_FILE_BYTES)} mỗi file, chưa nhận PDF.</p>}
           </section>
         </div>
       )}

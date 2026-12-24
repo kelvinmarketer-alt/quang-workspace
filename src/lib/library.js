@@ -97,6 +97,16 @@ export function toPlain(kind, text) {
   return out.normalize("NFC").replace(/[ \t\u00a0]+/g, " ").replace(/\s*\n\s*/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_PLAIN_CHARS);
 }
 
+// 24/12: tài liệu tải lên trước 09/12 lưu chữ dính nhau ("Câu trả lờiTổng quanNguồn gốc") → tách khi HIỂN THỊ, không sửa dữ liệu gốc.
+// Chỉ tách khi dính từ 2 chỗ trở lên (chắc chắn là tài liệu cũ); tên riêng kiểu TikTok, YouTube giữ nguyên.
+const CAMEL = /TikTok|YouTube|iPhone|iPad|iOS|macOS|MacBook|GitHub|WordPress|ChatGPT|OpenAI|LinkedIn|PayPal|JavaScript|PowerPoint|VinFast/g;
+export function tidyExcerpt(text) {
+  const keep = [], s = String(text || "").replace(CAMEL, (m) => `\uE000${keep.push(m) - 1}\uE001`);
+  const glued = /([\p{Ll}?!…])(?=\p{Lu})|(\d)(?=\p{Lu}\p{Ll})/gu; // số chỉ tính khi sau nó là đầu câu ("2026Con người"), không đụng 3D, 4K
+  if ((s.match(glued) || []).length < 2) return String(text || "");
+  return s.replace(glued, "$1$2 · ").replace(/\uE000(\d+)\uE001/g, (_, i) => keep[Number(i)]);
+}
+
 // ───────────────────────── Cây thư mục ─────────────────────────
 
 const byName = (a, b) => String(a.name).localeCompare(String(b.name), "vi");

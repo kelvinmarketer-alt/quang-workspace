@@ -36,20 +36,15 @@ describe("Coin Tổng quan (03/12)", () => {
     expect(screen.getByText(/Máy chạy bot chưa gửi trạng thái lần nào/)).toBeTruthy(); // 03/12 lượt 2: trạng thái trống nói rõ bước tiếp theo
   });
 
-  it("điện thoại: mở Tổng quan KHÔNG chạy lại phiên Demo — hiện nút 'Tính kết quả Demo', bấm mới chạy", async () => {
+  it("24/12: Tổng quan không chạy phiên Demo cũ nữa (kể cả máy còn lưu phiên)", async () => {
     window.matchMedia = PHONE;
     NET.fail = false;
     DATA = makeData({ settings: { paperBot: { createdAt: 999, startAt: Date.now() - 86400000, cfg: { coins: ["BTC"], capital: 1000 } } } });
-    runSpy.mockResolvedValue({ fake: "raw" });
     const O = (await import("../src/pages/CoinOverview.jsx")).default;
     await act(async () => { render(<MemoryRouter><O active go={() => {}} noAssets /></MemoryRouter>); });
     await tick(80);
     expect(runSpy).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Tính kết quả Demo/ })); });
-    await tick();
-    expect(runSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/1\.234,50/)).toBeTruthy(); // vốn Demo theo kiểu số vi-VN
-    expect(screen.getByText(/Kết quả lúc/)).toBeTruthy();
+    expect(screen.queryByText(/Demo/)).toBeNull();
   });
 });
 

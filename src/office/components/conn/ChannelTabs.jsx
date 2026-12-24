@@ -57,7 +57,7 @@ export function ZaloTab() {
       {loadErr && <LoadErr error={loadErr} retry={load} stale />}
       <div className={`rounded-2xl px-4 py-3 text-sm ${alive ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}>
         {health ? <><b>{alive ? "● Bộ nghe đang chạy" : "● Bộ nghe có vấn đề"}</b> — {health.detail?.msg || ""} · tín hiệu {timeAgo(health.updated_at)}</> : "Chưa có tín hiệu từ bộ nghe Zalo (máy Windows)."}
-        <div className="mt-1 text-xs opacity-80">Bật công tắc = nhân viên đọc được tin nhóm đó (bộ nghe áp dụng trong ~1 phút). Được thêm vào nhóm mới → hệ thống tự bật nghe và báo bạn; không cần thì tắt ở đây.</div>
+        <div className="mt-1 text-xs opacity-80">Bật công tắc = nhân viên đọc được tin nhóm đó (bộ nghe áp dụng trong ~1 phút). Được thêm vào nhóm mới → hệ thống tự bật nghe và báo anh; không cần thì tắt ở đây.</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {tabs.map(([k, label, fn]) => (
@@ -278,7 +278,7 @@ export function AdsChanges({ ads }) {
   const accName = (id) => ads.find((a) => a.account_id === id)?.name || id;
   return (
     <div className="card p-4">
-      <div className="mb-2 text-sm font-extrabold text-slate-700">Nhật ký thay đổi quảng cáo <span className="text-xs font-bold text-slate-400">· văn phòng áp dụng sau khi bạn duyệt</span></div>
+      <div className="mb-2 text-sm font-extrabold text-slate-700">Nhật ký thay đổi quảng cáo <span className="text-xs font-bold text-slate-400">· văn phòng áp dụng sau khi anh duyệt</span></div>
       <div className="divide-y divide-slate-100">{rows.map((c) => (
         <div key={c.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
           <div className="min-w-0 flex-1 basis-64">
@@ -338,11 +338,11 @@ export function FacebookTab() {
   const setPagesOn = async (list, enabled) => { if (list.length) chk(await supabase.from("office_fb_pages").update({ enabled }).in("page_id", list.map((p) => p.page_id)), doneMsg(list, enabled, "page")); load(); };
   const setAdsOn = async (list, enabled) => { if (list.length) chk(await supabase.from("office_fb_ads").update({ enabled }).in("account_id", list.map((a) => a.account_id)), doneMsg(list, enabled, "TK quảng cáo")); load(); };
   const setApply = async (a) => {
-    if (!a.allow_apply && !(await ask(`Cho phép văn phòng TỰ ÁP DỤNG đề xuất quảng cáo bạn đã duyệt trên TK "${a.name}"?\n\nChỉ bật/tắt chiến dịch – nhóm – quảng cáo và đổi ngân sách ngày (tăng tối đa 30%/24h). Không tạo mới, không xoá, không nạp tiền. Mọi thay đổi có nhật ký và nút Hoàn tác.`, { ok: "Cho phép" }))) return;
+    if (!a.allow_apply && !(await ask(`Cho phép văn phòng TỰ ÁP DỤNG đề xuất quảng cáo anh đã duyệt trên TK "${a.name}"?\n\nChỉ bật/tắt chiến dịch – nhóm – quảng cáo và đổi ngân sách ngày (tăng tối đa 30%/24h). Không tạo mới, không xoá, không nạp tiền. Mọi thay đổi có nhật ký và nút Hoàn tác.`, { ok: "Cho phép" }))) return;
     chk(await supabase.from("office_fb_ads").update({ allow_apply: !a.allow_apply }).eq("account_id", a.account_id), `${a.name}: ${a.allow_apply ? "đã về Chỉ đọc" : "đã bật Áp dụng sau duyệt"}`); load();
   };
   const pageEffect = (on) => (on ? "Nhân viên AI sẽ đọc được bài viết, số liệu và tin nhắn của các page này (chỉ đọc)." : "Nhân viên AI ngừng đọc các page này cho tới khi bật lại; báo cáo sẽ thiếu số của chúng.");
-  const adEffect = (on, l) => { const n = l.filter((a) => a.allow_apply).length; return on ? `NV Ads sẽ đọc được chi phí và số liệu của các TK này.${n ? `\n\nTrong đó ${n} TK đang để "Áp dụng sau duyệt": đề xuất bạn duyệt sẽ tự chạy trên TK đó.` : ""}` : "NV Ads ngừng đọc các TK này cho tới khi bật lại; báo cáo sẽ thiếu số của chúng."; };
+  const adEffect = (on, l) => { const n = l.filter((a) => a.allow_apply).length; return on ? `NV Ads sẽ đọc được chi phí và số liệu của các TK này.${n ? `\n\nTrong đó ${n} TK đang để "Áp dụng sau duyệt": đề xuất anh duyệt sẽ tự chạy trên TK đó.` : ""}` : "NV Ads ngừng đọc các TK này cho tới khi bật lại; báo cáo sẽ thiếu số của chúng."; };
   const nameOf = (id) => conns?.find((c) => c.id === id)?.name || "?";
   if (conns === null) return loadErr ? <LoadErr error={loadErr} retry={load} /> : <div className="text-sm text-slate-400">Đang tải…</div>;
   return (
@@ -374,7 +374,7 @@ export function FacebookTab() {
             <li>Chọn robot → <b>Gán tài sản</b>: <b>Trang</b> (Xem hiệu quả + Tin nhắn), <b>Ứng dụng</b> (Quản lý), <b>Tài khoản quảng cáo</b> (Xem hiệu quả).</li>
             <li><b>Tạo mã</b> → chọn app → hết hạn <b>Không bao giờ</b> → quyền <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>read_insights</code>, <code>pages_read_user_content</code>, <code>pages_messaging</code>, <code>ads_read</code> → sao chép, dán vào ô trên.</li>
           </ol>
-          <div className="mt-1">Robot đã có sẵn (vd "report-bot") thì chỉ cần làm bước 3–4. Nhân viên chỉ ĐỌC — không đăng bài, không trả lời tin. Quảng cáo chỉ được sửa khi bạn bật <b>"Áp dụng sau duyệt"</b> cho từng TK (bên dưới) và đã bấm Duyệt đề xuất.</div>
+          <div className="mt-1">Robot đã có sẵn (vd "report-bot") thì chỉ cần làm bước 3–4. Nhân viên chỉ ĐỌC — không đăng bài, không trả lời tin. Quảng cáo chỉ được sửa khi anh bật <b>"Áp dụng sau duyệt"</b> cho từng TK (bên dưới) và đã bấm Duyệt đề xuất.</div>
           <div className="mt-1"><b>Muốn bật "Áp dụng sau duyệt":</b> ở bước 3 gán TK quảng cáo quyền <b>Quản lý chiến dịch</b> (thay vì chỉ Xem hiệu quả), ở bước 4 tích thêm <code>ads_management</code>, tạo mã mới rồi dán đè vào ô trên.</div>
         </details>
         {msg && <div className={`rounded-xl px-3 py-2 text-xs ${msg.t === "err" ? "bg-rose-50 text-rose-600" : msg.t === "warn" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{msg.m}</div>}
@@ -382,7 +382,7 @@ export function FacebookTab() {
       </form>
       <BrandList items={pages} idKey="page_id" label="Page Facebook" what="page" effect={pageEffect} onSet={setPagesOn} sub={(p) => `${p.category || ""}${p.fans != null ? ` · ${p.fans.toLocaleString("vi-VN")} lượt thích` : ""} · qua ${nameOf(p.fb_id)}`} />
       <BrandList items={ads} idKey="account_id" label="Tài khoản quảng cáo (NV Ads đọc)" what="TK quảng cáo" effect={adEffect} onSet={setAdsOn} sub={(a) => `act_${a.account_id} · ${a.status === 1 ? "đang hoạt động" : "tạm dừng / bị khoá"} · qua ${nameOf(a.fb_id)}`}
-        extra={(a) => a.enabled && <button onClick={() => setApply(a)} title="Văn phòng tự áp dụng đề xuất quảng cáo bạn đã duyệt (bật/tắt, ngân sách ngày ≤ +30%/24h)"
+        extra={(a) => a.enabled && <button onClick={() => setApply(a)} title="Văn phòng tự áp dụng đề xuất quảng cáo anh đã duyệt (bật/tắt, ngân sách ngày ≤ +30%/24h)"
           className={`md:min-h-9 shrink-0 rounded-lg px-2 py-1 text-xs font-bold ${a.allow_apply ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-400 hover:text-slate-600"}`}>{a.allow_apply ? "⚡ Áp dụng sau duyệt" : "Chỉ đọc"}</button>} />
       <AdsChanges ads={ads} />
     </div>
@@ -513,7 +513,7 @@ export function YouTubeTab() {
   const chans = data?.chans ?? null, vids = data?.vids || [];
   const set = async (c, patch, okMsg) => { chk(await supabase.from("office_youtube").update(patch).eq("channel_id", c.channel_id), okMsg); load(); };
   const flipAuto = async (c) => {
-    if (!c.auto_apply && !(await ask(`Cho kênh "${c.title}" TỰ ÁP DỤNG mô tả + tag, không cần bạn duyệt?\n\nVideo mới sẽ được sửa mô tả và tag thẳng trên YouTube, người xem thấy ngay. Đổi tiêu đề vẫn cần bạn duyệt.`, { ok: "Cho tự áp dụng" }))) return;
+    if (!c.auto_apply && !(await ask(`Cho kênh "${c.title}" TỰ ÁP DỤNG mô tả + tag, không cần anh duyệt?\n\nVideo mới sẽ được sửa mô tả và tag thẳng trên YouTube, người xem thấy ngay. Đổi tiêu đề vẫn cần anh duyệt.`, { ok: "Cho tự áp dụng" }))) return;
     set(c, { auto_apply: !c.auto_apply }, `${c.title}: ${c.auto_apply ? "đã tắt" : "đã bật"} tự áp dụng`);
   };
   const remove = async (c) => { if (!(await ask(`Gỡ kênh "${c.title}" khỏi văn phòng? (không ảnh hưởng kênh YouTube)`, { danger: true, ok: "Gỡ" }))) return; chk(await supabase.from("office_youtube").delete().eq("channel_id", c.channel_id)); load(); };
@@ -530,7 +530,7 @@ export function YouTubeTab() {
             <button onClick={() => remove(c)} title="Gỡ kênh" className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={14} /></button>
           </div>
           <div className="flex items-center gap-3 text-sm"><Switch label="Theo dõi video mới" on={c.enabled} onClick={() => set(c, { enabled: !c.enabled }, `${c.title}: ${c.enabled ? "đã tắt" : "đã bật"} theo dõi video mới`)} /><span><b>Theo dõi video mới</b> — đăng lên là tự giao NV SEO tối ưu (kiểm 15 phút/lần)</span></div>
-          <div className="flex items-center gap-3 text-sm"><Switch label="Tự áp dụng mô tả + tag" on={c.auto_apply} onClick={() => flipAuto(c)} /><span><b>Tự áp dụng</b> mô tả + tag không cần duyệt <span className="text-slate-400">(đổi tiêu đề luôn cần bạn duyệt)</span></span></div>
+          <div className="flex items-center gap-3 text-sm"><Switch label="Tự áp dụng mô tả + tag" on={c.auto_apply} onClick={() => flipAuto(c)} /><span><b>Tự áp dụng</b> mô tả + tag không cần duyệt <span className="text-slate-400">(đổi tiêu đề luôn cần anh duyệt)</span></span></div>
         </div>
       ))}
       <div className="card space-y-2 p-4 text-sm text-slate-600">
@@ -538,7 +538,7 @@ export function YouTubeTab() {
         <ol className="list-decimal space-y-1 pl-5 text-[13px]">
           <li>Nhắn phiên máy Windows: <code>node runner/youtube-login.mjs</code> — trình duyệt máy đó mở màn hình đăng nhập Google.</li>
           <li>Chọn <b>tài khoản đang quản lý kênh</b> (kênh thương hiệu: chọn đúng tên kênh trong danh sách).</li>
-          <li>Màn hình "Google chưa xác minh ứng dụng này" → <b>Nâng cao → Đi tới Van phong AI</b> → tích đủ quyền → <b>Cho phép</b>. (App của chính bạn, chỉ bạn dùng.)</li>
+          <li>Màn hình "Google chưa xác minh ứng dụng này" → <b>Nâng cao → Đi tới Van phong AI</b> → tích đủ quyền → <b>Cho phép</b>. (App của chính anh, chỉ anh dùng.)</li>
           <li>Thấy "✅ Đã kết nối kênh …" là xong — kênh hiện ở đây. Video đăng TRƯỚC lúc kết nối không bị tự giao việc.</li>
         </ol>
         <div className="text-[12px] text-slate-400">Quyền xin: quản lý video (sửa tiêu đề/mô tả/tag) + xem thống kê. Không xoá video, không đăng video, không đổi cài đặt kênh.</div>

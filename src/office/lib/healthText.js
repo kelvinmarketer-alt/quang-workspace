@@ -26,6 +26,13 @@ export const healthIssues = (rows, ignored, off) => {
 // Máy chạy tự ghi lại định kỳ: xoá dòng cũng tự hiện lại, phải xử lý tận gốc. Các dòng còn lại gỡ được
 const HEALTH_AUTO = new Set(["runner", "git", "claude", "versions", "zalo", "qws_bot", "facebook", "google", "youtube", "pancake", "gbp", "systems", "checklist", "ads_quick", "meta_watch"]);
 export const healthRemovable = (k) => !HEALTH_AUTO.has(k.split(":")[0]);
+// 24/12: app MỞ ĐƯỢC mà bot theo lịch của nó lỗi thì nói đúng là bot lỗi (trước ghi chung "Không mở được: NSTT CRM" trong khi app vẫn chạy)
+export function systemFault(x) {
+  const s = String(x?.last_status || ""), up = /^mở được/i.test(s), bot = s.split("· bot:")[1]?.trim();
+  if (up && bot) return { state: "bot", text: `${x.name} vẫn mở được, nhưng bot ${bot.replace(/LỖI/g, "bị lỗi")}` };
+  if (x?.kind === "bot") return { state: "bot", text: `${x.name}: ${s.replace(/LỖI/g, "bị lỗi") || "chạy lỗi"}` };
+  return { state: "bad", text: `${x?.name}: không mở được${s && !up ? ` (${s})` : ""}` };
+}
 export const HEALTH_FIX = {
   claude: "Việc đang được giữ lại, không mất. Hết hạn mức thì tự chạy tiếp khi tới giờ; mất đăng nhập thì cần đăng nhập lại Claude trên máy đó.",
   versions: "Một máy không tự cập nhật được. Nhắn NV Dev kiểm tra máy đó, hoặc khởi động lại máy.",

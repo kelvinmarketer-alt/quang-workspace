@@ -19,6 +19,7 @@ import { useAuth } from "../lib/auth.jsx";
 import { generateCalendarEvents } from "../lib/events.js";
 import { pushSupported, permission, enablePush, isSubscribed } from "../lib/push.js";
 import { todayISO, fmtDateVI } from "../lib/format.js";
+import { useOwnerUi } from "../lib/ownerUi.js";
 import { OFFICE_URL, officeHref, useOfficeNotifications, useOfficeAccess, officeAgo } from "../lib/office.js";
 import { MeasureList } from "./MeasureAlerts.jsx";
 
@@ -142,14 +143,16 @@ function HubTabs({ items }) {
 
 // Mục menu được phép thấy (quyền thành viên / chỉ chủ / văn phòng AI) — dùng chung cho sidebar + ô tìm kiếm
 function useNavItems() {
-  const { perms, isOwner, settings, tasks } = useData();
-  const officeOk = useOfficeAccess(isOwner);
+  const { perms, isOwner: ownerReal, settings, tasks } = useData();
+  const { ownerUi: isOwner, pending } = useOwnerUi(); // 24/12: vừa mở app, chủ chưa xác định → vẽ menu theo lần trước trên máy này cho khỏi thiếu mục rồi nhảy (chỉ là đường link, quyền xem dữ liệu vẫn theo từng trang)
+  const officeReal = useOfficeAccess(ownerReal), officeOk = officeReal || (pending && isOwner);
+  const allFeat = pending && isOwner;
   const taskOn = tasksOn(settings, tasks);
   const featOff = settings?.featOff || NONE;
   return useMemo(
-    () => NAV.filter((n) => (!n.feat || (perms || []).includes(n.feat)) && (!n.ownerOnly || isOwner) && (!n.office || officeOk) && !featOff.includes(n.to || n.href)) // 09/12: công tắc tính năng ở Cài đặt
+    () => NAV.filter((n) => (!n.feat || allFeat || (perms || []).includes(n.feat)) && (!n.ownerOnly || isOwner) && (!n.office || officeOk) && !featOff.includes(n.to || n.href)) // 09/12: công tắc tính năng ở Cài đặt
       .map((n) => (n.to === "/cong-viec" && !taskOn ? { ...n, label: "Lịch", icon: CalendarDays } : n)), // 10/11: chưa dùng Công việc → mục menu chỉ còn "Lịch"
-    [perms, isOwner, officeOk, taskOn, featOff]
+    [perms, isOwner, officeOk, allFeat, taskOn, featOff]
   );
 }
 
@@ -176,7 +179,7 @@ function useNavPins() {
 }
 // Tiêu đề cho các route phụ (tab con) không nằm trong NAV
 // Tên ngắn trên điện thoại (thanh trên chật: 4 nút bên phải) — 01/11
-const SHORT_TITLE = { "Kế toán & Chi phí": "Kế toán", "Công việc & Lịch": "Công việc", "Tài khoản & Thẻ": "Tài khoản", "Tài sản": "Tài sản", "Trung tâm báo cáo": "Báo cáo", "Khách & Dự án": "Khách & Dự án", "Vận hành & Kết nối": "Kết nối" };
+const SHORT_TITLE = { "Kế toán & Chi phí": "Kế toán", "Công việc & Lịch": "Công việc", "Tài khoản & Thẻ": "Tài khoản", "Tài sản": "Tài sản", "Trung tâm báo cáo": "Báo cáo", "Khách & Dự án": "Khách & Dự án", "Vận hành & Kết nối": "Kết nối", "2bkin Automation": "Automation" };
 const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế toán & Chi phí", "/lich": "Công việc & Lịch", "/du-an": "Khách & Dự án", "/don-hang": "Khách & Dự án", "/quy": "Kế toán & Chi phí", "/quy-thong-ke": "Kế toán & Chi phí", "/tai-san": "Tài sản" }; // 09/12: /tai-san không có trong NAV → thanh trên trống tiêu đề
 
 function Brand({ mini }) {

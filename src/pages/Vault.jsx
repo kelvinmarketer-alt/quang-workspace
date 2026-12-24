@@ -69,7 +69,7 @@ export function useEscGuard(rootRef, onClose) {
       const dirty = rootRef.current?.dataset?.dirty;
       if (!dirty) { cb.current?.(); return; }
       asking.current = true;
-      const ok = await ask("Bỏ nội dung đang nhập?\nNhững gì bạn vừa nhập trong form này sẽ mất.", { ok: "Bỏ nội dung", danger: true });
+      const ok = await ask("Bỏ nội dung đang nhập?\nNhững gì anh vừa nhập trong form này sẽ mất.", { ok: "Bỏ nội dung", danger: true });
       asking.current = false;
       if (ok) cb.current?.();
     };
@@ -621,7 +621,7 @@ export default function Vault() {
       {/* Cảnh báo bảo mật */}
       <div className="flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-700">
         <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-500" />
-        <span>Dữ liệu nhạy cảm — <b>chỉ tài khoản của bạn</b> thấy được. Bấm 👁 để hiện mục ẩn, <b>Copy</b> để gửi cho người khác. Tránh chia sẻ quyền chủ cho người lạ.</span>
+        <span>Dữ liệu nhạy cảm — <b>chỉ tài khoản của anh</b> thấy được. Bấm 👁 để hiện mục ẩn, <b>Copy</b> để gửi cho người khác. Tránh chia sẻ quyền chủ cho người lạ.</span>
       </div>
 
       {vaultPrivate && <PinBar hasPin={vaultHasPin} setVaultPin={setVaultPin} lockVault={lockVault} />}

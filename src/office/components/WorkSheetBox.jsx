@@ -54,7 +54,7 @@ export default function WorkSheetBox({ brand, cats = [], onSaved }) {
         </div>
         {mode === "plan" ? <ol className="list-decimal space-y-1 pl-5">
           <li>Mở Sheet kế hoạch → <b>Chia sẻ</b> → thêm <b className="select-all break-all font-mono text-[12px]">{sa || "(kết nối Google ở Kết nối → Google trước)"}</b> quyền <b>Người chỉnh sửa</b> (để máy điền checklist).</li>
-          <li>Dán link → Lưu. ~2 phút máy đọc thử mọi tab, gợi ý tab nào là bảng việc → bạn chọn tab, "Ngày 01 =", chỉ tiêu cho từng cột.</li>
+          <li>Dán link → Lưu. ~2 phút máy đọc thử mọi tab, gợi ý tab nào là bảng việc → anh chọn tab, "Ngày 01 =", chỉ tiêu cho từng cột.</li>
           <li>Máy tạo tab <b>✅ Checklist tiến độ</b> ngay trong Sheet, <b>điền sẵn mọi việc của tháng</b> (từ lịch kế hoạch + chỉ tiêu như báo cáo tuần, chuyến quay…). Nhân viên chỉ <b>tick ô Xong</b> + dán link.</li>
           <li><b>Máy tự đếm & tự tick</b> bài Facebook / Instagram đăng đúng lịch; việc xong trên app cũng tự tick lên Sheet. Đọc & cập nhật 1 giờ / lần.</li>
         </ol> : <ol className="list-decimal space-y-1 pl-5">

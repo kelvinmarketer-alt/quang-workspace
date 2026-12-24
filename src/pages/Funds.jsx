@@ -266,7 +266,7 @@ function FundsMain() {
         {schedules.length === 0 ? (
           <div className="mt-3 flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-500">
             <CalendarClock size={15} className="mt-0.5 shrink-0 text-slate-400" />
-            <span>Đặt lịch tự chuyển tiền giữa quỹ theo chu kỳ (1 tuần / 2 tuần / 1 tháng). Đến hạn app sẽ <b>nhắc</b> ở đầu trang, bạn bấm <b>“Chuyển ngay”</b> để duyệt.</span>
+            <span>Đặt lịch tự chuyển tiền giữa quỹ theo chu kỳ (1 tuần / 2 tuần / 1 tháng). Đến hạn app sẽ <b>nhắc</b> ở đầu trang, anh bấm <b>“Chuyển ngay”</b> để duyệt.</span>
           </div>
         ) : (
           <div className="mt-3 space-y-2">

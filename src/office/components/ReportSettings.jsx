@@ -169,12 +169,12 @@ export default function ReportSettings({ brandId, goTab }) {
       <Sec title="Ảnh bìa & logo" ok={!!(d.cover || d.hasLogo)} sub={d.cover ? "Đã có ảnh bìa" : "Không bắt buộc"}>
         <CoverBox brand={b} cover={d.cover} hasLogo={d.hasLogo} onDone={load} />
       </Sec>
-      <Sec title="Bài báo cáo gửi khách" ok={!!b.client_id} sub="Nhân viên AI viết; bạn công bố thì khách mới thấy">
+      <Sec title="Bài báo cáo gửi khách" ok={!!b.client_id} sub="Nhân viên AI viết; anh công bố thì khách mới thấy">
         {/* Tự công bố (sếp duyệt 10/11/2026): mặc định TẮT; bật thì bài chờ duyệt quá 48 giờ tự lên link khách — runner autoPublishReports */}
         {b.client_id && (() => { const on = opts.auto_publish === true; return (
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
             <div className="min-w-0 flex-[1_1_220px]"><div className="text-sm font-bold text-slate-800">Tự công bố sau 48 giờ</div>
-              <div className="text-xs text-slate-500">{on ? "Đang bật: bài chờ duyệt quá 48 giờ mà bạn không sửa sẽ tự lên link khách, có tin báo." : "Đang tắt: bài chỉ lên link khách khi bạn bấm công bố."}</div></div>
+              <div className="text-xs text-slate-500">{on ? "Đang bật: bài chờ duyệt quá 48 giờ mà anh không sửa sẽ tự lên link khách, có tin báo." : "Đang tắt: bài chỉ lên link khách khi anh bấm công bố."}</div></div>
             <button onClick={() => toggle("auto_publish", on)} aria-pressed={on} className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold md:min-h-[36px] ${on ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}><span className={`h-2 w-2 rounded-full ${on ? "bg-white" : "bg-slate-300"}`} />{on ? "Đang bật" : "Bật"}</button>
           </div>); })()}
         <div className="p-4">{b.client_id ? <ClientReports clientId={b.client_id} /> : <div className="text-sm text-slate-500">Gắn nguồn số ở tab Kết nối trước, rồi mới viết bài báo cáo gửi khách.</div>}</div>

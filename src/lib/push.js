@@ -36,7 +36,7 @@ export async function isSubscribed() {
 export async function enablePush(userId) {
   if (!pushSupported()) throw new Error("Trình duyệt/thiết bị không hỗ trợ thông báo đẩy.");
   const perm = await Notification.requestPermission();
-  if (perm !== "granted") throw new Error("Bạn chưa cho phép thông báo (kiểm tra cài đặt trình duyệt).");
+  if (perm !== "granted") throw new Error("Chưa cho phép thông báo (kiểm tra cài đặt trình duyệt).");
   const reg = (await navigator.serviceWorker.getRegistration()) || (await registerSW());
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();

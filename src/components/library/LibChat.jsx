@@ -2,7 +2,7 @@
 import { Card } from "../ui.jsx";
 import { Check, Copy, Link2, Loader2, MessageSquare, Send, Sparkles, Trash2 } from "lucide-react";
 import { Modal, inputCls, labelCls } from "./LibParts.jsx";
-import { SHARE_EXPIRY, descendantIds, flattenTree, fmtDate, isMissingTable, libAsk, libShareCreate, libShareRevoke, libShareSetExpiry, renderAnswer, semanticSearch, shareExpired, shareUrl, unindexedDocs } from "../../lib/library.js";
+import { SHARE_EXPIRY, tidyExcerpt, descendantIds, flattenTree, fmtDate, isMissingTable, libAsk, libShareCreate, libShareRevoke, libShareSetExpiry, renderAnswer, semanticSearch, shareExpired, shareUrl, unindexedDocs } from "../../lib/library.js";
 import { ask } from "../ConfirmDialog.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -143,7 +143,7 @@ export function ChatPanel({ docs, folders, customers = [], scope, setScope, onOp
         {msgs.length === 0 && !busy && (
           <div className="grid place-items-center py-6 text-center">
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-500"><MessageSquare size={22} /></div>
-            <div className="mt-2 text-[15px] font-extrabold text-slate-800">Hỏi gì về kho tài liệu của bạn</div>
+            <div className="mt-2 text-[15px] font-extrabold text-slate-800">Hỏi gì về kho tài liệu của anh</div>
             <div className="mt-1 max-w-sm text-[12.5px] leading-snug text-slate-500">AI chỉ trả lời dựa trên tài liệu đã nạp, kèm số nguồn bấm vào mở đúng tài liệu. Chọn phạm vi ở trên để hỏi riêng một thư mục.</div>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {SUGGEST.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-600">{s}</button>)}
@@ -163,7 +163,7 @@ export function ChatPanel({ docs, folders, customers = [], scope, setScope, onOp
               if (cited.length) return (
                 <div className="mt-2 flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
                   {cited.map((s) => (
-                    <button key={s.doc_id} type="button" onClick={() => onOpenDoc(s.doc_id)} title={s.excerpt} className="flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-left text-[11.5px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-700">
+                    <button key={s.doc_id} type="button" onClick={() => onOpenDoc(s.doc_id)} title={tidyExcerpt(s.excerpt)} className="flex max-w-full items-center gap-1.5 rounded-lg bg-slate-50 px-2 py-1 text-left text-[11.5px] font-semibold text-slate-600 hover:bg-indigo-50 hover:text-indigo-700">
                       <span className="grid h-4 min-w-4 shrink-0 place-items-center rounded bg-indigo-100 text-[10px] font-bold text-indigo-700">{s.n}</span><span className="truncate">{s.title}</span>
                     </button>
                   ))}
@@ -214,7 +214,7 @@ export function MeaningSearch({ q, onOpen }) {
             <li key={r.doc_id}>
               <button type="button" onClick={() => onOpen(r.doc_id)} className="block w-full rounded-lg bg-white p-2 text-left hover:bg-violet-50">
                 <div className="flex items-center justify-between gap-2"><span className="truncate text-[13px] font-bold text-slate-800">{r.title}</span><span className="shrink-0 text-[11px] font-bold text-violet-600">{Math.round((r.score || 0) * 100)}% gần nghĩa</span></div>
-                <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-slate-500">{r.excerpt}</div>
+                <div className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-slate-500">{tidyExcerpt(r.excerpt)}</div>
               </button>
             </li>
           ))}

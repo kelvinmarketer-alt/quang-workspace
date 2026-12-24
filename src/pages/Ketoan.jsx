@@ -33,10 +33,10 @@ function Delta({ cur, prev }) {
   );
 }
 
-function CompareCard({ icon: Icon, label, value, prev, tone, compare }) {
+function CompareCard({ icon: Icon, label, value, prev, tone, compare, className = "" }) {
   const TONES = { indigo: "from-indigo-500 to-indigo-600", emerald: "from-indigo-500 to-indigo-600", sky: "from-indigo-500 to-indigo-600", rose: "from-indigo-500 to-indigo-600" };
   return (
-    <div className="card p-3.5 sm:p-5">
+    <div className={`card p-3.5 sm:p-5 ${className}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="line-clamp-2 text-[10px] font-semibold uppercase leading-tight tracking-wide text-slate-400 sm:text-[12px]">{label}</div>
@@ -158,7 +158,7 @@ function KetoanReport() {
         {/* 13/11: gộp Doanh thu + LN gộp (đã bằng nhau) thành Thu nhập; thêm Lãi ròng sau chi vận hành */}
         <CompareCard icon={Wallet} label="Thu nhập" value={cur.grossProfit} prev={prevSum.grossProfit} tone="emerald" compare={compare} />
         <CompareCard icon={HandCoins} label="Thực thu trong kỳ" value={cashIn} prev={prevCashIn} tone="sky" compare={compare} />
-        <CompareCard icon={Receipt} label="Công nợ" value={cur.debt} prev={prevSum.debt} tone="rose" compare={compare} />
+        <CompareCard icon={Receipt} label="Công nợ" value={cur.debt} prev={prevSum.debt} tone="rose" compare={compare} className="max-lg:col-span-2" />
       </div>
 
       {/* 14/12: bỏ chi phí vận hành (sếp: mục không cần nữa) → thác chỉ còn Doanh thu → chi phí job → LN gộp, và chỉ hiện khi có chi phí job */}
@@ -460,7 +460,7 @@ function DebtPanel() {
         <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Đợt tới hạn chưa thu</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{dueItems.length}</div>{notDueItems.length > 0 && <div className="mt-0.5 text-[11px] font-semibold leading-tight text-slate-400">+ {notDueItems.length} đợt chưa tới hạn</div>}</div>
       </div>
 
-      <div className="mx-3 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-[12px] text-indigo-700 sm:mx-0">💡 Thu nợ chỉ cập nhật <b>Đã thu</b> / giảm <b>công nợ</b>. Quỹ công ty không đổi vì lợi nhuận đã được ghi nhận từ khi có job.</div>
+      <div className="mx-3 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-[12px] text-indigo-700 sm:mx-0">💡 Bấm thu là ghi <b>Đã thu</b>, giảm <b>công nợ</b>. Quỹ công ty chỉ đổi khi tiền thật về ngân hàng.</div>
 
       {outstanding.length === 0 ? (
         <Card><div className="py-12 text-center"><div className="text-3xl">🎉</div><div className="mt-2 text-sm font-bold text-slate-500">Không còn công nợ nào — tất cả đã thu đủ!</div></div></Card>

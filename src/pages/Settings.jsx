@@ -14,6 +14,8 @@ import PeoplePerms from "../components/PeoplePerms.jsx";
 import IcalSettings from "../components/IcalSettings.jsx";
 import ConnHint from "../components/ConnHint.jsx";
 import FeatureToggles from "../components/FeatureToggles.jsx";
+import OwnerWait from "../components/OwnerWait.jsx";
+import { useOwnerUi } from "../lib/ownerUi.js";
 
 // Phân quyền người dùng: src/components/PeoplePerms.jsx (hồ sơ quyền tập trung — module · phạm vi dự án · vai trò Văn phòng AI)
 
@@ -83,6 +85,7 @@ const NONE = []; // 03/12: thành viên / dữ liệu đang tải → mảng r�
 
 export default function Settings() {
   const { tasks = NONE, family = NONE, customerList = NONE, projects = NONE, perms = NONE, exportData, importData, reset, isOwner } = useData();
+  const { ownerUi, pending: ownerPending } = useOwnerUi(); // 24/12: giữ đủ mục ngay từ lúc mở
   const syncStatus = useSyncStatus();
   const { user, signOut, changePassword } = useAuth();
   const [newPw, setNewPw] = useState("");
@@ -136,7 +139,7 @@ export default function Settings() {
   };
 
   // Chia trang thành các mục (nhớ mục đang mở trên máy này) — trước đây 1 trang cuộn rất dài
-  const SECS = [["account", "Tài khoản", UserCircle], ["notify", "Thông báo", Bell], ...(isOwner ? [["features", "Tính năng", ToggleRight], ["members", "Phân quyền", Users2], ["connect", "Kết nối & AI", Plug], ["data", "Dữ liệu & sao lưu", ShieldCheck]] : [])];
+  const SECS = [["account", "Tài khoản", UserCircle], ["notify", "Thông báo", Bell], ...(ownerUi ? [["features", "Tính năng", ToggleRight], ["members", "Phân quyền", Users2], ["connect", "Kết nối & AI", Plug], ["data", "Dữ liệu & sao lưu", ShieldCheck]] : [])];
   const [sec, setSec0] = useState(() => { const q = new URLSearchParams(location.search).get("muc"); if (q) return q; try { return localStorage.getItem("qws_settings_sec") || "account"; } catch { return "account"; } }); // 17/11: ?muc=connect mở thẳng mục (link từ Văn phòng AI)
   const sec1 = sec === "office" ? "notify" : sec; // 17/11 sếp duyệt: mục "Văn phòng AI" (thông báo văn phòng) gộp vào "Thông báo"
   const cur = SECS.some(([k]) => k === sec1) ? sec1 : "account";
@@ -192,6 +195,7 @@ export default function Settings() {
 
       {cur === "notify" && <><PushCard userId={user?.id} />{/* 15/12: bỏ Văn phòng AI */}</>}
 
+      {ownerPending && ownerUi && !isOwner && !["account", "notify"].includes(cur) && <OwnerWait />}
       {cur === "features" && isOwner && <FeatureToggles />}
       {cur === "members" && isOwner && <PeoplePerms />}
 
@@ -223,7 +227,7 @@ export default function Settings() {
         </div>
         <div className="mt-4 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">
           <Cloud size={16} className="mt-0.5 shrink-0" />
-          <span>Dữ liệu <b>tự đồng bộ lên đám mây (Supabase)</b> theo tài khoản của bạn — đăng nhập máy nào cũng thấy. Vẫn nên <b>tải sao lưu</b> định kỳ cho chắc.</span>
+          <span>Dữ liệu <b>tự đồng bộ lên đám mây (Supabase)</b> theo tài khoản của anh — đăng nhập máy nào cũng thấy. Vẫn nên <b>tải sao lưu</b> định kỳ cho chắc.</span>
         </div>
       </Card>}
 
@@ -257,7 +261,7 @@ export default function Settings() {
         <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-extrabold text-rose-700 sm:px-5"><AlertTriangle size={16} /> Vùng nguy hiểm</summary>
         <div className="border-t border-rose-100 px-4 pb-4 pt-3 sm:px-5">
           <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800"><RotateCcw size={15} className="text-rose-500" /> Đặt lại dữ liệu gốc</div>
-          <p className="mt-1 text-[12.5px] text-slate-500">Đưa toàn bộ về dữ liệu gốc từ sheet — <b className="text-rose-600">mọi thay đổi & giao dịch bạn nhập thêm sẽ mất</b>. Nên tải file sao lưu trước. Gõ <b>ĐẶT LẠI</b> để mở nút.</p>
+          <p className="mt-1 text-[12.5px] text-slate-500">Đưa toàn bộ về dữ liệu gốc từ sheet — <b className="text-rose-600">mọi thay đổi & giao dịch anh nhập thêm sẽ mất</b>. Nên tải file sao lưu trước. Gõ <b>ĐẶT LẠI</b> để mở nút.</p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <input value={resetTxt} onChange={(e) => setResetTxt(e.target.value)} placeholder='Gõ "ĐẶT LẠI"' className="w-full rounded-xl border border-rose-200 px-3 py-2 text-sm sm:max-w-xs" />
             <button disabled={!resetOk}

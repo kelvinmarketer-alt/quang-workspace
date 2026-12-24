@@ -160,7 +160,8 @@ export default function CoinMT5({ active }) {
   const online = fresh && st.online;
   const a = st.account || {}, ea = st.ea || {};
   const eaFresh = st.eaAgeS != null && st.eaAgeS < 180;
-  const peak = ea.peak || a.balance, dd = peak ? (1 - a.balance / peak) * 100 : null;
+  // 24/12: đỉnh tính trên CẢ tài khoản (cùng gốc với "vốn đầu 1.000$") — trước lấy đỉnh riêng của bot vừa thay nên luôn báo sụt 0,0% dù vốn từng cao hơn
+  const peak = Math.max(START_BAL, Number(ea.peak) || 0, Number(a.balance) || 0, ...eq.map((p) => Number(p.bal) || 0)), dd = a.balance ? (1 - a.balance / peak) * 100 : null;
   const stopped = ea.stop ?? cmd?.stop;
   const spanDays = (g) => (g.length ? Math.max(1, (Date.now() - Math.min(...g.map((x) => x.t_in))) / 864e5) : null);
   const days = spanDays(trades);
@@ -275,7 +276,7 @@ export default function CoinMT5({ active }) {
       </Card>
 
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-slate-100 sm:grid-cols-4">
-        <Num label="Số dư tài khoản" v={fmtUsd(a.balance)} sub={<>{Math.abs(up) >= 0.01 ? <span className="block font-bold text-slate-600">Gồm lãi đang chạy {fmtUsd(a.equity)} <span className={tone(up)}>({fmtUsdSigned(up)})</span></span> : null}vốn đầu {fmtUsd(START_BAL, 0)} · {growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"} · sụt từ đỉnh {dd != null ? `${fmtNum(Math.max(0, dd), 1)}%` : "—"}</>} />
+        <Num label="Số dư tài khoản" v={fmtUsd(a.balance)} sub={<>{Math.abs(up) >= 0.01 ? <span className="block font-bold text-slate-600">Gồm lãi đang chạy {fmtUsd(a.equity)} <span className={tone(up)}>({fmtUsdSigned(up)})</span></span> : null}vốn đầu {fmtUsd(START_BAL, 0)} · {growth != null ? `${growth >= 0 ? "+" : ""}${fmtNum(growth, 2)}%` : "—"} · đỉnh {fmtUsd(peak, 0)}, đang thấp hơn {dd != null ? `${fmtNum(Math.max(0, dd), 1)}%` : "—"}</>} />
         <Num label="Lãi/lỗ hôm nay" v={ea.todayPnl == null ? "—" : fmtUsdSigned(ea.todayPnl)} t={tone(ea.todayPnl)} />
         <Num label="Lệnh chờ / đang mở" v={`${pend.length} / ${open.length}`} />
         <Num label={`Lệnh ${monthLabel(month).toLowerCase()}`} v={monthT.length} sub={monthT.length ? `thắng ${fmtNum((monthWin / monthT.length) * 100, 0)}% · kiểm thử ~${perM} lệnh/tháng` : `bot đang chạy · kiểm thử ~${perM} lệnh/tháng`} />

@@ -7,6 +7,7 @@ import { listGoogleProps } from "./google.js";
 import { buildSites, loadSiteSummary, rangesOf, pctChange, lagDays, daysBetween } from "./webData.js";
 import { listPages, loadPageSummary, fbRanges } from "./fbPages.js";
 import { diagnose } from "./adsDiagnose.js";
+import { loadBrandKpis, withBrandTargets, withGoalBase } from "./brandKpi.js";
 import { installmentsInRange, sumInstallments, projectMetrics } from "./selectors.js";
 import { formatShort } from "./format.js";
 import { useData } from "./store.jsx";
@@ -36,7 +37,7 @@ export const siteKey = (domain) => String(domain || "").replace(/^www\./, "").sp
 // 01/12: nhớ trong máy (localStorage, theo tài khoản chủ) thay vì chỉ trong tab — mở tab mới / mở lại app hiện ngay số lần trước
 // (≤36 giờ) rồi tự tải số mới phía sau; số còn mới (<20 phút) thì không tải lại. Trước đây mỗi lần mở app chờ ~6 giây.
 // 02/12: lần tải có kênh lỗi chỉ coi là "còn mới" 2 phút (trước nhớ cả 20 phút → mất mạng 1 lần là 20 phút không thử lại).
-const TTL = 60 * 60000, ERR_TTL = 5 * 60000, STALE = 36 * 3600000, CK = "qws-report-v3"; // v3: chuyển sang localStorage + khoá theo tài khoản
+const TTL = 60 * 60000, ERR_TTL = 5 * 60000, STALE = 36 * 3600000, CK = "qws-report-v4"; // v4 (24/12): chấm quảng cáo theo mục tiêu + mốc chung · v3: chuyển sang localStorage + khoá theo tài khoản
 let MEM = null;
 const lsKey = (uid) => `${CK}:${uid}`;
 export const isFresh = (c, key, now = Date.now()) => !!c && c.key === key && now - (c.errAt || c.at) < (c.errors?.length ? ERR_TTL : TTL);
@@ -55,7 +56,7 @@ const readAny = (uid) => {
   return null;
 };
 const writeCache = (v) => { MEM = v; try { localStorage.setItem(lsKey(v.uid), JSON.stringify(v)); } catch { /* đầy bộ nhớ → chỉ giữ trong RAM */ } };
-try { sessionStorage.removeItem("qws-report-v2"); } catch { /* bỏ bản cũ */ }
+try { sessionStorage.removeItem("qws-report-v2"); Object.keys(localStorage).filter((k) => k.startsWith("qws-report-v3")).forEach((k) => localStorage.removeItem(k)); } catch { /* bỏ bản cũ */ }
 
 async function pool(list, n, fn) {
   const out = new Array(list.length); let i = 0;
@@ -65,7 +66,7 @@ async function pool(list, n, fn) {
 
 // 12/12: nhóm kênh — lỗi nhóm nào thì lần sau CHỈ tải lại nhóm đó (trước tải lại cả Meta + Google + Fanpage)
 const GROUPS = { ads: "Quảng cáo", web: "Website", pages: "Fanpage" };
-async function loadAll(P, settings, adsResults, only = null) {
+async function loadAll(P, settings, adsResults, only = null, customers = []) {
   const errors = [], failed = [];
   const want = (g) => !only || only.includes(g);
   const fail = (g) => (e) => { errors.push(`${GROUPS[g]}: ${e.message}`); failed.push(g); return []; };
@@ -73,10 +74,18 @@ async function loadAll(P, settings, adsResults, only = null) {
     const { data, error } = await supabase.functions.invoke("qws-meta-ads", { body: { since: P.since, until: P.until, compare: true } });
     if (error || data?.error) throw new Error(error?.message || data.error);
     const accounts = (data.accounts || []).filter((a) => !a.error);
-    const diag = diagnose(accounts, { targets: settings.adsTargets || {}, adsResults: adsResults || [], since: P.since, until: P.until });
+    // 24/12: CÙNG THƯỚC với trang Quảng cáo — chỉ lấy tiền chạy tin nhắn chia cho tin nhắn (trước lấy cả tiền tiếp cận/video → "11279% mốc")
+    const metaIds = accounts.filter((a) => a.platform !== "google" && !String(a.id).startsWith("g")).map((a) => a.id);
+    const [goalRes, brandKpis] = await Promise.all([
+      import("./fbAds.js").then((m) => m.loadCampaignGoalsMany(metaIds).then((r) => Object.fromEntries(metaIds.map((id) => [id, r[id]?.v || m.peekCampaignGoals(id)])))).catch(() => ({})),
+      loadBrandKpis(),
+    ]);
+    const { list, goalBase } = withGoalBase(accounts, goalRes);
+    const targets = withBrandTargets(settings.adsTargets, accounts, brandKpis, (a) => adsCustomer(a, customers));
+    const diag = diagnose(list, { targets, adsResults: adsResults || [], since: P.since, until: P.until, goalBase });
     const v = new Map(diag.accounts.map((d) => [d.id, d]));
-    return accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust || null,
-      spend: a.totals?.spend || 0, results: a.totals?.results || 0, prevSpend: a.prev?.spend ?? null, prevResults: a.prev?.results ?? null,
+    return list.map((a) => ({ id: a.id, name: a.name, platform: a.platform || (String(a.id).startsWith("g") ? "google" : "meta"), group: a.group, cust: a.cust || null,
+      spend: a.totals?.spend || 0, results: a.totals?.results || 0, resSpend: a.goalSummary?.spend ?? a.totals?.spend ?? 0, resN: a.goalSummary?.results ?? a.totals?.results ?? 0, prevSpend: a.prev?.spend ?? null, prevResults: a.prev?.results ?? null,
       verdict: v.get(a.id)?.verdict || null }));
   })().catch(fail("ads"));
   const web = !want("web") ? null : (async () => {
@@ -187,7 +196,7 @@ export function peekReportData(uid) { return readAny(uid); }
 
 // Hook: số liệu thô các kênh (chỉ chủ). reload(true) = bỏ bộ nhớ, tải lại.
 export function useReportData(days = 30) {
-  const { isOwner, ownerId, settings = {}, adsResults } = useData();
+  const { isOwner, ownerId, settings = {}, adsResults, customerList } = useData();
   const P = useMemo(() => reportPeriod(days), [days]);
   const sig = useMemo(() => settingsSig(settings.adsTargets, adsResults), [settings.adsTargets, adsResults]);
   const key = reportKey(P, sig);
@@ -201,7 +210,7 @@ export function useReportData(days = 30) {
     setSt((s) => ({ data: s.data || c, loading: true }));
     // 12/12: bản cùng kỳ, còn trong 60 phút, chỉ vài nhóm lỗi → CHỈ tải lại nhóm lỗi, giữ nguyên số nhóm đã có
     const only = !force && c && c.key === key && c.failed?.length && Date.now() - c.at < TTL ? c.failed : null;
-    loadAll(P, settings, adsResults, only).then((d) => {
+    loadAll(P, settings, adsResults, only, customerList || []).then((d) => {
       // đang đóng / ẩn app mà có lỗi → bỏ lượt này (giữ bộ nhớ cũ), lần mở sau tải lại
       if (d.errors.length && isLeaving()) { setSt((s) => ({ ...s, loading: false })); return; }
       const old = readAny(uid);
@@ -218,7 +227,7 @@ export function useReportData(days = 30) {
 }
 
 // ---------- ghép theo thương hiệu ----------
-// Màu ô: g = đạt · w = cần theo dõi · b = dưới chỉ tiêu · n = không chạy / chưa có số
+// Màu ô: g = tốt · w = cần theo dõi · b = cần xử lý · n = không chạy / chưa có số (24/12: không gọi "chỉ tiêu" — chỉ tiêu là thứ anh đặt ở trang Thương hiệu)
 const ADS_TONE = { great: "g", good: "g", ok: "g", warn: "w", fatigue: "w", thin: "w", bad: "b", burn: "b", off: "n" };
 const WEB_TONE = { up: "g", flat: "g", warn: "w", down: "b", na: "n", live: "n", off: "n" };
 const worst = (tones) => (tones.includes("b") ? "b" : tones.includes("w") ? "w" : tones.includes("g") ? "g" : "n");
@@ -280,9 +289,12 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     const pages = (data?.pages || []).filter((p) => L.page[p.id] === c.id);
     const late = lateTasksFor(tasks, c, today).length;
 
-    const spend = sum(ads, "spend"), results = sum(ads, "results"), conv = ads.filter((a) => a.group !== "brand" && a.spend > 0);
+    const spend = sum(ads, "spend"), conv = ads.filter((a) => a.group !== "brand" && a.spend > 0);
+    // 24/12: chi phí/KQ chỉ tính tiền chạy tin nhắn, lead, chuyển đổi (bỏ tiền tiếp cận/video) — giống trang Quảng cáo
+    const rn = (a) => a.resN ?? a.results ?? 0, rs = (a) => a.resSpend ?? a.spend ?? 0;
+    const results = (conv.length ? conv : ads).reduce((t, a) => t + rn(a), 0), resSpend = (conv.length ? conv : ads).reduce((t, a) => t + rs(a), 0);
     const adsCell = !ads.length || !spend ? { v: ads.length ? "Không chạy" : null, t: "n" }
-      : { v: results ? `${formatShort(spend / results)}/KQ` : `${formatShort(spend)} · 0 KQ`, t: worst((conv.length ? conv : ads).map((a) => ADS_TONE[a.verdict?.key] || "w")), sub: `chi ${formatShort(spend)}` };
+      : { v: results ? `${formatShort(resSpend / results)}/KQ` : `${formatShort(spend)} · 0 KQ`, t: worst((conv.length ? conv : ads).map((a) => ADS_TONE[a.verdict?.key] || "w")), sub: `chi ${formatShort(spend)}` };
     const clicks = sumOrNull(webs, "clicks"), prevClicks = sumOrNull(webs, "prevClicks"), users = sumOrNull(webs, "users");
     const webCell = !webs.length ? { v: null, t: "n" } : { v: clicks != null ? `${clicks.toLocaleString("vi-VN")} click` : users != null ? `${users.toLocaleString("vi-VN")} người` : "—", t: worst(webs.map((s) => WEB_TONE[s.verdict] || "n")), d: pctChange(clicks, prevClicks) };
     const impr = sumOrNull(webs, "impressions"), prevImpr = sumOrNull(webs, "prevImpressions"), dImpr = pctChange(impr, prevImpr);
@@ -300,7 +312,7 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     if (fpCell.t === "b") { const rc = sumOrNull(pages, "reach"), prc = sumOrNull(pages, "prevReach"); fpCell.why = `tiếp cận giảm${pc(pctChange(rc, prc))}`; }
     const cells = { ads: adsCell, web: webCell, fp: fpCell, seo: seoCell };
     const score = Object.values(cells).reduce((a, x) => a + (x.t === "b" ? 3 : x.t === "w" ? 1 : 0), 0) + late;
-    const state = Object.values(cells).some((x) => x.t === "b") || late >= 3 ? "b" : score >= 2 ? "w" : "g";
+    const state = Object.values(cells).some((x) => x.t === "b") || late >= 3 ? "b" : score > 0 ? "w" : Object.values(cells).some((x) => x.t === "g") ? "g" : "n"; // 24/12: "tốt" = MỌI kênh có số đều xanh
     return { c, id: c.id, name: c.name, type: c.type || "remote", logo: c.logo, jobs, cps, revenue: cur.revenue, prevRevenue: prev.revenue, profit: cur.grossProfit, debt, late,
       ads, webs, pages, cells, rep: repCell, score, state, spend, results };
   });

@@ -34,10 +34,11 @@ export function periodRange(key) {
   const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
   if (key === "today") return { since: t, until: t };
   if (key === "yesterday") return { since: shiftIso(t, -1), until: shiftIso(t, -1) };
-  if (key === "7d") return { since: shiftIso(t, -6), until: t };
+  // 24/12: 7 / 30 ngày KẾT THÚC HÔM QUA (ngày chưa hết làm số lệch) — cùng cách tính với Trung tâm báo cáo, Tổng quan
+  if (key === "7d") return { since: shiftIso(t, -7), until: shiftIso(t, -1) };
   if (key === "month") return { since: ymd(new Date(d.getFullYear(), d.getMonth(), 1)), until: t };
   if (key === "lastmonth") return { since: ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), until: ymd(new Date(d.getFullYear(), d.getMonth(), 0)) };
-  return { since: shiftIso(t, -29), until: t }; // 30d
+  return { since: shiftIso(t, -30), until: shiftIso(t, -1) }; // 30d
 }
 export const makePeriod = (key) => ({ key, ...periodRange(key) });
 // Kỳ đã chọn nhớ CHUNG cho Quảng cáo / Website / Fanpage (1 khoá localStorage) — chọn ở đâu, mở module khác vẫn giữ
@@ -154,7 +155,7 @@ const freshItems = (site, sum, R, det) => [
 ].filter(Boolean);
 
 const CardMetric = ({ label, v, d }) => (
-  <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{v}</span>{d}</div></div>
+  <div className="min-w-0"><div className="truncate text-[10px] font-bold uppercase text-slate-400 sm:tracking-wide">{label}</div><div className="flex items-baseline gap-1"><span className="text-[15px] font-extrabold tabular-nums text-slate-800">{v}</span>{d}</div></div>
 );
 // 03/12: THẺ WEB KHÔNG CÒN LÀ 1 NÚT LỚN — trước cả thẻ là <button> nên không đặt được nút "Thử lại" (nút lồng nút) và chú thích
 // nguồn truy cập nằm lồng bên trong. Giờ: thẻ là <div>, tên web là nút "mở chi tiết" có lớp phủ ::after phủ kín thẻ
@@ -638,11 +639,11 @@ export function WebAnswer({ sites, get, tot, gscLast, R }) {
     return <AnswerCard eyebrow="Website · Search Console + GA4" title={title} desc={[ga, failed ? "Bấm Thử lại ở thẻ web bị lỗi." : ""].filter(Boolean).join(" — ") || undefined} />;
   }
   const d = (o) => pctChange(o.x.gsc.cur.clicks, o.x.gsc.prev.clicks);
-  const down = L.filter((o) => ["down", "warn"].includes(o.x.verdict?.key)).sort((a, b) => (d(a) ?? 0) - (d(b) ?? 0));
+  const down = L.filter((o) => ["down", "warn"].includes(o.x.verdict?.key) && d(o) != null && d(o) < 0).sort((a, b) => (d(a) ?? 0) - (d(b) ?? 0));
   const best = L.filter((o) => o.x.gsc.cur.clicks >= 20 && d(o) > 10).sort((a, b) => d(b) - d(a))[0];
   const dt = pctChange(tot.clicks, tot.pClicks);
-  const title = `${int(tot.clicks)} click Google${dt != null ? ` (${dt >= 0 ? "+" : "−"}${int(Math.abs(dt))}%)` : ""}, ${down.length ? `${down.length} web đang giảm` : "không web nào đi xuống"}`;
-  const desc = [down.slice(0, 2).map((o) => `${o.s.domain} ${int(d(o) ?? 0)}% click`).join(" · "), best && `Tăng tốt nhất: ${best.s.domain} +${int(d(best))}%`].filter(Boolean).join(" — ");
+  const title = `${int(tot.clicks)} click Google${dt != null ? ` (${dt >= 0 ? "+" : "−"}${int(Math.abs(dt))}%)` : ""}, ${down.length ? `${down.length} web đang giảm` : "không web nào giảm click"}`;
+  const desc = [down.slice(0, 2).map((o) => `${o.s.domain} −${int(Math.abs(d(o)))}% click`).join(" · "), best && `Tăng tốt nhất: ${best.s.domain} +${int(d(best))}%`].filter(Boolean).join(" — ");
   return <AnswerCard eyebrow={`Website · ${L.length} web có số${prog}`} title={title} desc={desc || "Các web giữ ổn định so với kỳ trước."} live={gscLast ? `Số Google tới ngày ${dm(gscLast)}` : "Số Google trễ ~2 ngày"} />;
 }
 
@@ -748,8 +749,8 @@ export default function Web() {
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
-          <span className="w-full text-[11px] text-slate-400 sm:w-auto">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
-          <button type="button" onClick={refresh} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> {anyBusy ? "Đang tải…" : "Làm mới"}</button>
+          <span className="min-w-0 flex-1 basis-40 text-[11px] leading-snug text-slate-400">{dm(R.since)}/{R.since.slice(2, 4)}{R.since !== R.until ? ` → ${dm(R.until)}/${R.until.slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{!R.gsc ? " · Search Console chưa có số (trễ ~2 ngày)" : ""}</span>
+          <button type="button" onClick={refresh} aria-busy={anyBusy || undefined} title="Tải lại số mới nhất (trang cũng tự làm mới mỗi 30 phút khi đang mở)" className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={anyBusy ? "animate-spin" : ""} aria-hidden="true" /> {anyBusy ? "Đang tải…" : "Làm mới"}</button>
         </div>
         {meta.conn && <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">Kết nối Google · đồng bộ lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? <span className="break-words text-rose-500"> · lỗi: {meta.conn.last_error}</span> : ""} <InfoTip label="Cách thêm web">Dùng kết nối Google của Văn phòng AI · đồng bộ danh sách web lúc {meta.conn.last_sync_at ? new Date(meta.conn.last_sync_at).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "—"}{meta.conn.last_error ? ` · lỗi: ${meta.conn.last_error}` : ""}. Chỉ hiện web/property đang <b>bật</b> bên Văn phòng AI. <b>Thêm web mới:</b> thêm email robot vào Search Console/GA4 của web đó → Văn phòng AI → Kết nối → Google → Làm mới → bật công tắc.</InfoTip></div>}
         {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" aria-hidden="true" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách web{raw ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}

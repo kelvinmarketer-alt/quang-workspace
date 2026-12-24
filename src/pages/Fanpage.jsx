@@ -440,8 +440,8 @@ export default function Fanpage() {
       <Card className="!p-3">
         <div className="flex flex-wrap items-center gap-2">
           <RangePicker value={days} onChange={setDays} />
-          <span className="w-full text-[11px] text-slate-400 sm:w-auto">{dm(R.cur[0])}/{R.cur[0].slice(2, 4)}{R.cur[0] !== R.cur[1] ? ` → ${dm(R.cur[1])}/${R.cur[1].slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{R.hasToday ? " · số hôm nay Facebook chốt sau nửa đêm" : ""}</span>
-          <button onClick={refresh} className="ml-auto flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
+          <span className="min-w-0 flex-1 basis-40 text-[11px] leading-snug text-slate-400">{dm(R.cur[0])}/{R.cur[0].slice(2, 4)}{R.cur[0] !== R.cur[1] ? ` → ${dm(R.cur[1])}/${R.cur[1].slice(2, 4)}` : ""} · so với {R.days} ngày liền trước{R.hasToday ? " · số hôm nay Facebook chốt sau nửa đêm" : ""}</span>
+          <button onClick={refresh} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[12px] font-bold text-white"><RefreshCw size={13} /> Làm mới</button>
         </div>
         <div className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">Kết nối Facebook · {meta.conns || 0} token BM{meta.offCount ? ` · ${meta.offCount} page đang tắt` : ""} <InfoTip label="Cách thêm page">Dùng kết nối Facebook của Văn phòng AI. Chỉ hiện page đang <b>bật</b> bên Văn phòng AI. <b>Thêm page mới:</b> gán page cho System User trong Business Manager → Văn phòng AI → Kết nối → Facebook → Làm mới → bật công tắc.</InfoTip></div>
         {err && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-600"><AlertTriangle size={14} className="shrink-0" /><span className="min-w-0 flex-1 break-words">Không tải được danh sách page{pages ? " (đang hiện danh sách lần trước)" : ""}: {err}</span><button type="button" onClick={refresh} className="min-h-7 shrink-0 rounded-lg bg-rose-600 px-3 py-1 text-[11.5px] font-bold text-white">Thử lại</button></div>}

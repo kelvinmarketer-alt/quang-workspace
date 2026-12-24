@@ -7,7 +7,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, 
 import { Delta, GOAL_COLS, Metric, RANK, Table, V_RANK, Warn, colsOf, dec, dm, int, lsSet, pct, vnd } from "./adsUtil.jsx";
 import { GOALS, judgeGoal } from "../../lib/adsGoals.js";
 import { agoVI, openSettingsSection } from "../../lib/adsTokenHealth.js";
-import { baselineOf, judge } from "../../lib/adsDiagnose.js";
+import { kpiLabel, baselineOf, judge } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort } from "../../lib/format.js";
 import { loadAccountAds, statusOf } from "../../lib/fbAds.js";
 import { useData } from "../../lib/store.jsx";
@@ -105,15 +105,15 @@ export function LiveAds({ a, since, until, goalBase }) {
   );
 }
 
-export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onRetryGoals }) {
+export function AccountCard({ a, since, until, onChanged, goalBase, goalErr, onRetryGoals, kpi: kpiIn }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState(a.platform === "google" ? "convs" : "live");
   const { settings = {}, setSettings, isOwner } = useData();
-  const kpi = (settings.adsTargets || {})[a.id];
+  const kpi = kpiIn || (settings.adsTargets || {})[a.id]; // 24/12: gồm cả chỉ tiêu đã duyệt của thương hiệu (lib/brandKpi)
   const bl = a.group === "conv" ? baselineOf(a, kpi) : null;
   // dòng con: KPI nếu có, không thì TB tài khoản kỳ này (xếp hạng trong tài khoản) — giống adsDiagnose
   const itemTarget = kpi?.cpr > 0 ? kpi.cpr : a.totals?.results >= 3 && a.totals.cpr ? a.totals.cpr : bl?.value;
-  const kpiBase = kpi?.cpr > 0 ? { value: kpi.cpr, label: "KPI bạn đặt" } : null;
+  const kpiBase = kpi?.cpr > 0 ? { value: kpi.cpr, label: kpiLabel(kpi) } : null;
   // Meta: mỗi dòng chấm theo MỤC TIÊU của nó (tiếp cận so với tiếp cận, tin nhắn so với tin nhắn…)
   const vrows = (list) => (list || []).map((x) => ({ ...x, _v: x.goal && goalBase ? judgeGoal(x, (x.goal === "msg" || x.goal === "lead") && kpiBase ? kpiBase : goalBase[x.goal]) : itemTarget ? judge(x, itemTarget) : null }));
   const goalCols = a.platform !== "google" && a.goalsLoaded ? [...GOAL_COLS, vCol] : null;

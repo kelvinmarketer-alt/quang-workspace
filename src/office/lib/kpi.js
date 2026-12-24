@@ -144,6 +144,8 @@ export function evalMetric(cat, R, M) {
     return { actual, pace, ratio, ok: true, st: ["Trong mức", "bg-emerald-100 text-emerald-700"] };
   }
   const ratio = Math.min(1, t / actual);
+  // 24/12: chi phí/KQ chấm CÙNG BẬC với trang Quảng cáo (lib/adsDiagnose: ≤110% mốc còn đạt, ≤150% hơi cao)
+  if (k.f === "money" && actual > t) return actual <= t * 1.1 ? { actual, pace, ratio, ok: true, st: ["Sát mức", "bg-emerald-100 text-emerald-700"] } : actual <= t * 1.5 ? { actual, pace, ratio, st: ["Hơi cao", "bg-amber-100 text-amber-800"] } : { actual, pace, ratio, st: ["Cao hơn mức", "bg-rose-100 text-rose-700"] };
   return actual <= t ? { actual, pace, ratio: 1, ok: true, st: ["Đạt", "bg-emerald-100 text-emerald-700"] } : actual <= t * 1.2 ? { actual, pace, ratio, st: ["Hơi cao", "bg-amber-100 text-amber-800"] } : { actual, pace, ratio, st: ["Cao hơn mức", "bg-rose-100 text-rose-700"] };
 }
 

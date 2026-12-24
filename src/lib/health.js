@@ -198,7 +198,10 @@ export function weightSeries(days, count = 60, nowMs = Date.now()) {
   return out;
 }
 // Xu hướng mỗi tuần (kg/tuần) từ đường trung bình: điểm mới nhất so với điểm cách đó ≥7 ngày
+// 24/12: cần ≥2 LẦN CÂN THẬT cách nhau ≥3 ngày, lần cuối trong 10 ngày gần đây — trước 1 lần cân cũng ra "0 kg mỗi tuần" rồi khuyên bớt ăn
 export function weightTrend(series) {
+  const real = series.map((x, i) => (x.kg ? i : -1)).filter((i) => i >= 0);
+  if (real.length < 2 || real[real.length - 1] - real[0] < 3 || series.length - 1 - real[real.length - 1] > 10) return null;
   const pts = series.filter((x) => x.avg != null);
   if (pts.length < 2) return null;
   const last = pts[pts.length - 1], li = series.indexOf(last);
@@ -208,7 +211,7 @@ export function weightTrend(series) {
 }
 // Nhận xét tốc độ đổi cân theo mục tiêu (lời thường)
 export function trendNote(perWeek, weightKg, goal) {
-  if (perWeek == null) return "Cân thêm vài ngày nữa để thấy xu hướng.";
+  if (perWeek == null) return "Cân thêm vài lần nữa (cách nhau vài ngày) để thấy đang tăng hay giảm.";
   const pct = weightKg ? (perWeek / weightKg) * 100 : 0;
   if (goal === "bulk") return perWeek < 0.05 ? "Cân chưa tăng: thêm khoảng 150–200 kcal mỗi ngày." : pct > 0.5 ? "Tăng hơi nhanh, dễ lên mỡ: bớt khoảng 150 kcal mỗi ngày." : "Tốc độ tăng vừa đẹp.";
   if (goal === "keep") return Math.abs(perWeek) <= 0.25 ? "Cân đang giữ ổn định." : perWeek > 0 ? "Cân đang nhích lên: bớt ăn vặt, nước ngọt." : "Cân đang giảm: ăn thêm một bữa phụ.";

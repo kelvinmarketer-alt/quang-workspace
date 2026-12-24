@@ -427,7 +427,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         </div>
         {isOwner && (
           <div className={`mt-3 grid gap-1.5 sm:gap-2 ${extra?.funding && !extra.funding.error ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
-            <HeadChip label="Spot" hint="bạn tự quản lý" value={fmtUsd(tot.spot)} />
+            <HeadChip label="Spot" hint="anh tự quản lý" value={fmtUsd(tot.spot)} />
             <HeadChip label="Earn" hint="gửi sinh lời" value={isV2 ? fmtUsd(tot.earn) : "—"} sub={!isV2 && bn ? "cần cập nhật hàm" : bn?.earnError && !bn?.earn ? "không đọc được" : null} />
             <HeadChip label="Futures" hint="ví bot giao dịch" value={fut ? fmtUsd(tot.fut) : "—"}
               sub={fut ? `chưa chốt ${fmtUsdSigned(fut.unrealized)}` : bn?.futuresError ? "không đọc được" : !isV2 && bn ? "cần cập nhật hàm" : null}
@@ -482,7 +482,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
           <Card className="!p-3 sm:!p-4 lg:col-span-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <div className="flex items-center gap-1 text-[13px] font-extrabold text-slate-800">Lãi/lỗ tách bạch <InfoTip>“So với đã nạp” (khung trên) = toàn bộ tài sản Binance (USDT, Earn, Futures, lãi đã chốt; quy VND theo tỉ giá hôm nay) trừ tiền VND đã nạp. Lãi/lỗ từng coin chỉ so giá hiện tại với giá vốn TB của chính coin đó. Biến động 24h = lãi/lỗ của lượng coin đang giữ trong 24 giờ qua.</InfoTip></div>
-              <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-600"><Bot size={12} className="shrink-0" /> Bot chỉ giao dịch bằng ví Futures · Spot bạn tự quản lý</span>
+              <span className="flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10.5px] font-bold text-indigo-600"><Bot size={12} className="shrink-0" /> Bot chỉ giao dịch bằng ví Futures · Spot anh tự quản lý</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <PnlTile label="Biến động 24h" value={tot.missing ? "…" : fmtUsdSigned(tot.d24)} tone={toneOf(tot.d24)}

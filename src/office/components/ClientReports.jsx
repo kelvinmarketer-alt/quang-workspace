@@ -24,7 +24,7 @@ export default function ClientReports({ clientId }) {
   };
   // Công bố chỉ từ khung đọc (đã thấy nội dung), hỏi lại lần nữa. Gỡ xuống: 1 chạm.
   const publish = async (r) => {
-    if (!(await ask(`Công bố "${r.title}" cho khách?\n\nKhách mở link báo cáo sẽ đọc được toàn bộ nội dung bạn vừa xem. Gỡ xuống lúc nào cũng được.`, { ok: "Công bố" }))) return;
+    if (!(await ask(`Công bố "${r.title}" cho khách?\n\nKhách mở link báo cáo sẽ đọc được toàn bộ nội dung anh vừa xem. Gỡ xuống lúc nào cũng được.`, { ok: "Công bố" }))) return;
     const x = chk(await supabase.from("office_client_reports").update({ published: true }).eq("id", r.id), "Đã công bố cho khách ✓");
     if (!x.error) setOpenId(null);
     load();

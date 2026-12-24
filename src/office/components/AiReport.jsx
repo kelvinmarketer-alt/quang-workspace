@@ -32,7 +32,7 @@ export default function AiPanel({ ai, channels = [], brandName }) {
     <div className="space-y-4">
       <section className="card space-y-4 p-4 print:hidden">
         <div className="flex items-center gap-2"><span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-50 text-indigo-600"><Sparkles size={18} /></span>
-          <div><h3 className="text-[15px] font-extrabold text-slate-900">Đánh giá AI theo yêu cầu</h3><div className="text-[12px] text-slate-500">AI đọc số thật của mọi kênh trong kỳ bạn chọn, so với kỳ trước và viết báo cáo phân tích · thường mất 1–3 phút</div></div></div>
+          <div><h3 className="text-[15px] font-extrabold text-slate-900">Đánh giá AI theo yêu cầu</h3><div className="text-[12px] text-slate-500">AI đọc số thật của mọi kênh trong kỳ anh chọn, so với kỳ trước và viết báo cáo phân tích · thường mất 1–3 phút</div></div></div>
         <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))]">{MODES.map(([k, l, d, I]) => (
           <button key={k} onClick={() => setF({ ...f, mode: k })} className={`rounded-2xl border-2 p-3 text-left transition ${f.mode === k ? "border-indigo-500 bg-indigo-50/60" : "border-slate-100 hover:border-slate-200"}`}>
             <div className="flex items-center gap-1.5 text-[13px] font-extrabold text-slate-800"><I size={15} className="text-indigo-500" />{l}</div><div className="mt-0.5 text-xs text-slate-500">{d}</div></button>))}</div>
@@ -55,7 +55,7 @@ export default function AiPanel({ ai, channels = [], brandName }) {
           <div className="text-xs text-slate-400">{dmy(x.date_from)} → {dmy(x.date_to)} · tạo {new Date(x.created_at).toLocaleDateString("vi-VN")}</div>
         </button>))}</div>}
 
-      {cur && (cur.status === "cho" || cur.status === "dang") && <div className="card flex items-center gap-3 p-6"><Loader2 size={22} className="animate-spin text-indigo-500" /><div><div className="font-extrabold text-slate-800">{cur.status === "cho" ? "Đang xếp hàng…" : "AI đang phân tích số liệu…"}</div><div className="text-sm text-slate-500">{MODE_L[cur.mode]} · {dmy(cur.date_from)} → {dmy(cur.date_to)} · {Date.now() - new Date(cur.created_at) > 5 * 60_000 ? "hệ thống đang bận nên lâu hơn bình thường. Bạn có thể quay lại sau, đánh giá sẽ nằm ở đây khi xong." : "trang tự cập nhật khi xong (1–3 phút)"}</div></div></div>}
+      {cur && (cur.status === "cho" || cur.status === "dang") && <div className="card flex items-center gap-3 p-6"><Loader2 size={22} className="animate-spin text-indigo-500" /><div><div className="font-extrabold text-slate-800">{cur.status === "cho" ? "Đang xếp hàng…" : "AI đang phân tích số liệu…"}</div><div className="text-sm text-slate-500">{MODE_L[cur.mode]} · {dmy(cur.date_from)} → {dmy(cur.date_to)} · {Date.now() - new Date(cur.created_at) > 5 * 60_000 ? "hệ thống đang bận nên lâu hơn bình thường. Anh có thể quay lại sau, đánh giá sẽ nằm ở đây khi xong." : "trang tự cập nhật khi xong (1–3 phút)"}</div></div></div>}
       {cur?.status === "loi" && <div className="card p-5 text-sm text-rose-700">Chưa phân tích được lần này — hãy thử lại sau ít phút.{ai.manage && cur.error ? <div className="mt-1 text-xs text-slate-400">{cur.error}</div> : null}</div>}
       {cur?.status === "xong" && cur.result && <>
         {ai.manage && <div className="flex flex-wrap gap-2 print:hidden">
