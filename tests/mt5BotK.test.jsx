@@ -77,6 +77,16 @@ describe("EA MT5 — Bot K", () => {
   });
 });
 
+describe("hệ số lãi Bot Forex (24/12)", () => {
+  it("tính theo tiền: tổng tiền lãi thì > 1 dù tổng R âm", async () => {
+    localStorage.clear();
+    const R = (await import("../src/components/coinbot/ForexResults.jsx")).default;
+    const t = (id, pnl, r) => ({ id, coin: "XAUUSD", side: 1, setup: "K", entry: 1, exit: 1, qty: 1, pnl, r, entryAt: Date.now() - 7200e3, exitAt: Date.now() - id * 1000, status: "done", how: "" });
+    await act(async () => { render(<R mine={[t(1, 30, 0.5), t(2, -10, -1)]} old={[]} botName="K" balance={1020} equity={[]} srcOf={(x) => ({ k: x.coin, l: x.coin })} rate={26000} pairs={null} nPairs={1} compare={null} />); });
+    expect(screen.getByText("3,00")).toBeTruthy();
+  });
+});
+
 describe("giờ lệnh MT5 (24/12)", () => {
   it("giờ máy chủ sàn (New York + 7) → UTC: mùa đông trừ 2 giờ, mùa hè trừ 3 giờ", async () => {
     const { srvToUtc, howVi } = await import("../src/lib/mt5Bot.js");

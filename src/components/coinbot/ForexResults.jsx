@@ -43,7 +43,9 @@ export default function ForexResults({ mine, old, botName, balance, equity, srcO
   const reset = () => { setSym("all"); setMon("all"); setFilter("all"); setShowN(60); };
   const last = mine.reduce((a, t) => (t.exitAt && (!a || t.exitAt > a) ? t.exitAt : a), 0);
   const mineClosed = mine.filter((t) => t.exitAt != null), minePnl = mineClosed.reduce((s, t) => s + (t.pnl || 0), 0), mineWin = mineClosed.filter((t) => outcomeOf(t) === 1).length;
-  const pf = S.pf == null ? "—" : S.pf === Infinity ? "∞" : fmtNum(S.pf, 2);
+  // Hệ số lãi tính theo TIỀN (liveSummary tính theo R → các bot trước rủi ro mỗi lệnh khác nhau, ra <1 dù tổng tiền lãi)
+  const gain = closed.reduce((s, t) => s + Math.max(0, t.pnl || 0), 0), lost = closed.reduce((s, t) => s - Math.min(0, t.pnl || 0), 0);
+  const pfV = lost ? gain / lost : gain ? Infinity : null, pf = pfV == null ? "—" : pfV === Infinity ? "∞" : fmtNum(pfV, 2);
   const exportCsv = () => downloadCSV(`lich-su-bot-forex-${new Date().toISOString().slice(0, 10)}`, [
     ["Mở lúc", "Đóng lúc", "Mã", "Hướng", "Kiểu lệnh", "Giá vào", "Giá ra", "Cắt lỗ", "Lot", "Rủi ro $", "R", "Lãi/lỗ $", "Kết thúc", "Mã lệnh"],
     ...shown.map((t) => [isoVN(t.entryAt), isoVN(t.exitAt), t.coin, t.side === 1 ? "MUA" : "BÁN", t.setup, String(t.entry ?? ""), String(t.exit ?? ""), String(t.sl ?? ""), String(t.qty ?? ""), t.riskUsd, t.r, t.pnl, howVi(t.how, t.pnl), t.id]),
@@ -69,7 +71,7 @@ export default function ForexResults({ mine, old, botName, balance, equity, srcO
             <Num label="Lãi / lỗ tổng" v={fmtUsdSigned(S.total)} sub={`TB ${fmtUsdSigned(S.expUsd)}/lệnh`} t={tone(S.total)} />
             <Num label="Tỉ lệ thắng" v={fmtPct(S.winRate)} sub={`${S.wins} thắng · ${S.losses} thua · ${S.bes} hoà`} />
             <Num label={<Term k="avgR" />} v={fmtR(S.avgR)} sub="đã trừ phí" t={tone(S.avgR)} />
-            <Num label={<Term k="pf" />} v={pf} sub=">1 là có lãi" t={S.pf == null ? undefined : S.pf >= 1 ? "text-emerald-600" : "text-rose-600"} />
+            <Num label={<Term k="pf" />} v={pf} sub=">1 là có lãi" t={pfV == null ? undefined : pfV >= 1 ? "text-emerald-600" : "text-rose-600"} />
             <Num label="Sụt vốn lớn nhất" v={fmtUsd(S.maxDDUsd ? -S.maxDDUsd : 0)} sub={S.maxDDPct != null ? `${fmtPct(S.maxDDPct)} vốn, tính theo lệnh đã đóng` : "tính theo lệnh đã đóng"} t={S.maxDDPct > 20 ? "text-rose-600" : undefined} />
             <Num label="Chuỗi thua dài nhất" v={S.worstStreak} sub={`thắng liền nhiều nhất ${S.bestStreak}`} />
             <Num label="Số lệnh" v={closed.length} sub={S.first ? `từ ${dt(S.first)}` : null} />

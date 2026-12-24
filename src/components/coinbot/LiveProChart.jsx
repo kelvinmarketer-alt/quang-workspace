@@ -89,6 +89,12 @@ export default function LiveProChart({ coin, baseTf = "4h", trades = NONE, pendi
     const off = onResume(() => { if (activeRef.current) load(true); });
     return () => { clearInterval(t); off(); };
   }, [coin, tf, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // MT5: mã mới thêm (vd DE40) cầu nối cần ~30–60 giây mới có nến → tự thử lại 10 giây/lần tới khi có
+  useEffect(() => {
+    if (!fx || !err || !active) return undefined;
+    const t = setInterval(() => { if (!document.hidden) load(true); }, 10000);
+    return () => clearInterval(t);
+  }, [fx, err, active, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const onBar = (bar) => setData((d) => (d.key === keyRef.current ? { ...d, c: mergeBar(d.c, bar) } : d));
   useLiveKline(coin, TF[tf].api, data.market, !fx && active && data.key === key && !!data.market, onBar);
   useMt5Live(coin, TF[tf].api, fx && active && data.key === key, onBar);
