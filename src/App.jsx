@@ -33,7 +33,7 @@ import { useData } from "./lib/store.jsx";
 import { ROUTE_FEATURE } from "./lib/permissions.js";
 
 export const NotFound = ({ to = "/" }) => (
-  <div className="card mx-auto mt-6 max-w-md text-center">
+  <div className="mx-auto max-w-md px-4 py-20 text-center">
     <h1 className="text-lg font-extrabold text-slate-900">Không có trang này</h1>
     <p className="mt-1 text-sm text-slate-500">Địa chỉ gõ sai hoặc link đã cũ.</p>
     <Link to={to} replace className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white">Về trang chính</Link>
