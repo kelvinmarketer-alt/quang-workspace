@@ -497,15 +497,9 @@ async function memberScopeOf(db, ownerId, mem) {
 function admin() {
   return createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
 }
-async function ownerUserId() {
-  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
-  if (!owner) return void 0;
-  const { data } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
-  return data?.users?.find((u) => (u.email || "").toLowerCase() === owner)?.id;
-}
 async function shownNames(meta) {
   try {
-    const uid = await ownerUserId();
+    const uid = await ownerUidOf();
     if (!uid) return (a) => a;
     const [{ data: w }, { data: g }] = await Promise.all([
       admin().from("qws_workspaces").select("customers:data->customerList").eq("user_id", uid).maybeSingle(),
@@ -533,7 +527,7 @@ ${body}`, disable_web_page_preview: true })
     if (r && r.ok) sent.push("telegram");
   }
   try {
-    const user_id = await ownerUserId();
+    const user_id = await ownerUidOf() || void 0;
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/qws-send-push", {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") },

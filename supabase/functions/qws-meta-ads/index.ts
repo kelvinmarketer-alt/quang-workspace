@@ -205,16 +205,10 @@ async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope>
 function admin() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
-async function ownerUserId(): Promise<string | undefined> {
-  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
-  if (!owner) return undefined;
-  const { data } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
-  return data?.users?.find((u: any) => (u.email || "").toLowerCase() === owner)?.id;
-}
 // 25/12: thông báo ghi TÊN KHÁCH như trong app (vd tên công ty cũ trên Google → tên thương hiệu đang dùng). Không đọc được danh sách khách → giữ tên gốc, vẫn báo.
 async function shownNames(meta: any[]): Promise<(a: any) => any> {
   try {
-    const uid = await ownerUserId();
+    const uid = await ownerUidOf();
     if (!uid) return (a) => a;
     const [{ data: w }, { data: g }] = await Promise.all([
       admin().from("qws_workspaces").select("customers:data->customerList").eq("user_id", uid).maybeSingle(),
@@ -237,7 +231,7 @@ async function notify(title: string, lines: string[]) {
     if (r && r.ok) sent.push("telegram");
   }
   try {
-    const user_id = await ownerUserId();
+    const user_id = (await ownerUidOf()) || undefined;
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/qws-send-push", {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") },
