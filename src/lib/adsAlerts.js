@@ -17,7 +17,7 @@ export const alertName = (text) => { const i = String(text || "").indexOf(":"); 
 
 const hm = (ts) => new Date(Date.parse(ts) + 7 * 3600000).toISOString().slice(11, 16);
 // 25/12: số dư Google về mỗi giờ → ghi giờ của số; thẻ vừa trả Google sau lần đó → nói rõ là đang chờ số mới
-export const moneyNote = (x) => (x?.topup ? `Thẻ vừa trả Google ${formatShort(x.topup.amount)} lúc ${hm(x.topup.at)}, chờ số mới` : (x?.syncAt || x?.at) ? `Số lúc ${hm(x.syncAt || x.at)}` : "");
+export const moneyNote = (x) => (x?.topup ? `Thẻ vừa trả Google ${formatShort(x.topup.amount).replace(" ", "\u00a0")} lúc\u00a0${hm(x.topup.at)}, chờ số mới` : (x?.syncAt || x?.at) ? `Số lúc ${hm(x.syncAt || x.at)}` : "");
 // Dòng "hết tiền quảng cáo" đầu trang chủ: { out: [tên], soon: [tên], at: giờ số cũ nhất, topup } — null khi không có
 export function moneyAlerts(list, rename = (t) => t, now = Date.now()) {
   const out = [], soon = [], accs = new Set(); let at = null, topup = null;

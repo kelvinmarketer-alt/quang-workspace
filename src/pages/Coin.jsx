@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { Wallet, Loader2, Bot, LayoutDashboard, ShieldCheck, Cpu } from "lucide-react";
+import { Wallet, Loader2, Bot, LayoutDashboard, ShieldCheck, Cpu, ChevronDown } from "lucide-react";
 import { useData } from "../lib/store.jsx";
 import { useOwnerUi } from "../lib/ownerUi.js";
 import { fmtNum } from "../lib/format.js";
@@ -51,8 +51,8 @@ function RiskRules({ live = false }) {
   ];
   return (
     // 09/12 (đợt 2): khung vàng luôn mở → gập sẵn, màu trung tính (không phải cảnh báo). Tab Bot thật đã có "Luật & phiên bản" nên không hiện khung này.
-    <details className="group rounded-none border border-slate-100 bg-white p-3 sm:rounded-2xl sm:p-4">
-      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wide text-slate-500 [&::-webkit-details-marker]:hidden"><span className="group-open:rotate-90">▸</span><ShieldCheck size={15} /> Quy tắc quản trị rủi ro & bảo vệ vốn (bot v{c.cfgVer}){live && <span className="normal-case tracking-normal font-bold text-slate-400">· {bot ? (diff ? "bot thật đang đặt riêng, khác Demo" : "bot thật đang dùng") : "đang đọc bot…"}</span>}</summary>
+    <details className="group rounded-2xl border border-slate-100 bg-white p-3 sm:p-4">
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-[12px] font-extrabold uppercase tracking-wide text-slate-500 [&::-webkit-details-marker]:hidden"><ShieldCheck size={16} className="shrink-0" /><span className="min-w-0 flex-1">Quy tắc quản trị rủi ro & bảo vệ vốn (bot v{c.cfgVer}){live && <span className="normal-case tracking-normal font-bold text-slate-400">· {bot ? (diff ? "bot thật đang đặt riêng, khác Demo" : "bot thật đang dùng") : "đang đọc bot…"}</span>}</span><ChevronDown size={18} className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" /></summary>
       <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         {rules.map(([k, v]) => <div key={k} className="rounded-lg bg-slate-50 px-2.5 py-1.5"><div className="text-[10.5px] font-bold uppercase text-slate-400">{k}</div><div className="text-[12.5px] font-extrabold text-slate-800">{v}</div></div>)}
       </div>

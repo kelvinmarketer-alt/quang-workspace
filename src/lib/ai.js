@@ -236,7 +236,8 @@ export function imageToDataUrl(file, maxDim = 1280, quality = 0.82) {
           height = Math.max(1, Math.round(height * scale));
           const c = document.createElement("canvas");
           c.width = width; c.height = height;
-          c.getContext("2d").drawImage(img, 0, 0, width, height);
+          const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, width, height); // ảnh nền trong suốt → nền trắng (JPEG mặc định ra nền đen)
+          g.drawImage(img, 0, 0, width, height);
           resolve(c.toDataURL("image/jpeg", quality));
         } catch (e) { resolve(r.result); } // lỗi canvas → dùng ảnh gốc
       };

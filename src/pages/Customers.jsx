@@ -71,7 +71,7 @@ function CustomerModal({ initial, onClose, onSave }) {
         {/* Logo */}
         <div className="mb-4 flex items-center gap-3">
           <button type="button" onClick={() => logoRef.current?.click()} className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 text-slate-400 hover:border-indigo-300">
-            {f.logo ? <img src={f.logo} alt="logo" className="h-full w-full object-cover" /> : <ImagePlus size={22} />}
+            {f.logo ? <img src={f.logo} alt="logo" className="h-full w-full object-contain" /> : <ImagePlus size={22} />}
           </button>
           <div className="text-sm">
             <button type="button" onClick={() => logoRef.current?.click()} className="font-bold text-indigo-600">{f.logo ? "Đổi logo" : "Thêm logo"}</button>
@@ -338,7 +338,7 @@ export default function Customers() {
                   <button onClick={() => toggleExp(c.id)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3">
                     <ChevronDown size={18} className={`shrink-0 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
                     {c.logo ? (
-                      <img src={c.logo} alt="" className={`h-10 w-10 shrink-0 rounded-2xl object-cover ${!c.active ? "grayscale" : ""}`} />
+                      <img src={c.logo} alt="" className={`h-10 w-10 shrink-0 rounded-2xl bg-black object-contain ${!c.active ? "grayscale" : ""}`} />
                     ) : (
                       <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br ${!c.active ? "from-slate-400 to-slate-500" : AVA[i % AVA.length]} text-sm font-extrabold text-white`}>{c.name.slice(0, 2).toUpperCase()}</div>
                     )}

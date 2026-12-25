@@ -73,7 +73,7 @@ describe("vừa nạp Google mà số dư chưa về", () => {
     const x = { ...found[0], sent_at: iso(now), active: true, syncAt: "2026-12-25T02:16:00Z", topup: null };
     expect(moneyNote(moneyAlerts([x], undefined, now))).toBe("Số lúc 09:16");
     const y = moneyAlerts([{ ...x, topup: { at: "2026-12-25T02:21:00Z", amount: 2000000 } }], undefined, now);
-    expect(moneyNote(y)).toMatch(/^Thẻ vừa trả Google 2 tr lúc 09:21, chờ số mới$/);
+    expect(moneyNote(y).replace(/\u00a0/g, " ")).toMatch(/^Thẻ vừa trả Google 2 tr lúc 09:21, chờ số mới$/);
   });
 });
 

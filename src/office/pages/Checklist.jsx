@@ -70,7 +70,7 @@ export default function Checklist() {
               </div>
             </button>); })}</div>
         {!live.length && <div className="card p-6 text-center text-sm text-slate-500">Chưa dự án nào có checklist tháng này. Vào <Link to="/thuong-hieu" className="font-bold text-indigo-600">Dự án</Link> → thương hiệu → đặt chỉ tiêu theo kênh (hoặc nối Sheet kế hoạch) để máy tạo checklist.</div>}
-        {empty.length > 0 && <div className="text-[12px] text-slate-500">Chưa có checklist: {empty.map(({ b }, k) => <span key={b.id}>{k > 0 && " · "}<Link to={`/thuong-hieu/${b.id}`} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center px-1 font-semibold text-slate-600 hover:text-indigo-600 md:min-h-[36px] md:min-w-0">{b.name}</Link></span>)} <span className="text-slate-400">— bấm để đặt chỉ tiêu</span></div>}
+        {empty.length > 0 && <div className="text-[12px] text-slate-500"><div>Chưa có checklist <span className="text-slate-400">— bấm để đặt chỉ tiêu</span></div><div className="flex flex-wrap gap-x-2">{empty.map(({ b }) => <Link key={b.id} to={`/thuong-hieu/${b.id}`} className="inline-flex min-h-[44px] min-w-[44px] items-center pr-2 font-semibold text-slate-600 hover:text-indigo-600 md:min-h-[36px] md:min-w-0">{b.name}</Link>)}</div></div>}
       </>}
       </>}
     </div>
