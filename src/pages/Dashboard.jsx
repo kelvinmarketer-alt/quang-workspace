@@ -378,7 +378,7 @@ function useAdsAlerts(isOwner, uid) {
     let on = true;
     setAlertErr(false);
     setAlerts(peekAlerts(uid)); // 03/12: đổi tài khoản → không giữ danh sách của người trước
-    if (!tries && alertsFresh(uid)) return undefined; // 12/12: vừa tải < 5 phút → dùng luôn, không gọi máy chủ (mỗi lần 4–5 giây)
+    if (!tries && alertsFresh(uid)) return undefined; // 12/12: vừa tải < 1 phút → dùng luôn, không gọi máy chủ
     // 02/12: tải lỗi → báo lỗi + nút Thử lại (trước lỗi bị nuốt thành "Không có cảnh báo")
     supabase.functions.invoke("qws-meta-ads", { body: { mode: "alerts_list" } })
       .then(({ data, error }) => { if (error || data?.error) throw new Error(error?.message || data.error); return data?.alerts || []; })

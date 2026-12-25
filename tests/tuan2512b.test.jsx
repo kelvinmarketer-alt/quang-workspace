@@ -8,12 +8,14 @@ import { fmtQty, fmtQtyShort } from "../src/lib/format.js";
 afterEach(() => { vi.useRealTimers(); localStorage.clear(); clearPageCache(); });
 
 describe("cảnh báo ở trang chủ", () => {
-  it("máy chủ vừa soát lượt mới → danh sách cũ hết hạn ngay, không đợi đủ 5 phút", () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-25T09:44:50+07:00"));
+  it("máy chủ vừa soát lượt mới → danh sách cũ hết hạn ngay, không đợi đủ hạn", () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-25T09:45:40+07:00"));
     rememberAlerts("u1", [{ key: "a" }]);
     expect(alertsAt("u1")).toBe(Date.now());
-    expect(alertsFresh("u1", Date.parse("2026-12-25T09:45:30+07:00"))).toBe(true); // lượt 9:45 còn đang chạy
+    expect(alertsFresh("u1", Date.parse("2026-12-25T09:45:55+07:00"))).toBe(true); // lượt 9:45 còn đang chạy
     expect(alertsFresh("u1", Date.parse("2026-12-25T09:46:10+07:00"))).toBe(false);
+    rememberAlerts("u1", [{ key: "b" }]); // 9:45:40
+    expect(alertsFresh("u1", Date.now() + 61000)).toBe(false); // quá 1 phút → lấy lại, khớp trang Quảng cáo
     expect(peekAlerts("u1")).toHaveLength(1); // vẫn hiện bản cũ trong lúc lấy
   });
 });

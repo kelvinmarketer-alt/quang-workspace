@@ -171,7 +171,7 @@ const dropAlertStore = () => { try { Object.keys(localStorage).filter((k) => k.s
 // của cả tab: đăng xuất rồi đăng nhập tài khoản khác vẫn thấy cảnh báo của người trước cho tới khi tải xong.
 let ALERTS = null; // { uid, list }
 // 12/12: nhớ thêm vào máy (localStorage) theo tài khoản → mở lại app hiện ngay, không chờ 4–5 giây; < 5 phút thì không tải lại
-const ALERT_TTL = 5 * 60000;
+const ALERT_TTL = 60000; // 25/12: 5 phút → 1 phút (vẫn hiện bản cũ ngay, số mới về thì thay) — trước trang chủ chậm hơn trang Quảng cáo tới 5 phút
 const readAlerts = (uid) => {
   if (!uid) return null;
   if (ALERTS && ALERTS.uid === uid) return ALERTS;
