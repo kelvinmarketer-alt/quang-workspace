@@ -275,3 +275,16 @@ export const inScopeAcc = (scope, a) =>
 // Mức quyền Quảng cáo của thành viên: access.ads (mới) hoặc perms[] có "ads" (cũ, = "edit" như bản trước)
 export const adsAccessOf = (mem) => (mem ? (mem.access?.ads ?? ((mem.perms || []).includes("ads") ? "edit" : "none")) : "none");
 export const READ_MODES = ["report", "alerts_list", "balance_list"];
+
+// ===== 25/12: TÊN HIỆN trong thông báo đẩy + tin Telegram — cùng luật với app (src/lib/adsNames.js): lấy tên khách thay cho tên đặt trên
+// Facebook / Google; khách có nhiều tài khoản thì thêm phần riêng phía sau. tests/adsNamesServer.test.js so 2 bên phải ra y hệt.
+export function displayNames(accounts, customers) { // → { mã tài khoản: tên hiện }
+  const list = (customers || []).filter((c) => c && c.id && c.name), byId = Object.fromEntries(list.map((c) => [c.id, c.name])), owner = {}, n = {}, out = {};
+  const guess = (name) => { const a = squash(name); return a.length < 3 ? null : list.find((c) => { const b = squash(c.name); return b.length >= 3 && (a.includes(b) || b.includes(a)); })?.id || null; };
+  for (const a of accounts || []) { const c = a.cust === "none" ? null : a.cust || guess(a.name); if (c && byId[c]) { owner[a.id] = c; n[c] = (n[c] || 0) + 1; } }
+  for (const a of accounts || []) {
+    const c = owner[a.id], raw = String(a.name || ""), i = raw.lastIndexOf(" · ");
+    out[a.id] = !c ? a.name : n[c] > 1 ? `${byId[c]} · ${i > 0 ? raw.slice(i + 3) : raw}` : byId[c];
+  }
+  return out;
+}

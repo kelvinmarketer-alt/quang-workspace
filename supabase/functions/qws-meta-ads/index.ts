@@ -14,7 +14,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 // 03/12: logic thuần (chỉ số, dựng bộ số TK, Graph batch, phạm vi) ở ./logic.js — kiểm thử tự động; deploy nhớ gửi KÈM file này
-import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
+import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, displayNames, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -205,6 +205,26 @@ async function memberScopeOf(db: any, ownerId: string, mem: any): Promise<Scope>
 function admin() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
+async function ownerUserId(): Promise<string | undefined> {
+  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (!owner) return undefined;
+  const { data } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
+  return data?.users?.find((u: any) => (u.email || "").toLowerCase() === owner)?.id;
+}
+// 25/12: thông báo ghi TÊN KHÁCH như trong app (vd tên công ty cũ trên Google → tên thương hiệu đang dùng). Không đọc được danh sách khách → giữ tên gốc, vẫn báo.
+async function shownNames(meta: any[]): Promise<(a: any) => any> {
+  try {
+    const uid = await ownerUserId();
+    if (!uid) return (a) => a;
+    const [{ data: w }, { data: g }] = await Promise.all([
+      admin().from("qws_workspaces").select("customers:data->customerList").eq("user_id", uid).maybeSingle(),
+      admin().from("qws_gads_accounts").select("customer_id,name,qws_customer_id").eq("active", true),
+    ]);
+    const goo = (g || []).map((x: any) => ({ id: "g" + x.customer_id, name: x.name, cust: x.qws_customer_id || null }));
+    const m: Record<string, string> = displayNames([...meta, ...goo], Array.isArray(w?.customers) ? w.customers : []);
+    return (a) => ({ ...a, name: m[a.id] || a.name });
+  } catch (_) { return (a) => a; }
+}
 async function notify(title: string, lines: string[]) {
   const body = lines.join("\n");
   const sent: string[] = [];
@@ -217,13 +237,7 @@ async function notify(title: string, lines: string[]) {
     if (r && r.ok) sent.push("telegram");
   }
   try {
-    const supa = admin();
-    const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
-    let user_id: string | undefined;
-    if (owner) {
-      const { data } = await supa.auth.admin.listUsers({ page: 1, perPage: 200 });
-      user_id = data?.users?.find((u: any) => (u.email || "").toLowerCase() === owner)?.id;
-    }
+    const user_id = await ownerUserId();
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/qws-send-push", {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") },
@@ -335,7 +349,7 @@ async function phoneAlerts(found: { key: string; text: string }[], ACCOUNTS: any
 }
 
 async function watch() {
-  const ACCOUNTS = await loadAccounts();
+  const raw = await loadAccounts(), shown = await shownNames(raw), ACCOUNTS = raw.map(shown);
   const today = isoOf(vnNow());
   const from = addDays(today, -7), to = addDays(today, -1);
   const [now, base] = await Promise.all([
@@ -387,7 +401,7 @@ async function watch() {
     lowBalance(found, today, acc.id, acc.name, bal);
   }
   // Google: số trong bảng (script đẩy mỗi giờ)
-  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true), gadsReport(from, to, null, true)]);
+  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true).then((l: any[]) => l.map(shown)), gadsReport(from, to, null, true)]);
   const hourVN = vnNow().getUTCHours();
   gNow.forEach((a: any, i: number) => {
     const t = a.totals, b = gBase[i]?.totals, k = (type: string) => `${today}|${a.id}|${type}`;
@@ -412,13 +426,13 @@ async function watch() {
 }
 
 async function daily() {
-  const ACCOUNTS = await loadAccounts();
+  const raw = await loadAccounts(), shown = await shownNames(raw), ACCOUNTS = raw.map(shown);
   const y = addDays(isoOf(vnNow()), -1);
   const [day, week] = await Promise.all([
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, y, y, null, true))),
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, addDays(y, -6), y, null, true))),
   ]);
-  const gDay = await gadsReport(y, y, null, true);
+  const gDay = (await gadsReport(y, y, null, true)).map(shown);
   // 22/12: giá mỗi tin nhắn / mỗi lead chỉ lấy tiền của chiến dịch đúng loại (trước lấy TỔNG chi của tài khoản chia cho cả 2 loại)
   const split = await Promise.all(ACCOUNTS.map(async (a: any) => {
     if (a.group !== "conv") return null;

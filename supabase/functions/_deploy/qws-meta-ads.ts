@@ -310,6 +310,28 @@ var inScope = (scope, text, ref) => !scope || ref != null && scope.refs.has(Stri
 var inScopeAcc = (scope, a) => !scope || (a.cust ? scope.custs.has(String(a.cust)) : inScope(scope, `${a.brand || ""} ${a.name || ""}`, a.platform === "google" || a.cid ? a.cid : a.id));
 var adsAccessOf = (mem) => mem ? mem.access?.ads ?? ((mem.perms || []).includes("ads") ? "edit" : "none") : "none";
 var READ_MODES = ["report", "alerts_list", "balance_list"];
+function displayNames(accounts, customers) {
+  const list = (customers || []).filter((c) => c && c.id && c.name), byId = Object.fromEntries(list.map((c) => [c.id, c.name])), owner = {}, n = {}, out = {};
+  const guess = (name) => {
+    const a = squash(name);
+    return a.length < 3 ? null : list.find((c) => {
+      const b = squash(c.name);
+      return b.length >= 3 && (a.includes(b) || b.includes(a));
+    })?.id || null;
+  };
+  for (const a of accounts || []) {
+    const c = a.cust === "none" ? null : a.cust || guess(a.name);
+    if (c && byId[c]) {
+      owner[a.id] = c;
+      n[c] = (n[c] || 0) + 1;
+    }
+  }
+  for (const a of accounts || []) {
+    const c = owner[a.id], raw = String(a.name || ""), i = raw.lastIndexOf(" \xB7 ");
+    out[a.id] = !c ? a.name : n[c] > 1 ? `${byId[c]} \xB7 ${i > 0 ? raw.slice(i + 3) : raw}` : byId[c];
+  }
+  return out;
+}
 
 // supabase/functions/qws-meta-ads/index.ts
 var cors = {
@@ -475,6 +497,27 @@ async function memberScopeOf(db, ownerId, mem) {
 function admin() {
   return createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
 }
+async function ownerUserId() {
+  const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
+  if (!owner) return void 0;
+  const { data } = await admin().auth.admin.listUsers({ page: 1, perPage: 200 });
+  return data?.users?.find((u) => (u.email || "").toLowerCase() === owner)?.id;
+}
+async function shownNames(meta) {
+  try {
+    const uid = await ownerUserId();
+    if (!uid) return (a) => a;
+    const [{ data: w }, { data: g }] = await Promise.all([
+      admin().from("qws_workspaces").select("customers:data->customerList").eq("user_id", uid).maybeSingle(),
+      admin().from("qws_gads_accounts").select("customer_id,name,qws_customer_id").eq("active", true)
+    ]);
+    const goo = (g || []).map((x) => ({ id: "g" + x.customer_id, name: x.name, cust: x.qws_customer_id || null }));
+    const m = displayNames([...meta, ...goo], Array.isArray(w?.customers) ? w.customers : []);
+    return (a) => ({ ...a, name: m[a.id] || a.name });
+  } catch (_) {
+    return (a) => a;
+  }
+}
 async function notify(title, lines) {
   const body = lines.join("\n");
   const sent = [];
@@ -490,13 +533,7 @@ ${body}`, disable_web_page_preview: true })
     if (r && r.ok) sent.push("telegram");
   }
   try {
-    const supa = admin();
-    const owner = (Deno.env.get("OWNER_EMAIL") || "").toLowerCase();
-    let user_id;
-    if (owner) {
-      const { data } = await supa.auth.admin.listUsers({ page: 1, perPage: 200 });
-      user_id = data?.users?.find((u) => (u.email || "").toLowerCase() === owner)?.id;
-    }
+    const user_id = await ownerUserId();
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/qws-send-push", {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") },
@@ -600,7 +637,7 @@ async function phoneAlerts(found, ACCOUNTS, today) {
   }));
 }
 async function watch() {
-  const ACCOUNTS = await loadAccounts();
+  const raw = await loadAccounts(), shown = await shownNames(raw), ACCOUNTS = raw.map(shown);
   const today = isoOf2(vnNow());
   const from = addDays(today, -7), to = addDays(today, -1);
   const [now, base] = await Promise.all([
@@ -650,7 +687,7 @@ async function watch() {
     const bal = mLed[acc.id] ? await metaBalance(acc, mLed[acc.id]).catch(() => null) : null;
     lowBalance(found, today, acc.id, acc.name, bal);
   }
-  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true), gadsReport(from, to, null, true)]);
+  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true).then((l) => l.map(shown)), gadsReport(from, to, null, true)]);
   const hourVN = vnNow().getUTCHours();
   gNow.forEach((a, i) => {
     const t = a.totals, b = gBase[i]?.totals, k = (type) => `${today}|${a.id}|${type}`;
@@ -672,13 +709,13 @@ async function watch() {
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a) => a.error).map((a) => a.name + ": " + a.error) };
 }
 async function daily() {
-  const ACCOUNTS = await loadAccounts();
+  const raw = await loadAccounts(), shown = await shownNames(raw), ACCOUNTS = raw.map(shown);
   const y = addDays(isoOf2(vnNow()), -1);
   const [day, week] = await Promise.all([
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, y, y, null, true))),
     Promise.all(ACCOUNTS.map((a) => fetchAccount(a, addDays(y, -6), y, null, true)))
   ]);
-  const gDay = await gadsReport(y, y, null, true);
+  const gDay = (await gadsReport(y, y, null, true)).map(shown);
   const split = await Promise.all(ACCOUNTS.map(async (a) => {
     if (a.group !== "conv") return null;
     try {
