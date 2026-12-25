@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../src/lib/supabase.js", () => ({ WORKSPACE_TABLE: "w", supabase: { from: () => ({}), channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} } }));
 import { brandKpiMap, withBrandTargets } from "../src/lib/brandKpi.js";
 import { periodRange } from "../src/pages/Web.jsx";
-import { assetCalItems } from "../src/pages/Assets.jsx";
+import { assetCalItems, withToday } from "../src/pages/Assets.jsx";
 import { systemFault } from "../src/office/lib/healthText.js";
 import { evalMetric } from "../src/office/lib/kpi.js";
 import { tidyExcerpt } from "../src/lib/library.js";
@@ -45,6 +45,13 @@ describe("lịch Tài sản cộng lại bằng số ở đầu trang", () => {
     const it2 = assetCalItems(d), sum = it2.filter((x) => !x.skip).reduce((s, x) => s + x.v, 0);
     expect(sum).toBe(-5e6);
     expect(it2.find((x) => x.src === "calc")).toMatchObject({ d: "2026-12-14", v: -8e6 });
+  });
+  it("hôm nay lấy số đang hiện, không lấy mốc lưu 30 phút trước", () => {
+    const d = [["2026-11-28", 380140127, 48719762], ["2026-12-25", 333484040, 48885492]].map(([d, total, invest]) => ({ d, total, invest }));
+    const sum = (x) => assetCalItems(x).reduce((s, y) => s + y.v, 0);
+    expect(sum(withToday(d, { d: "2026-12-25", total: 333777344, invest: 49178796 }))).toBe(333777344 - 380140127);
+    expect(sum(withToday(d, { d: "2026-12-26", total: 334000000, invest: 49401452 }))).toBe(334000000 - 380140127);
+    expect(withToday(d, null)).toBe(d);
   });
 });
 

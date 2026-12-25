@@ -218,10 +218,10 @@ export default function Customers() {
   }, [base, q, typeF, sortBy]);
 
   const counts = useMemo(() => {
-    const r = { active: 0, off: 0 };
-    for (const c of customerList) (c.active ?? true) ? r.active++ : r.off++;
+    const r = { active: 0, off: 0, pActive: 0, pOff: 0 }; // 25/12: số dự án đếm theo đúng nhóm khách đang xem (trước cộng cả dự án của khách Off)
+    for (const c of base) { if (c.active) { r.active++; r.pActive += c.projectCount; } else { r.off++; r.pOff += c.projectCount; } }
     return r;
-  }, [customerList]);
+  }, [base]);
 
   // Đổi ô tìm / bộ lọc → bỏ chọn (tránh xoá hàng loạt cả khách đang bị ẩn khỏi danh sách)
   useEffect(() => { setPicked((s) => (s.size ? new Set() : s)); }, [q, typeF]);
@@ -260,7 +260,7 @@ export default function Customers() {
         {/* MOBILE: dòng 1 = tiêu đề; dòng 2 = 1 hàng nút gọn; dòng 3 = ô tìm full width. DESKTOP giữ bố cục cũ. */}
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-full min-w-0 sm:mr-auto sm:w-auto">
-            <div className="text-sm font-bold text-slate-800">{counts.active} khách · {projects.length} dự án</div>
+            <div className="text-sm font-bold text-slate-800">{typeF === "off" ? `${counts.off} khách Off · ${counts.pOff} dự án` : `${counts.active} khách · ${counts.pActive} dự án`}</div>
             <div className="truncate text-xs text-slate-400">Bấm vào khách để xổ danh sách dự án</div>
           </div>
           {canW && <AddMenu onOne={() => setModal({ name: "", phone: "", zalo: "", email: "", address: "", logo: "", note: "", active: true })} onBulk={() => setBulk(true)} onAi={() => setAiOpen(true)} />}

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 vi.mock("../src/lib/supabase.js", () => ({ WORKSPACE_TABLE: "w", supabase: { from: () => ({}), channel: () => ({ on() { return this; }, subscribe() { return this; } }), removeChannel() {} } }));
 import { buildBrandRows } from "../src/lib/reports.js";
-import { endedNote, isStopped } from "../src/lib/adsAlerts.js";
+import { alertText, endedNote, isStopped } from "../src/lib/adsAlerts.js";
 
 const page = (id, reach, prevReach, verdict, more = {}) => ({ id, name: id, reach, prevReach, messages: 1, verdict, ...more });
 const fp = (pages) => buildBrandRows({ customers: [{ id: "c", name: "NSTT" }], data: { at: 1, ads: [], web: [], pages }, links: { page: Object.fromEntries(pages.map((p) => [p.id, "c"])) } })[0].cells.fp;
@@ -29,11 +29,20 @@ describe("ô Fanpage / Website chấm theo tổng của thương hiệu", () => 
 
 describe("nhãn cảnh báo cũ", () => {
   const x = (key, active) => ({ key, active, text: "", sent_at: "2026-12-25T03:00:00Z" });
-  it("đang còn không nhãn; hết hẳn 'Đã hết'; lỗi còn ở dòng mới 'Lần trước'; chưa rõ 'Tin cũ'", () => {
+  it("đang còn không nhãn; hết hẳn 'Đã qua'; lỗi còn ở dòng mới 'Lần trước'; chưa rõ 'Tin cũ'", () => {
     const now = Date.parse("2026-12-25T05:00:00Z"), live = x("2026-12-25|g1|balance0", true), old = x("2026-12-24|g1|balance", false), gone = x("2026-12-24|2|cpr", false), unk = x("2026-12-24|3|cpr", undefined);
     const L = [live, old, gone, unk];
-    expect(L.map((y) => endedNote(y, L, now))).toEqual([null, "Lần trước", "Đã hết", "Tin cũ"]);
+    expect(L.map((y) => endedNote(y, L, now))).toEqual([null, "Lần trước", "Đã qua", "Tin cũ"]);
     expect(L.map((y) => isStopped(y, now))).toEqual([true, false, false, false]);
+  });
+});
+
+describe("chữ cảnh báo trong app", () => {
+  it("bỏ biểu tượng đầu dòng; tin đã qua bỏ lời nhắc nạp tiền", () => {
+    const t = "💰 XKLĐ VHC: còn 358.421đ — cần nạp tiền", up = "📈 A — B: chi phí / tin nhắn 31.486đ · 4 tin nhắn";
+    expect(alertText(t, null)).toBe("XKLĐ VHC: còn 358.421đ — cần nạp tiền");
+    expect(alertText(t, "Đã qua")).toBe("XKLĐ VHC: còn 358.421đ");
+    expect(alertText(up, "Đã qua")).toBe("A — B: chi phí / tin nhắn 31.486đ · 4 tin nhắn");
   });
 });
 

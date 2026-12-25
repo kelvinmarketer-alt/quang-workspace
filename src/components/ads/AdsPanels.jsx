@@ -8,7 +8,7 @@ import { fmtNum, fmtShort, gioNgay, todayISO } from "../../lib/format.js";
 import { renameAlert } from "../../lib/adsNames.js";
 import { rememberAlerts } from "../../lib/reports.js";
 import { EndedTag } from "../EndedTag.jsx";
-import { alertAt, alertRank, endedNote, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
+import { alertAt, alertRank, alertText, endedNote, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
 import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -124,12 +124,12 @@ export function AlertsPanel({ tick, names }) {
   const groups = useMemo(() => {
     const m = new Map();
     for (const x of sortAlerts(list)) {
-      const t = renameAlert(x.text, names), i = t.indexOf(":");
-      const name = (i > 0 ? t.slice(0, i) : "Khác").replace(/^[^\p{L}\p{N}]+/u, "").trim() || "Khác";
+      const ended = endedNote(x, list), t = alertText(renameAlert(x.text, names), ended), i = t.indexOf(":");
+      const name = (i > 0 ? t.slice(0, i) : "Khác").trim() || "Khác";
       const body = i > 0 ? t.slice(i + 1).trim() : t;
       const hot = isLive(x) && alertRank(x.key) <= 6;
       if (!m.has(name)) m.set(name, { name, items: [], hot: false });
-      const g = m.get(name); g.items.push({ ...x, body, hot, ended: endedNote(x, list) }); g.hot = g.hot || hot;
+      const g = m.get(name); g.items.push({ ...x, body, hot, ended }); g.hot = g.hot || hot;
     }
     return [...m.values()]; // sortAlerts đã xếp: nhóm nào có lỗi gấp nhất đứng trước, dòng đầu mỗi nhóm là lỗi gấp nhất
   }, [list, names]);

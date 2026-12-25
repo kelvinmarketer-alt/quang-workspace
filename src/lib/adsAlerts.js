@@ -6,13 +6,15 @@ export { alertRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
 const vnDay = (now) => new Date(now + 7 * 3600000).toISOString().slice(0, 10);
 // Còn đúng không: máy chủ báo (active); máy chủ bản cũ không báo → chỉ tin dòng của hôm nay
 export const isLive = (x, now = Date.now()) => x.active ?? alertParts(x.key).day === vnDay(now);
-// Nhãn cho dòng không còn đúng: "Đã hết" khi lỗi đó không còn dòng nào đang sống, "Lần trước" khi cùng lỗi vẫn đang còn ở dòng mới hơn, null = đang còn
+// Nhãn cho dòng không còn đúng: "Đã qua" (25/12: trước ghi "Đã hết", đứng cạnh "còn 358.421đ" đọc thành hết tiền) khi lỗi đó không còn dòng nào đang sống, "Lần trước" khi cùng lỗi vẫn đang còn ở dòng mới hơn, null = đang còn
 export function endedNote(x, list, now = Date.now()) {
   if (isLive(x, now)) return null;
   if (x.active == null) return "Tin cũ"; // chưa có sổ theo dõi → không đoán là đã hết
   const id = alertId(x.key);
-  return (list || []).some((y) => alertId(y.key) === id && isLive(y, now)) ? "Lần trước" : "Đã hết";
+  return (list || []).some((y) => alertId(y.key) === id && isLive(y, now)) ? "Lần trước" : "Đã qua";
 }
+// Chữ hiện trong app: bỏ biểu tượng đầu dòng (đã có chấm màu); dòng không còn đúng thì bỏ luôn lời nhắc việc sau gạch ("— cần nạp tiền")
+export const alertText = (text, ended) => { const t = String(text || "").replace(/^[^\p{L}\p{N}]+/u, ""); return ended ? t.replace(/ — [^—:]*$/, "") : t; };
 // Giờ ghi cạnh cảnh báo = giờ của SỐ đang hiện: còn đang bị → số dư Google theo lần đẩy, loại khác theo lần soát gần nhất; đã hết → lúc báo
 export const alertAt = (x, now = Date.now()) => (isLive(x, now) && (x.syncAt || x.seenAt)) || x.sent_at;
 // Quảng cáo đang NGỪNG chạy (hết tiền, tài khoản bị khoá) → đỏ, đứng trên mọi tin khác

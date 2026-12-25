@@ -178,6 +178,9 @@ export function assetCalItems(daily) {
   return out;
 }
 
+// 25/12: hôm nay lấy số ĐANG HIỆN ở đầu trang (mốc ngày chỉ ghi lại sau 30 phút) → tổng tháng trong lịch luôn bằng dòng "so với tháng trước"
+export const withToday = (daily, row) => (row ? [...(daily || []).filter((x) => x.d !== row.d), row] : daily);
+
 export default function Assets() {
   const { isOwner, assets = [], assetHistory = [], assetDaily = [], coins = [], addAsset, updateAsset, deleteAsset, snapAssets, snapAssetDay, setToast } = useData();
   const inv = useInvestTotal(!!isOwner, coins);
@@ -246,7 +249,8 @@ export default function Assets() {
     if (Object.keys(patch).length) updateAsset(modal.id, withAssetLog(live, patch));
   };
 
-  const calItems = useMemo(() => assetCalItems(assetDaily), [assetDaily]);
+  const liveOk = inv.ready && !inv.missing && !!bank.data;
+  const calItems = useMemo(() => assetCalItems(withToday(assetDaily, liveOk ? { d: vnToday(), total: S.net, invest: investVnd } : null)), [assetDaily, liveOk, S.net, investVnd]);
 
   if (!isOwner) return <Card className="py-10 text-center text-sm text-slate-500">Trang Tài sản chỉ chủ workspace xem được.</Card>;
 
