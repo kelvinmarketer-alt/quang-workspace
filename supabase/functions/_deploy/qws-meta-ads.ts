@@ -358,6 +358,9 @@ function alertLevel(type, text = "") {
   if (isCost(type)) return pct >= 300 ? 3 : pct >= 100 || !pct ? 2 : 1;
   return 1;
 }
+var isMoneyAlert = (key) => alertParts(key).acc.startsWith("g") && FAMILY[alertParts(key).type] === "money";
+var topupPending = (syncAt, topup, now = Date.now()) => !!(topup?.at && syncAt) && Date.parse(topup.at) > Date.parse(syncAt) && now - Date.parse(topup.at) < 3 * H;
+var holdTopup = (found, sync, topup, now = Date.now()) => (found || []).filter((f) => !(isMoneyAlert(f.key) && topupPending(sync?.[alertParts(f.key).acc], topup, now)));
 var GONE = (type) => (isCost(type) ? 36 : 12) * H;
 var WEEK = 7 * 24 * H;
 function decideAlerts(found, state, now = Date.now()) {
@@ -655,12 +658,23 @@ async function metaBalance(acc, rows) {
   const spentSince = num(since[0]?.spend);
   return withDays(fromLedger(rows, () => spentSince), num(week[0]?.spend) / 7);
 }
-function lowBalance(found, today, id, name, bal) {
+var hmVN = (ts) => ts ? ` lúc ${new Date(Date.parse(ts) + 7 * 36e5).toISOString().slice(11, 16)}` : "";
+async function googleTopup() {
+  try {
+    const uid = await ownerUidOf();
+    if (!uid) return null;
+    const { data } = await admin().from("qws_bank_tx").select("amount,sent_at").eq("owner_id", uid).lt("amount", 0).ilike("content", "%google%adws%").gte("sent_at", new Date(Date.now() - 3 * 36e5).toISOString()).order("sent_at", { ascending: false }).limit(1);
+    return data?.[0] ? { at: data[0].sent_at, amount: Math.abs(num(data[0].amount)) } : null;
+  } catch (_) {
+    return null;
+  }
+}
+function lowBalance(found, today, id, name, bal, at = null) {
   if (!bal) return;
   const k = (t) => `${today}|${id}|${t}`;
-  if (bal.balance < 1e3) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
+  if (bal.balance < 1e3) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}${hmVN(at)}) — nạp ngay` });
   else if (bal.daysLeft != null && bal.daysLeft < 2)
-    found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)} — sắp hết tiền, cần nạp tiền` });
+    found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)}${hmVN(at)} — sắp hết tiền, cần nạp tiền` });
 }
 async function campaignResults(acc, since, until) {
   const rows = await gall("act_" + acc.id + "/insights", { level: "campaign", fields: "campaign_id,objective,spend,actions", limit: "200", ...timeArgs(since, until) }, acc.token, 3);
@@ -765,7 +779,7 @@ async function watch() {
     const t = a.totals, b = gBase[i]?.totals, k = (type) => `${today}|${a.id}|${type}`;
     if (a.issues.length) found.push({ key: k("issues"), text: `🚫 ${a.name}: ${a.issues[0].name}` });
     if (a.status && a.status !== "ENABLED") found.push({ key: k("status"), text: `⛔ ${a.name}: tài khoản Google ở trạng thái ${a.status}` });
-    lowBalance(found, today, a.id, a.name, a.bal);
+    lowBalance(found, today, a.id, a.name, a.bal, a.lastSync);
     const gb = a.bal;
     if (gb?.source === "google_budget" && num(gb.limit) > 0 && gb.balance > 0 && gb.balance / num(gb.limit) < 0.1 && gb.daysLeft != null && gb.daysLeft >= 2 && gb.daysLeft < 7)
       found.push({ key: k("budget10"), text: `💰 ${a.name}: còn ${fmt(gb.balance)} — cần nạp tiền` });
@@ -775,7 +789,8 @@ async function watch() {
     if (b?.cpr && t.cpr && t.spend >= 5e4 && t.cpr > b.cpr * 1.3)
       found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
   });
-  const lines = (await alertsToPush(found)).map((f) => f.text);
+  const sync = Object.fromEntries(gNow.map((a) => [a.id, a.lastSync]));
+  const lines = (await alertsToPush(holdTopup(found, sync, await googleTopup()))).map((f) => f.text);
   const sent = lines.length ? await notify("🔔 Cảnh báo Quảng cáo", lines) : [];
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a) => a.error).map((a) => a.name + ": " + a.error) };
 }
@@ -1195,7 +1210,15 @@ Deno.serve(async (req) => {
       const { data } = await admin().from("qws_ads_alerts").select("key,text,account_id,sent_at").gte("sent_at", new Date(Date.now() - 2 * 864e5).toISOString()).order("sent_at", { ascending: false }).limit(50);
       const ok = scope ? await allowedAccIds() : null;
       const st = await alertState().catch(() => null);
-      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r) => ({ ...r, active: alertActive(r.key, st) })) });
+      const { data: gs } = await admin().from("qws_gads_accounts").select("customer_id,last_sync").eq("active", true);
+      const sync = Object.fromEntries((gs || []).map((g) => ["g" + g.customer_id, g.last_sync]));
+      const top = scope ? null : await googleTopup();
+      const extra = (key) => {
+        if (!isMoneyAlert(key)) return {};
+        const at = sync[alertParts(key).acc] || null;
+        return { syncAt: at, topup: topupPending(at, top) ? top : null };
+      };
+      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r) => ({ ...r, active: alertActive(r.key, st), ...extra(r.key) })) });
     }
     const ACCOUNTS = (await loadAccounts()).filter((a) => !scope || inScopeAcc(scope, a));
     const today = isoOf2(vnNow());

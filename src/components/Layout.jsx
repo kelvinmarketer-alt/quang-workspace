@@ -13,7 +13,7 @@ const KBD_HINT = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.tes
 import { lunarInfo } from "../lib/lunar.js";
 import { useData } from "../lib/store.jsx";
 import { useSyncStatus } from "../lib/storeSignals.jsx";
-import { featOn, tasksOn } from "../lib/features.js";
+import { tasksOn } from "../lib/features.js";
 import { useTheme, useSkin, SKINS } from "../lib/theme.js";
 import { useAuth } from "../lib/auth.jsx";
 import { generateCalendarEvents } from "../lib/events.js";

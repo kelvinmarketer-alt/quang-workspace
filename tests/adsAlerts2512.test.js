@@ -1,7 +1,7 @@
 // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần · hết tiền quảng cáo luôn đứng đầu · đếm sự kiện từ đầu ngày
 import { describe, expect, it } from "vitest";
-import { alertActive, decideAlerts, seedState } from "../supabase/functions/qws-meta-ads/alerts.js";
-import { moneyAlerts, sortAlerts, topPerAccount } from "../src/lib/adsAlerts.js";
+import { alertActive, decideAlerts, holdTopup, seedState, topupPending } from "../supabase/functions/qws-meta-ads/alerts.js";
+import { moneyAlerts, moneyNote, sortAlerts, topPerAccount } from "../src/lib/adsAlerts.js";
 import { generateCalendarEvents, upcomingEvents } from "../src/lib/events.js";
 import { FEATURE_TOGGLES } from "../src/lib/features.js";
 
@@ -57,6 +57,26 @@ describe("khi nào thì báo", () => {
   });
 });
 
+describe("vừa nạp Google mà số dư chưa về", () => {
+  const iso = (t) => new Date(t).toISOString(), now = T0 + 2 * H;
+  const found = [f(now, "g1", "balance0", "🛑 A: HẾT tiền"), f(now, "g2", "budget10", "💰 B"), f(now, "1", "issues", "🚫 C"), f(now, "g1", "cpr", "📈 A")];
+  const sync = { g1: iso(now - 40 * 60000), g2: iso(now - 5 * 60000) }, top = { at: iso(now - 20 * 60000), amount: 2000000 };
+  it("chỉ hoãn tin hết tiền của tài khoản có số cũ hơn lần nạp", () => {
+    expect(holdTopup(found, sync, top, now).map((x) => x.key.split("|").slice(1).join("|"))).toEqual(["g2|budget10", "1|issues", "g1|cpr"]);
+    expect(holdTopup(found, sync, null, now)).toHaveLength(4);
+  });
+  it("số mới về mà vẫn hết, hoặc chờ quá 3 giờ → báo", () => {
+    expect(topupPending(iso(now - 10 * 60000), top, now)).toBe(false);
+    expect(topupPending(sync.g1, top, now + 4 * H)).toBe(false);
+  });
+  it("trang chủ ghi giờ của số, có lần nạp thì nói đang chờ", () => {
+    const x = { ...found[0], sent_at: iso(now), active: true, syncAt: "2026-12-25T02:16:00Z", topup: null };
+    expect(moneyNote(moneyAlerts([x], undefined, now))).toBe("Số lúc 09:16");
+    const y = moneyAlerts([{ ...x, topup: { at: "2026-12-25T02:21:00Z", amount: 2000000 } }], undefined, now);
+    expect(moneyNote(y)).toMatch(/^Thẻ vừa trả Google 2 tr lúc 09:21, chờ số mới$/);
+  });
+});
+
 describe("trong app", () => {
   const now = T0 + 3 * H, sent_at = new Date(T0).toISOString();
   const list = [
@@ -69,7 +89,7 @@ describe("trong app", () => {
     expect(topPerAccount(list, now)).toHaveLength(5);
   });
   it("dòng đầu trang chủ: hết + sắp hết, bỏ tài khoản đã nạp", () => {
-    expect(moneyAlerts(list, undefined, now)).toEqual({ out: ["Vua Đóng Gói"], soon: ["Nhậu Phi Trường"] });
+    expect(moneyAlerts(list, undefined, now)).toMatchObject({ out: ["Vua Đóng Gói"], soon: ["Nhậu Phi Trường"] });
     expect(moneyAlerts(list.map((x) => ({ ...x, active: false })), undefined, now)).toBe(null);
     expect(moneyAlerts(list, undefined, now + D)).toBe(null); // máy chủ bản cũ: dòng hôm qua không coi là đang hết
   });

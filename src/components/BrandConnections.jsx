@@ -4,7 +4,7 @@
 // web/fanpage = settings.reportLinks. Job ADS → TK quảng cáo · Seo/Web/Landing → website · Lương/khác → mọi kênh. Chỉ chủ.
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Megaphone, Globe, ThumbsUp, Plus, X, Loader2, Search, Save, KeyRound, Gauge, ExternalLink, ChevronDown, ArrowRight, Check, EyeOff, AlertTriangle, RefreshCw } from "lucide-react";
+import { Megaphone, Globe, ThumbsUp, Plus, X, Loader2, Search, Save, KeyRound, Gauge, ChevronDown, ArrowRight, Check, EyeOff, AlertTriangle, RefreshCw } from "lucide-react";
 import { Badge } from "./ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { invokeFn } from "../lib/fnError.js";
@@ -12,7 +12,6 @@ import { guessCustomer, adsCustomer, siteKey, dropReportCache } from "../lib/rep
 import { listGoogleProps } from "../lib/google.js";
 import { buildSites } from "../lib/webData.js";
 import { listPages } from "../lib/fbPages.js";
-import { OFFICE_URL } from "../lib/office.js";
 import { ask } from "./ConfirmDialog.jsx";
 import { useMeasureSkip } from "./MeasureAlerts.jsx";
 import ConnHint from "./ConnHint.jsx";

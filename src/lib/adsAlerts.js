@@ -1,5 +1,6 @@
 // 25/12: cảnh báo quảng cáo trong app — xếp theo mức gấp, gom "hết tiền" thành 1 dòng cho Tổng quan.
 import { alertParts, byRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
+import { formatShort } from "./format.js";
 export { alertRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
 
 const vnDay = (now) => new Date(now + 7 * 3600000).toISOString().slice(0, 10);
@@ -14,15 +15,20 @@ export function topPerAccount(list, now = Date.now()) {
 }
 export const alertName = (text) => { const i = String(text || "").indexOf(":"); return (i > 0 ? text.slice(0, i) : "").replace(/^[^\p{L}\p{N}]+/u, "").trim(); };
 
-// Dòng "hết tiền quảng cáo" đầu trang chủ: { out: [tên], soon: [tên] } — null khi không có
+const hm = (ts) => new Date(Date.parse(ts) + 7 * 3600000).toISOString().slice(11, 16);
+// 25/12: số dư Google về mỗi giờ → ghi giờ của số; thẻ vừa trả Google sau lần đó → nói rõ là đang chờ số mới
+export const moneyNote = (x) => (x?.topup ? `Thẻ vừa trả Google ${formatShort(x.topup.amount)} lúc ${hm(x.topup.at)}, chờ số mới` : (x?.syncAt || x?.at) ? `Số lúc ${hm(x.syncAt || x.at)}` : "");
+// Dòng "hết tiền quảng cáo" đầu trang chủ: { out: [tên], soon: [tên], at: giờ số cũ nhất, topup } — null khi không có
 export function moneyAlerts(list, rename = (t) => t, now = Date.now()) {
-  const out = [], soon = [], accs = new Set();
+  const out = [], soon = [], accs = new Set(); let at = null, topup = null;
   for (const x of sortAlerts(list, now)) {
     const { acc, type } = alertParts(x.key);
     if ((type !== "balance0" && type !== "balance") || accs.has(acc) || !isLive(x, now)) continue;
     accs.add(acc);
     const name = alertName(rename(x.text)); if (!name) continue;
     (type === "balance0" ? out : soon).push(name);
+    if (x.syncAt && (!at || x.syncAt < at)) at = x.syncAt;
+    topup = topup || x.topup || null;
   }
-  return out.length || soon.length ? { out: [...new Set(out)], soon: [...new Set(soon)] } : null;
+  return out.length || soon.length ? { out: [...new Set(out)], soon: [...new Set(soon)], at, topup } : null;
 }

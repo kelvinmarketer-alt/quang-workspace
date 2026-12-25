@@ -52,9 +52,9 @@ export default function Ads() {
   const triedRef = useRef(0); // 03/12: mốc lần tải gần nhất (kể cả lỗi) → máy chủ lỗi thì 5 phút mới tự thử lại, không dồn 30 giây/lần
   const load = async ({ force = false, silent = false } = {}) => {
     const key = rKey, c = REPORT_CACHE.get(key), id = ++reqRef.current;
-    if (!force && c) {
+    if (!force && c) { // kỳ đã chốt (không có hôm nay): 15 phút mới lấy lại
       setData(c.v); setDataKey(key); setErr("");
-      if (Date.now() - c.at < 300000) { setLoading(false); setSyncing(false); return; }
+      if (Date.now() - c.at < (live ? 300000 : 900000)) { setLoading(false); setSyncing(false); return; }
       silent = true;
     }
     setLoading(!silent); setSyncing(silent);

@@ -85,6 +85,8 @@ export function parsePayDate(str, year) {
 export const fmtUsd = (v, d = 2) => (v == null || !isFinite(Number(v)) ? "—" : `${Number(v) < 0 ? "-" : ""}$${Math.abs(Number(v)).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 export const fmtUsdSigned = (v, d = 2) => (v == null || !isFinite(Number(v)) ? "—" : `${Math.abs(Number(v)) < 0.5 / 10 ** d ? "" : Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 export const fmtPx = (v) => { if (v == null || !isFinite(Number(v))) return "—"; const n = Number(v), a = Math.abs(n); return n.toLocaleString("vi-VN", { maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 4 : 6 }); };
+// Số lượng coin trên điện thoại: đủ dùng để đọc, không dài tới mức đè cột tiền (2.844,64 · 1,30807 · 0,0119381)
+export const fmtQtyShort = (v) => { const n = Number(v), a = Math.abs(n); return v == null || !isFinite(n) ? "—" : a >= 1000 ? n.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) : n.toLocaleString("vi-VN", { maximumSignificantDigits: 6 }); };
 export const fmtQty = (v) => (v == null || !isFinite(Number(v)) ? "—" : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: 8 }));
 
 // 10/11: thời gian còn lại tới mốc (ms) — "còn 2 giờ 15 phút", "còn 12 phút", "sắp huỷ" (lệnh chờ hết hạn)

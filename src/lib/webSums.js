@@ -5,7 +5,7 @@
 // - "Làm mới" (tay hoặc tự động khi đang xem) tăng `gen`: số cũ vẫn hiện trong lúc tải số mới (không nháy về khung xám).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { loadSiteSummary } from "./webData.js";
-import { seenGet, seenSet } from "./lastSeen.js";
+import { seenGet, seenSet, webSeenKey, RECENT } from "./lastSeen.js";
 
 const TTL = 600000;
 const CACHE = new Map();
@@ -59,7 +59,7 @@ export function useSiteSums(sites, R, gen, keep = null) {
           if (bad && e?.old) return { ...o, [key]: { ...e, seq: my, gen, busy: false, failed: true } }; // lỗi mà đang có số lần trước → giữ số lần trước
           const n = acceptSum(e, my, v, gen); return n === e ? o : { ...o, [key]: n };
         });
-        if (uid && !bad) seenSet(`web:${uid}:${s.domain}:${s.ga || ""}`, period, R.key, v);
+        if (uid && !bad) seenSet(webSeenKey(uid, s), period, R.key, v);
       });
   }, [R, gen, uid, period]);
 
@@ -69,9 +69,9 @@ export function useSiteSums(sites, R, gen, keep = null) {
     const found = {};
     for (const s of sites) {
       const key = baseKey(s, R); let e = sumsRef.current[key];
-      const c = !e && uid && gen === 0 ? seenGet(`web:${uid}:${s.domain}:${s.ga || ""}`, period, R.key) : null;
+      const c = !e && uid && gen === 0 ? seenGet(webSeenKey(uid, s), period, R.key) : null;
       if (c) {
-        const now = c.same && Date.now() - c.at < TTL; // vừa lấy <10 phút → coi như số mới, không hỏi lại máy chủ
+        const now = c.same && Date.now() - c.at < RECENT; // vừa lấy <30 phút → coi như số mới, không hỏi lại máy chủ
         e = found[key] = { v: c.v, seq: 0, gen: now ? gen : -1, busy: false, old: now ? 0 : c.at };
         sumsRef.current = { ...sumsRef.current, [key]: e };
       }

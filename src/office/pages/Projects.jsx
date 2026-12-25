@@ -98,7 +98,7 @@ function List() {
         {cards.map((b) => { const ex = extra[b.id] || {}; return (
           <Link key={b.name} to={b.id ? `/thuong-hieu/${b.id}` : "/thuong-hieu"} className="card flex flex-col gap-2 p-3 hover:ring-2 hover:ring-indigo-100 sm:p-4">
             <div className="flex items-center gap-3">
-              {logos[b.id] ? <img src={logos[b.id]} alt="" className="h-11 w-11 shrink-0 rounded-xl bg-slate-50 object-contain p-1 ring-1 ring-slate-100" /> : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-50 text-lg font-extrabold text-indigo-600">{b.name.slice(0, 1)}</span>}
+              {logos[b.id] ? <img src={logos[b.id]} alt="" style={{ background: "#fff" }} className="h-11 w-11 shrink-0 rounded-xl object-contain p-1 ring-1 ring-slate-100" /> : <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-50 text-lg font-extrabold text-indigo-600">{b.name.slice(0, 1)}</span>}
               <div className="min-w-0"><div className="flex items-center gap-1.5"><span className="truncate text-[15px] font-extrabold text-slate-800">{b.name}</span>{b.off && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-500">Đã off</span>}</div><div className="text-xs font-semibold text-slate-400">{b.cats ? `${b.cats} chỉ tiêu theo kênh` : "Chưa đặt chỉ tiêu"}{live.has(b.name) && <span className="ml-1 text-indigo-500">· dự án QWS</span>}</div></div>
             </div>
             {/* Điện thoại: thẻ gọn 1 dòng số (rà 09/11/2026: trước 1 thẻ chiếm cả màn hình, 11 thương hiệu phải lướt ~8 lần) */}

@@ -6,6 +6,9 @@ import { supabase } from "./supabase.js";
 import { listGoogleProps } from "./google.js";
 import { buildSites, loadSiteSummary, rangesOf, pctChange, lagDays, daysBetween } from "./webData.js";
 import { listPages, loadPageSummary, fbRanges } from "./fbPages.js";
+import { cached, baseKey, clearWebCache } from "./webSums.js";
+import { pageCached, pageSumKey, clearPageCache } from "./pageCache.js";
+import { seenSet, webSeenKey, pageSeenKey } from "./lastSeen.js";
 import { diagnose } from "./adsDiagnose.js";
 import { loadBrandKpis, withBrandTargets, withGoalBase } from "./brandKpi.js";
 import { installmentsInRange, sumInstallments, projectMetrics } from "./selectors.js";
@@ -66,7 +69,8 @@ async function pool(list, n, fn) {
 
 // 12/12: nhóm kênh — lỗi nhóm nào thì lần sau CHỈ tải lại nhóm đó (trước tải lại cả Meta + Google + Fanpage)
 const GROUPS = { ads: "Quảng cáo", web: "Website", pages: "Fanpage" };
-async function loadAll(P, settings, adsResults, only = null, customers = []) {
+// keep = { uid, period } → số từng web / page lấy ở đây cũng cất cho trang Website, Fanpage (mở ra có số ngay, khỏi hỏi Google / Facebook lần 2)
+async function loadAll(P, settings, adsResults, only = null, customers = [], keep = null) {
   const errors = [], failed = [];
   const want = (g) => !only || only.includes(g);
   const fail = (g) => (e) => { errors.push(`${GROUPS[g]}: ${e.message}`); failed.push(g); return []; };
@@ -92,7 +96,7 @@ async function loadAll(P, settings, adsResults, only = null, customers = []) {
     const { props, conn } = await listGoogleProps();
     const { sites } = buildSites(props, conn, { hidden: settings.webHidden || [], gaOverride: settings.webGa || {} });
     const R = rangesOf({ since: P.since, until: P.until });
-    const sums = await pool(sites, 20, (s) => loadSiteSummary(s, R)); // lệnh Google được gom 1 lần gọi máy chủ → chạy song song nhiều web
+    const sums = await pool(sites, 20, (s) => cached(`s|${baseKey(s, R)}|0`, () => loadSiteSummary(s, R), (v) => !v?.errors?.length).then((v) => { if (keep && v && !v.errors?.length) seenSet(webSeenKey(keep.uid, s), keep.period, R.key, v); return v; })); // lệnh Google được gom 1 lần gọi máy chủ → chạy song song nhiều web
     return sites.map((s, i) => { const x = sums[i] || {}; return { domain: s.domain,
       clicks: x.gsc?.cur.clicks ?? null, prevClicks: x.gsc?.prev.clicks ?? null, impressions: x.gsc?.cur.impressions ?? null, prevImpressions: x.gsc?.prev.impressions ?? null,
       position: x.gsc?.cur.position ?? null, users: x.ga?.cur.activeUsers ?? null, prevUsers: x.ga?.prev.activeUsers ?? null, conv: x.ga?.cur.keyEvents ?? null,
@@ -103,7 +107,7 @@ async function loadAll(P, settings, adsResults, only = null, customers = []) {
     const { pages: list } = await listPages();
     const shown = list.filter((p) => p.enabled !== false && !(settings.fbHidden || []).includes(p.page_id));
     const R = fbRanges({ since: P.since, until: P.until });
-    const sums = await pool(shown, 5, (p) => loadPageSummary(p, R));
+    const sums = await pool(shown, 5, (p) => pageCached(pageSumKey(p.page_id, R), () => loadPageSummary(p, R)).then((v) => { if (keep && v?.cur) seenSet(pageSeenKey(keep.uid, "sum", p.page_id), keep.period, R.key, v); return v; }));
     return shown.map((p, i) => { const x = sums[i] || {}; return { id: p.page_id, name: p.name,
       reach: x.cur?.reach ?? null, prevReach: x.prev?.reach ?? null, messages: x.cur?.messages ?? null, prevMessages: x.prev?.messages ?? null,
       engagement: x.cur?.engagement ?? null, verdict: x.verdict?.key || "na", first: x.first ?? null, last: x.last ?? null }; });
@@ -175,7 +179,10 @@ const readAlerts = (uid) => {
   return null;
 };
 export const peekAlerts = (uid) => readAlerts(uid)?.list || null;
-export const alertsFresh = (uid, now = Date.now()) => { const c = readAlerts(uid); return !!c && !!c.at && now - c.at < ALERT_TTL; };
+// 25/12: máy chủ soát lúc :00 :15 :30 :45 → số lấy TRƯỚC lượt soát gần nhất (cộng 1 phút chạy) coi là cũ ngay, không đợi đủ 5 phút
+const slot = (t) => Math.floor((t - 60000) / (15 * 60000));
+export const alertsFresh = (uid, now = Date.now()) => { const c = readAlerts(uid); return !!c && !!c.at && now - c.at < ALERT_TTL && slot(now) === slot(c.at); };
+export const alertsAt = (uid) => readAlerts(uid)?.at || 0;
 export const rememberAlerts = (uid, list) => {
   if (!uid) return;
   ALERTS = { uid, list, at: Date.now() };
@@ -210,7 +217,8 @@ export function useReportData(days = 30) {
     setSt((s) => ({ data: s.data || c, loading: true }));
     // 12/12: bản cùng kỳ, còn trong 60 phút, chỉ vài nhóm lỗi → CHỈ tải lại nhóm lỗi, giữ nguyên số nhóm đã có
     const only = !force && c && c.key === key && c.failed?.length && Date.now() - c.at < TTL ? c.failed : null;
-    loadAll(P, settings, adsResults, only, customerList || []).then((d) => {
+    if (force) { clearWebCache(); clearPageCache(); }
+    loadAll(P, settings, adsResults, only, customerList || [], { uid, period: `${days}d` }).then((d) => {
       // đang đóng / ẩn app mà có lỗi → bỏ lượt này (giữ bộ nhớ cũ), lần mở sau tải lại
       if (d.errors.length && isLeaving()) { setSt((s) => ({ ...s, loading: false })); return; }
       const old = readAny(uid);

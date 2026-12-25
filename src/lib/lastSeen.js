@@ -2,6 +2,10 @@
 // bản cũ thì nằm lại đầy máy. Nay mỗi nút kỳ ("30 ngày", "7 ngày"…) giữ 1 bản: sang ngày mới vẫn hiện số lần trước kèm giờ, số mới về thì thay.
 const P = "qws-swr:ls:"; // qws-swr: → tự xoá khi đăng xuất (auth.jsx)
 const TTL = 7 * 86400000;
+// 25/12: số lấy trong 30 phút coi là mới (Google Search 1 lần/ngày, Facebook chốt theo ngày) → mở trang không hỏi lại máy chủ; bấm Làm mới vẫn lấy thật
+export const RECENT = 30 * 60000;
+export const webSeenKey = (uid, s) => `web:${uid}:${s.domain}:${s.ga || ""}`;
+export const pageSeenKey = (uid, kind, id) => `fp:${uid}:${kind}:${id}`;
 const days = (r) => { const [a, b] = r.split("_"); return Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1; };
 
 // Bản nhớ của kỳ `old` có dùng tạm cho kỳ `now` được không ("từ_đến"). Hôm nay / Hôm qua / Tuỳ chọn: phải đúng ngày, số ngày khác sẽ gây hiểu nhầm.

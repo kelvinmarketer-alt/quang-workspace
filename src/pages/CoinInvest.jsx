@@ -5,7 +5,7 @@ import { Plus, X, Trash2, Pencil, TrendingUp, TrendingDown, RefreshCw, Coins, Al
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
-import { formatVND, fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtNum, fmtPct } from "../lib/format.js";
+import { formatVND, fmtUsd, fmtUsdSigned, fmtPx, fmtQty, fmtQtyShort, fmtNum, fmtPct } from "../lib/format.js";
 import { useBinance, useUsdVnd, depositInfo, capitalInfo } from "../lib/coinShared.js";
 import { usePoll } from "../lib/usePoll.js";
 import InfoTip from "../components/InfoTip.jsx";
@@ -182,8 +182,8 @@ function CoinRow({ r, vnd, canW, onEdit, onDelete }) {
             {btns && <span className="ml-auto hidden gap-0.5 sm:flex">{btns}</span>}
           </div>
           <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-400">
-            <span className="whitespace-nowrap">Số lượng {fmtQty(r.qty)}</span>
-            {r.earnQty > 0 && <span className="whitespace-nowrap rounded bg-violet-50 px-1 font-semibold text-violet-600">Earn {fmtQty(r.earnQty)}</span>}
+            <span className="whitespace-nowrap" title={fmtQty(r.qty)}>Số lượng <span className="sm:hidden">{fmtQtyShort(r.qty)}</span><span className="hidden sm:inline">{fmtQty(r.qty)}</span></span>
+            {r.earnQty > 0 && <span className="whitespace-nowrap rounded bg-violet-50 px-1 font-semibold text-violet-600" title={fmtQty(r.earnQty)}>Earn {fmtQtyShort(r.earnQty)}</span>}
             {btns && <span className="relative flex sm:hidden">{btns}</span>}
           </div>
           {!r.stable && (

@@ -441,7 +441,7 @@ export default function Resources() {
       <div className="flex flex-wrap items-center gap-2 px-3 sm:px-0">
         <div className="flex min-w-[160px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
           <Search size={16} className="shrink-0 text-slate-400" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên / link / tài khoản / ghi chú / khách…" className="w-full text-sm outline-none" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, link, ghi chú…" className="qws-bare w-full text-sm outline-none" />
         </div>
         <select value={custF} onChange={(e) => setCustF(e.target.value)} aria-label="Lọc theo khách" className="max-w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold">
           <option value="all">Tất cả khách</option>

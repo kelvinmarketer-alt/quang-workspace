@@ -275,7 +275,7 @@ export default function Customers() {
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 sm:min-w-[150px]">
             <Search size={16} className="shrink-0 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên / SĐT / Zalo / dự án…" className="w-full min-w-0 text-sm outline-none" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên / SĐT / Zalo / dự án…" className="qws-bare w-full min-w-0 text-sm outline-none" />
           </div>
           {canW && rows.length > 0 && (
             <button onClick={togglePicking} aria-pressed={picking} className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 sm:flex">

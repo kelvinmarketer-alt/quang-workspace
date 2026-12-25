@@ -22,6 +22,11 @@ export function alertLevel(type, text = "") {
   if (isCost(type)) return pct >= 300 ? 3 : pct >= 100 || !pct ? 2 : 1;
   return 1;
 }
+// 25/12: số dư Google do script đẩy mỗi giờ. Thẻ vừa trả Google SAU lần đẩy gần nhất → số dư đang cũ, khoan báo hết tiền
+// (chờ số mới; quá 3 giờ mà số chưa về thì báo bình thường). sync = { "g<mã>": giờ số về }, topup = { at, amount } | null
+export const isMoneyAlert = (key) => alertParts(key).acc.startsWith("g") && FAMILY[alertParts(key).type] === "money";
+export const topupPending = (syncAt, topup, now = Date.now()) => !!(topup?.at && syncAt) && Date.parse(topup.at) > Date.parse(syncAt) && now - Date.parse(topup.at) < 3 * H;
+export const holdTopup = (found, sync, topup, now = Date.now()) => (found || []).filter((f) => !(isMoneyAlert(f.key) && topupPending(sync?.[alertParts(f.key).acc], topup, now)));
 const GONE = (type) => (isCost(type) ? 36 : 12) * H; // không thấy lâu hơn mức này = lỗi đã hết, gặp lại là lỗi mới (12 giờ > khoảng nghỉ đêm)
 const WEEK = 7 * 24 * H;
 

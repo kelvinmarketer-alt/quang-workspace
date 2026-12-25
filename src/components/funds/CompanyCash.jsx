@@ -64,13 +64,13 @@ function NoteField({ r, onSave }) {
   return <input id={`ghichu-${r.t.id}`} aria-label="Ghi chú khoản chi" value={v} maxLength={200} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} placeholder="Ghi chú ngắn: chi cho gì, trả ai…" className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-300 sm:py-1 sm:text-[11px]" />;
 }
 
-// 1 giao dịch = 1 dòng gọn (nội dung 1 hàng + giờ / loại); bấm để mở hết nội dung, ghi chú, loại chi
+// 1 giao dịch = 1 dòng gọn (nội dung tối đa 2 hàng + giờ / loại, không cắt chữ); bấm để mở hết nội dung, ghi chú, loại chi
 function TxHead({ r, open, onToggle, icon, meta, amountClass }) {
   const body = <>
     {icon}
     <span className="min-w-0 flex-1">
-      <span className={`block text-[13px] font-bold leading-snug text-slate-800 sm:text-xs ${open ? "break-words" : "truncate"}`} title={r.t.content || undefined}>{open ? r.t.content || "—" : txTitle(r.t)}</span>
-      <span className={`block text-xs text-slate-400 sm:text-[11px] ${open ? "" : "truncate"}`}>{meta}</span>
+      <span className={`block text-[13px] font-bold leading-snug text-slate-800 sm:text-xs ${open ? "break-words" : "line-clamp-2 break-words"}`} title={r.t.content || undefined}>{open ? r.t.content || "—" : txTitle(r.t)}</span>
+      <span className="block text-xs text-slate-400 sm:text-[11px]">{meta}</span>
     </span>
     <span className={`shrink-0 text-sm font-extrabold tabular-nums ${amountClass}`}>{signed(r.t.amount)}</span>
     {onToggle ? <ChevronDown size={14} className={`shrink-0 text-slate-300 transition-transform ${open ? "rotate-180" : ""}`} /> : <span className="w-3.5 shrink-0" />}

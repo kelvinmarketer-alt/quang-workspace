@@ -16,11 +16,12 @@ import { projectsMonthly, projectYears, customerProjectSummary, totalDebt, debtT
 import { MONTHS_VI, fmtDateVI, gioNgay, todayISO, dueText } from "../lib/format.js";
 import { generateCalendarEvents } from "../lib/events.js";
 import { lunarInfo } from "../lib/lunar.js";
-import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt, atText, reportStatus, peekAlerts, rememberAlerts, alertsFresh } from "../lib/reports.js";
+import { useVisibleRefresh } from "../lib/visibleRefresh.js";
+import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt, atText, reportStatus, peekAlerts, rememberAlerts, alertsFresh, alertsAt } from "../lib/reports.js";
 import { vnToday } from "../lib/vnTime.js";
 import { peekBankSnap } from "../lib/bank.js";
 import { rawToName, renameAlert, withAdsNames } from "../lib/adsNames.js";
-import { moneyAlerts, topPerAccount } from "../lib/adsAlerts.js";
+import { moneyAlerts, topPerAccount, moneyNote } from "../lib/adsAlerts.js";
 import { missingInstallments, monthBook } from "../lib/tpbank.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
@@ -144,8 +145,8 @@ export default function Dashboard() {
   const money = useMemo(() => (isOwner ? moneyAlerts(feed.alerts, (t) => renameAlert(t, adNames)) : null), [isOwner, feed.alerts, adNames]);
   const urgent = [
     ...(money ? [money.out.length
-      ? { k: "money", to: "/quang-cao", tone: "bg-rose-500", title: `Hết tiền quảng cáo: ${money.out.join(", ")}`, sub: money.soon.length ? `Sắp hết: ${money.soon.join(", ")}` : "Nạp thêm để quảng cáo chạy lại" }
-      : { k: "money", to: "/quang-cao", tone: "bg-amber-400", title: `Sắp hết tiền quảng cáo: ${money.soon.join(", ")}`, sub: "Còn chưa tới 2 ngày chạy" }] : []),
+      ? { k: "money", to: "/quang-cao", tone: money.topup ? "bg-amber-400" : "bg-rose-500", title: `Hết tiền quảng cáo: ${money.out.join(", ")}`, sub: [money.soon.length && `Sắp hết: ${money.soon.join(", ")}`, moneyNote(money)].filter(Boolean).join(" · ") || "Nạp thêm để quảng cáo chạy lại" }
+      : { k: "money", to: "/quang-cao", tone: "bg-amber-400", title: `Sắp hết tiền quảng cáo: ${money.soon.join(", ")}`, sub: ["Còn chưa tới 2 ngày chạy", moneyNote(money)].filter(Boolean).join(" · ") }] : []),
     ...(noInst > 0 ? [{ k: "noinst", to: "/quy", tone: "bg-sky-500", title: `${noInst} job có tiền về chưa ghi đợt`, sub: "Mở Thu chi → Tạo đợt" }] : []),
     ...(T.has("tasks") ? T.dueTasks.slice(0, 2).map((t) => ({ k: "t" + t.id, to: "/cong-viec", tone: t.date < today ? "bg-rose-500" : "bg-emerald-500", title: t.title, sub: t.date < today ? `Việc ${dueText(t.date, today)}` : "Việc hôm nay" })) : []),
     ...(T.has("customers") ? groupReceivables(T.receivables).slice(0, 2).map((x) => ({ k: "r" + x.projectId + x.id, to: "/khach-hang", tone: "bg-rose-500", title: `Thu ${x.customerName || "khách lẻ"} · ${formatShort(x.debt)}`, sub: `${x.projectName} · ${x.count > 1 ? `${x.count} đợt · ` : ""}${dueText(x.date, today)}` })) : []),
@@ -385,6 +386,8 @@ function useAdsAlerts(isOwner, uid) {
       .catch(() => { if (on) setAlertErr(true); });
     return () => { on = false; };
   }, [isOwner, uid, tries]);
+  // 25/12: để trang mở lâu → máy chủ soát lượt mới (mỗi 15 phút) thì lấy lại, chỉ khi đang xem
+  useVisibleRefresh(() => { if (!alertsFresh(uid)) setTries((n) => n + 1); }, 5 * 60000, isOwner && !!uid, () => alertsAt(uid));
   return { alerts, alertErr, setTries };
 }
 function Feed({ feed, names, rows, recent, isOwner, miss = [] }) {

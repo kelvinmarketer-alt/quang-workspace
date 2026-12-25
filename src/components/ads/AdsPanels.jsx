@@ -6,7 +6,8 @@ import { ask } from "../ConfirmDialog.jsx";
 import { baselineOf } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort, gioNgay, todayISO } from "../../lib/format.js";
 import { renameAlert } from "../../lib/adsNames.js";
-import { alertRank, isLive, sortAlerts } from "../../lib/adsAlerts.js";
+import { rememberAlerts } from "../../lib/reports.js";
+import { alertRank, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
 import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -111,13 +112,13 @@ export function BalanceBox({ a, onChanged }) {
 const ALERT_LS = (u) => `qws-swr:ads-alerts:${u}`;
 const alertsSaved = (u) => { try { const c = JSON.parse(localStorage.getItem(ALERT_LS(u)) || "null"); return Array.isArray(c?.v) ? c.v.filter((x) => Date.now() - Date.parse(x.sent_at) < 2 * 86400000) : null; } catch { return null; } };
 export function AlertsPanel({ tick, names }) {
-  const { myEmail = "" } = useData();
+  const { myEmail = "", isOwner, ownerId } = useData();
   const [list, setList] = useState(() => alertsSaved(myEmail));
   const [all, setAll] = useState(false);
   const [openG, setOpenG] = useState(null);
   const [err, setErr] = useState("");
   const [retry, setRetry] = useState(0);
-  useEffect(() => { setErr(""); invoke({ mode: "alerts_list" }).then((d) => { const v = d?.alerts || []; setList(v); try { localStorage.setItem(ALERT_LS(myEmail), JSON.stringify({ at: Date.now(), v })); } catch { /* đầy bộ nhớ → bỏ qua */ } }).catch((e) => setErr(e.message || String(e))); }, [tick, retry, myEmail]);
+  useEffect(() => { setErr(""); invoke({ mode: "alerts_list" }).then((d) => { const v = d?.alerts || []; setList(v); if (isOwner) rememberAlerts(ownerId, v); /* 25/12: Tổng quan dùng chung danh sách này → 2 trang luôn khớp */ try { localStorage.setItem(ALERT_LS(myEmail), JSON.stringify({ at: Date.now(), v })); } catch { /* đầy bộ nhớ → bỏ qua */ } }).catch((e) => setErr(e.message || String(e))); }, [tick, retry, myEmail, isOwner, ownerId]);
   // 10/11: gom theo tài khoản / thương hiệu (trước liệt kê rời 30+ dòng). 25/12: xếp theo MỨC GẤP — hết tiền luôn trên cùng, lỗi đã hết xuống cuối.
   const groups = useMemo(() => {
     const m = new Map();
@@ -141,7 +142,7 @@ export function AlertsPanel({ tick, names }) {
       <div className="space-y-1">{(all ? groups : groups.slice(0, 4)).map((g) => { const open = openG === g.name, x = g.items[0]; return (
         <div key={g.name} className={`rounded-xl px-2.5 py-1.5 ${g.hot ? "bg-rose-50/70" : "bg-slate-50"}`}>
           <button type="button" onClick={() => setOpenG(open ? null : g.name)} aria-expanded={open} disabled={g.items.length < 2} className="flex w-full items-start gap-2 text-left text-xs">
-            <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}:</b> <span className="text-slate-600">{x.body}</span></span>
+            <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}:</b> <span className="text-slate-600">{x.body}</span>{x.topup && <span className="block font-semibold text-amber-700">{moneyNote(x)}</span>}</span>
             <span className="shrink-0 whitespace-nowrap text-right text-[11px] text-slate-400">{tm(x)}{g.items.length > 1 && <span className="block font-semibold text-indigo-600">{open ? "Thu gọn" : `${g.items.length - 1} tin khác`}</span>}</span>
           </button>
           {open && <div className="mt-1 space-y-0.5 border-t border-slate-200/70 pt-1">{g.items.slice(1).map((y) => <div key={y.key} className="flex gap-2 text-[11.5px]"><span className="shrink-0 text-slate-400">{tm(y)}</span><span className="text-slate-600">{y.body}</span></div>)}</div>}

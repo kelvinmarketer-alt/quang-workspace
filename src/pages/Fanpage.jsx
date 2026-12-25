@@ -5,7 +5,8 @@ import { ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, C
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { dropReportCache } from "../lib/reports.js";
-import { seenGet, seenSet } from "../lib/lastSeen.js";
+import { seenGet, seenSet, pageSeenKey, RECENT } from "../lib/lastSeen.js";
+import { pageCached, pageSumKey, clearPageCache } from "../lib/pageCache.js";
 import { dropChannelCache } from "../lib/channelCache.js";
 import { listPages, loadPageSummary, loadPagePosts, fbRanges, pageVerdict, comparePeriods, sumClicks, topEngaged } from "../lib/fbPages.js";
 import InfoTip from "../components/InfoTip.jsx";
@@ -31,16 +32,6 @@ export function fanpageRankRows(pages, sums, clicks, rankBy = "messages") {
   }
   return { rows: rows.sort((a, b) => b.value - a.value), waiting };
 }
-const CACHE = new Map();
-// nhớ cả lệnh ĐANG tải (không chỉ kết quả) → danh sách page đổi giữa chừng (số cũ → số mới) không gọi máy chủ 2 lần
-const cached = (key, fn) => {
-  const c = CACHE.get(key);
-  if (c && Date.now() - c.at < 600000) return c.p;
-  const p = fn();
-  CACHE.set(key, { at: Date.now(), p });
-  p.catch(() => CACHE.delete(key));
-  return p;
-};
 // 01/12: nhớ số trong máy (theo tài khoản, ≤36 giờ) — mở lại trang / tab mới hiện ngay số lần trước rồi tải mới phía sau
 // (trước đây mỗi lần mở chờ ~19 lần gọi máy chủ, mỗi lần 2–3 giây). Đăng xuất là xoá (auth.jsx: qws-swr:).
 const FP_TTL = 36 * 3600000;
@@ -176,7 +167,7 @@ function Detail({ owner, p, sum, R, tick, onBack, onHide, aiState, setAiState, a
   // tick (Làm mới) nằm trong khoá cache → bấm Làm mới là tải lại bài đăng
   useEffect(() => {
     let alive = true; setDet(null); setErr("");
-    cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).then((v) => alive && setDet(v)).catch((e) => alive && setErr(e.message || String(e)));
+    pageCached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).then((v) => alive && setDet(v)).catch((e) => alive && setErr(e.message || String(e)));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.page_id, R.key, tick, retry]);
@@ -186,7 +177,7 @@ function Detail({ owner, p, sum, R, tick, onBack, onHide, aiState, setAiState, a
     let alive = true; setPrevPosts(null);
     if (R.partial) return () => { alive = false; };
     const PR = { ...R, cur: R.prev, key: `${R.prev[0]}_${R.prev[1]}` };
-    cached(`posts|${p.page_id}|${PR.key}|${tick}`, () => loadPagePosts(p, PR)).then((v) => alive && setPrevPosts(v.posts)).catch(() => alive && setPrevPosts(false));
+    pageCached(`posts|${p.page_id}|${PR.key}|${tick}`, () => loadPagePosts(p, PR)).then((v) => alive && setPrevPosts(v.posts)).catch(() => alive && setPrevPosts(false));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.page_id, R.key, tick, retry]);
@@ -386,13 +377,13 @@ export default function Fanpage() {
     if (!pages) return;
     let alive = true;
     const keep = tick === 0 && !member; // bấm Làm mới → lấy lại hết, số cũ vẫn hiện tới khi số mới về
-    const sk = (p, t) => `fp:${ownerId}:${t}:${p.page_id}`;
+    const sk = (p, t) => pageSeenKey(ownerId, t, p.page_id);
     // 25/12: số lần trước của cùng nút kỳ hiện ngay (kể cả sang ngày mới, có ghi giờ) → số mới về thì thay
     const old = Object.fromEntries((member ? [] : shown).map((p) => [p.page_id, seenGet(sk(p, "sum"), days.key, R.key)]).filter(([, c]) => c));
     setSums(Object.fromEntries(Object.entries(old).map(([id, c]) => [id, c.v])));
-    const need = shown.filter((p) => { const c = old[p.page_id]; return !(keep && c?.same && Date.now() - c.at < 600000); }); // vừa lấy <10 phút → không hỏi lại máy chủ
+    const need = shown.filter((p) => { const c = old[p.page_id]; return !(keep && c?.same && Date.now() - c.at < RECENT); }); // vừa lấy <30 phút → không hỏi lại máy chủ
     setWait({ ids: need.map((p) => p.page_id), at: Math.min(...need.map((p) => old[p.page_id]?.at || Infinity)), failed: 0 });
-    need.forEach((p) => cached(`sum|${p.page_id}|${R.key}|${tick}`, () => loadPageSummary(p, R)).then((v) => {
+    need.forEach((p) => pageCached(pageSumKey(p.page_id, R, tick), () => loadPageSummary(p, R)).then((v) => {
       if (!alive) return;
       const bad = !v.cur && !!old[p.page_id]; // lỗi mà đang có số lần trước → giữ số lần trước
       if (!bad) setSums((o) => ({ ...o, [p.page_id]: v }));
@@ -417,17 +408,17 @@ export default function Fanpage() {
   useEffect(() => {
     if (!pages) return;
     const st = clkRef.current, gen = st.gen;
-    const sk = (p) => `fp:${ownerId}:clk:${p.page_id}`;
+    const sk = (p) => pageSeenKey(ownerId, "clk", p.page_id);
     for (const p of shown) if (want.has(p.page_id) && !st.done.has(p.page_id)) {
       st.done.add(p.page_id);
       const c = tick === 0 && !member ? seenGet(sk(p), days.key, R.key) : null;
-      if (!(c?.same && c.v != null && Date.now() - c.at < 600000)) st.queue.push(p); // vừa lấy <10 phút → thôi
+      if (!(c?.same && c.v != null && Date.now() - c.at < RECENT)) st.queue.push(p); // vừa lấy <30 phút → thôi
     }
     const worker = async () => {
       st.running++;
       while (st.gen === gen && st.queue.length) {
         const p = st.queue.shift();
-        const v = await cached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
+        const v = await pageCached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
         if (st.gen === gen) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) seenSet(sk(p), days.key, R.key, c); }
       }
       if (st.gen === gen) st.running--;
@@ -447,7 +438,7 @@ export default function Fanpage() {
   if (!canView) return <Card><div className="text-sm text-slate-500">Bạn chưa được cấp quyền xem Hiệu quả Fanpage.</div></Card>;
   const page = sel && pages?.find((p) => String(p.page_id) === sel);
   const setHidden = (l) => { dropReportCache(); dropChannelCache(); setSettings({ fbHidden: l }); };
-  const refresh = () => { CACHE.clear(); setTick((t) => t + 1); };
+  const refresh = () => { clearPageCache(); setTick((t) => t + 1); };
   const openPage = (id) => { const n = new URLSearchParams(sp); n.set("page", id); setSp(n, { state: { qwsList: true } }); };
   const closePage = () => { if (loc.state?.qwsList) nav(-1); else { const n = new URLSearchParams(sp); n.delete("page"); setSp(n, { replace: true }); } };
 

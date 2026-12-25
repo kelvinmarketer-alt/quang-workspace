@@ -15,7 +15,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 // 03/12: logic thuần (chỉ số, dựng bộ số TK, Graph batch, phạm vi) ở ./logic.js — kiểm thử tự động; deploy nhớ gửi KÈM file này
 import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, displayNames, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
-import { alertActive, byRank, decideAlerts, seedState } from "./alerts.js"; // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần
+import { alertActive, byRank, decideAlerts, seedState, alertParts, holdTopup, isMoneyAlert, topupPending } from "./alerts.js"; // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -308,12 +308,24 @@ async function metaBalance(acc: any, rows: any[] | undefined) {
   return withDays(fromLedger(rows, () => spentSince), num(week[0]?.spend) / 7);
 }
 
-function lowBalance(found: { key: string; text: string }[], today: string, id: string, name: string, bal: any) {
+// 25/12: at = giờ số Google về (script đẩy mỗi giờ) → ghi rõ trong câu báo, khỏi tưởng là số của phút này
+const hmVN = (ts: any) => (ts ? ` lúc ${new Date(Date.parse(ts) + 7 * 3600000).toISOString().slice(11, 16)}` : "");
+// Lần gần nhất thẻ trả tiền quảng cáo Google (SePay báo về trong vài giây) — chỉ xét 3 giờ gần đây
+async function googleTopup(): Promise<{ at: string; amount: number } | null> {
+  try {
+    const uid = await ownerUidOf();
+    if (!uid) return null;
+    const { data } = await admin().from("qws_bank_tx").select("amount,sent_at").eq("owner_id", uid).lt("amount", 0).ilike("content", "%google%adws%")
+      .gte("sent_at", new Date(Date.now() - 3 * 3600000).toISOString()).order("sent_at", { ascending: false }).limit(1);
+    return data?.[0] ? { at: data[0].sent_at, amount: Math.abs(num(data[0].amount)) } : null;
+  } catch (_) { return null; }
+}
+function lowBalance(found: { key: string; text: string }[], today: string, id: string, name: string, bal: any, at: any = null) {
   if (!bal) return;
   const k = (t: string) => `${today}|${id}|${t}`;
-  if (bal.balance < 1000) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
+  if (bal.balance < 1000) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}${hmVN(at)}) — nạp ngay` });
   else if (bal.daysLeft != null && bal.daysLeft < 2)
-    found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)} — sắp hết tiền, cần nạp tiền` });
+    found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)}${hmVN(at)} — sắp hết tiền, cần nạp tiền` });
 }
 
 // ----- Cảnh báo chi phí / kết quả (sếp chốt 21/11/2026: FB = chi phí / tin nhắn, / lead, / SĐT · Google = chi phí / chuyển đổi) -----
@@ -420,7 +432,7 @@ async function watch() {
     const t = a.totals, b = gBase[i]?.totals, k = (type: string) => `${today}|${a.id}|${type}`;
     if (a.issues.length) found.push({ key: k("issues"), text: `🚫 ${a.name}: ${a.issues[0].name}` });
     if (a.status && a.status !== "ENABLED") found.push({ key: k("status"), text: `⛔ ${a.name}: tài khoản Google ở trạng thái ${a.status}` });
-    lowBalance(found, today, a.id, a.name, a.bal);
+    lowBalance(found, today, a.id, a.name, a.bal, a.lastSync);
     // Ngân sách tài khoản Google còn < 10% (còn > 0 và chưa bị báo "sắp hết" theo số ngày) — chuyển từ văn phòng sang 21/11/2026
     const gb = a.bal;
     // chỉ báo khi còn < 7 ngày chạy (21/11: XKLD còn 27 ngày mà vẫn bị báo vì ngân sách cộng dồn lớn → nhiễu)
@@ -432,7 +444,8 @@ async function watch() {
     if (b?.cpr && t.cpr && t.spend >= 50000 && t.cpr > b.cpr * 1.3)
       found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
   });
-  const lines = (await alertsToPush(found)).map((f: any) => f.text);
+  const sync = Object.fromEntries(gNow.map((a: any) => [a.id, a.lastSync])); // vừa nạp Google mà số chưa về → chờ, khỏi báo sai
+  const lines = (await alertsToPush(holdTopup(found, sync, await googleTopup()))).map((f: any) => f.text);
   const sent = lines.length ? await notify("🔔 Cảnh báo Quảng cáo", lines) : [];
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a: any) => a.error).map((a: any) => a.name + ": " + a.error) };
 }
@@ -802,7 +815,11 @@ Deno.serve(async (req) => {
       const { data } = await admin().from("qws_ads_alerts").select("key,text,account_id,sent_at").gte("sent_at", new Date(Date.now() - 2 * 86400000).toISOString()).order("sent_at", { ascending: false }).limit(50);
       const ok = scope ? await allowedAccIds() : null;
       const st = await alertState().catch(() => null); // active: lỗi còn đúng ở lần soát gần nhất
-      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r: any) => ({ ...r, active: alertActive(r.key, st) })) });
+      const { data: gs } = await admin().from("qws_gads_accounts").select("customer_id,last_sync").eq("active", true);
+      const sync: Record<string, any> = Object.fromEntries((gs || []).map((g: any) => ["g" + g.customer_id, g.last_sync]));
+      const top = scope ? null : await googleTopup(); // giao dịch ngân hàng: chỉ chủ thấy
+      const extra = (key: string) => { if (!isMoneyAlert(key)) return {}; const at = sync[alertParts(key).acc] || null; return { syncAt: at, topup: topupPending(at, top) ? top : null }; };
+      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r: any) => ({ ...r, active: alertActive(r.key, st), ...extra(r.key) })) });
     }
 
     // report

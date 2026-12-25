@@ -70,11 +70,13 @@ describe("tải sẵn bản mới", () => {
   });
 });
 
-describe("nội dung giao dịch rút gọn 1 dòng", () => {
+describe("nội dung giao dịch rút gọn", () => {
   const out = (content) => txTitle({ content, amount: -1000 });
   it("nạp ví / quẹt thẻ / câu chuyển tiền mặc định → chữ ngắn", () => {
     expect(out("NAP TIEN VI MOMO - 0900000000 - 163381578149")).toBe("Nạp ví MoMo");
-    expect(out("GIAO DICH THE 1234 TAI MM* GOOGLE *ADWS12281063VN")).toBe("Thẻ ••1234 · GOOGLE ADWS");
+    expect(out("GIAO DICH THE 1234 TAI MM* GOOGLE *ADWS12281063VN")).toBe("Google Ads");
+    expect(out("GIAO DICH THE 1234 TAI OPENAI*CHATGPT")).toBe("OPENAICHATGPT");
+    expect(out("NGUYEN VAN AN CHUYEN KHOAN-241226-10:56:51 663")).toBe("Chuyển tiền"); // mã ngày giờ cuối câu
     expect(out("Nguyen Van An chuyen tien QR")).toBe("Chuyển tiền QR");
     expect(out("NGUYEN VAN AN chuyen tien")).toBe("Chuyển tiền");
   });

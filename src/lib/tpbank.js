@@ -24,12 +24,13 @@ export function txTitle(t) {
   const card = s.match(/^GIAO DICH THE (\d{4}) TAI (.+)$/i);
   if (card) {
     const shop = card[2].replace(/^MM\*\s*/i, "").replace(/\*/g, "").replace(/\s*\d{5,}.*$/, "").replace(/\s+/g, " ").trim();
-    return shop ? `Thẻ ••${card[1]} · ${shop}` : `Thẻ ••${card[1]}`;
+    return shop ? (/^GOOGLE ADWS$/i.test(shop) ? "Google Ads" : shop) : `Thẻ ••${card[1]}`; // số thẻ xem khi mở dòng (để trước thì điện thoại cắt mất tên nơi bán)
   }
+  const text = s.replace(/[\s-]*\d{6}-\d{2}:\d{2}:\d{2}.*$/, "") || s; // bỏ mã ngày giờ ngân hàng gắn cuối câu
   // câu mặc định ngân hàng tự điền "HO TEN chuyen tien [QR]": họ tên viết hoa từng chữ, không kèm chữ nào khác
-  const auto = Number(t.amount) < 0 && s.match(/^(?:[A-Z][A-Za-z]*\s+){2,5}(?:chuyen|CHUYEN)\s+(?:tien|TIEN|khoan|KHOAN)(\s+QR)?$/);
+  const auto = Number(t.amount) < 0 && text.match(/^(?:[A-Z][A-Za-z]*\s+){2,5}(?:chuyen|CHUYEN)\s+(?:tien|TIEN|khoan|KHOAN)(\s+QR)?$/);
   if (auto) return auto[1] ? "Chuyển tiền QR" : "Chuyển tiền";
-  return s;
+  return text;
 }
 
 // Tên job: tên dự án đã gồm tên khách thì không lặp lại ("Nông sản Tuấn Tú · Nông sản Tuấn Tú" → 1 lần)

@@ -43,7 +43,7 @@ export default function Vitals({ vit: phone, days = {}, todayKey, onConnect }) {
         <Tile icon={HeartPulse} color="#f43f5e" label="Nhịp tim" value={s?.hr ?? h?.avg ?? "—"} sub={s?.hr ? sub(day(sk), "lúc ngủ") : h ? sub(day(hk), `${h.min}–${h.max}`) : "chưa có"} />
         <Tile icon={Flame} color="#f97316" label="Đã đốt" value={kcal != null ? vnNum(kcal, 0) : "—"} sub={sub(day(kk || mk), kcal != null ? "kcal" : "", km != null ? `${vnNum(km)} km` : "") || "chưa có"} />
       </div>
-      <ul className="mt-3 grid grid-cols-7 gap-1.5 text-center" aria-label="Giờ ngủ 7 đêm">
+      {week.some((k) => vit[k]?.sleep) && <ul className="mt-3 grid grid-cols-7 gap-1.5 text-center" aria-label="Giờ ngủ 7 đêm">
         {week.map((k) => {
           const min = vit[k]?.sleep?.min || 0;
           return (
@@ -54,7 +54,7 @@ export default function Vitals({ vit: phone, days = {}, todayKey, onConnect }) {
             </li>
           );
         })}
-      </ul>
+      </ul>}
       {!phone[todayKey]?.sleep && (<>
         <div className="mt-3 flex items-end gap-2">
           <label className="min-w-0 flex-1 text-[12px] font-semibold text-slate-500">Ngủ lúc<input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + " mt-0.5"} /></label>

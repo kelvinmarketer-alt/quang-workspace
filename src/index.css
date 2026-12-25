@@ -463,6 +463,8 @@ html.theme-dark:not([data-skin="neon"]) .recharts-cartesian-grid line { stroke: 
 html.theme-dark:not([data-skin="neon"]) .recharts-default-tooltip { background: var(--color-slate-50) !important; border-color: var(--color-slate-200) !important; color: var(--color-slate-800); }
 html.theme-dark:not([data-skin="neon"]) .recharts-pie-sector path { stroke: var(--color-white); }
 html.theme-dark:not([data-skin="neon"]) input, html.theme-dark:not([data-skin="neon"]) select, html.theme-dark:not([data-skin="neon"]) textarea { background-color: var(--color-slate-50); color: var(--color-slate-900); }
+/* 25/12: ô gõ nằm TRONG khung tìm kiếm → nền trong suốt (trước lộ một vệt khác màu giữa khung) */
+html.theme-dark:not([data-skin="x"]) input:is(.qws-bare, .bg-transparent) { background-color: transparent; }
 html.theme-dark:not([data-skin="neon"]) ::-webkit-scrollbar-thumb { background: var(--color-slate-200); }
 html.theme-dark:not([data-skin="neon"]) :where(.bg-slate-900:not(.bento .bg-slate-900)) { background-color: var(--color-slate-100); }
 html.theme-dark:not([data-skin="neon"]) .bg-slate-800 { background-color: var(--color-slate-50); }
