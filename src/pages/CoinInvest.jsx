@@ -396,7 +396,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Tổng quan: tài sản Binance (Spot + Earn + Futures) — coin nhập tay tách riêng */}
-      <div className="overflow-hidden rounded-none bg-gradient-to-br from-slate-900 to-indigo-900 p-4 text-white shadow-xl sm:rounded-2xl sm:p-5">
+      <div className="overflow-hidden rounded-[1.4rem] bg-gradient-to-br from-slate-900 to-indigo-900 p-4 text-white shadow-xl sm:p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-amber-200"><Coins size={14} /> {isOwner ? "Tổng tài sản Binance" : "Danh mục coin (nhập tay)"}</div>

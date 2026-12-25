@@ -8,7 +8,7 @@ import { dropReportCache } from "../lib/reports.js";
 import { seenGet, seenSet, pageSeenKey, RECENT } from "../lib/lastSeen.js";
 import { pageCached, pageSumKey, clearPageCache } from "../lib/pageCache.js";
 import { dropChannelCache } from "../lib/channelCache.js";
-import { listPages, loadPageSummary, loadPagePosts, fbRanges, pageVerdict, comparePeriods, sumClicks, topEngaged } from "../lib/fbPages.js";
+import { listPages, loadPageSummary, loadPagePosts, loadPageClicks, fbRanges, pageVerdict, comparePeriods, sumClicks, topEngaged } from "../lib/fbPages.js";
 import InfoTip from "../components/InfoTip.jsx";
 import { aiPageAnalysis } from "../lib/ai.js";
 import { int, k, pct1, dm, Delta, Spark, Table, AiBox, RangePicker, usePeriod, FreshTag, StaleNote } from "./Web.jsx";
@@ -397,14 +397,14 @@ export default function Fanpage() {
   }, [pages, R.key, tick, hidden.join(",")]);
 
   // 03/12: chế độ Xếp hạng không có thẻ nào lọt màn hình → trước KHÔNG BAO GIỜ tải bài → mất số click.
-  // Giờ: đang ở Xếp hạng thì xếp hàng tải bài cho MỌI page có số (vẫn 2 page một lúc, có cache + nhớ trong máy).
+  // Giờ: đang ở Xếp hạng thì lấy lượt bấm cho MỌI page, cùng lúc với số chính (25/12: trước đợi số chính xong mới bắt đầu, 2 page một lúc → chậm thêm 4 giây).
   useEffect(() => {
     if (view !== "rank" || !pages) return;
-    setWant((s) => { let n = s; for (const p of shown) if (sums[p.page_id]?.cur && !isIdle(p) && !n.has(p.page_id)) { if (n === s) n = new Set(s); n.add(p.page_id); } return n; });
+    setWant((s) => { let n = s; for (const p of shown) if ((!sums[p.page_id] || sums[p.page_id].cur) && !isIdle(p) && !n.has(p.page_id)) { if (n === s) n = new Set(s); n.add(p.page_id); } return n; });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, pages, sums, hidden.join(",")]);
 
-  // 02/12: bài đăng (để cộng click) tải LƯỜI — chỉ page có thẻ đã hiện trên màn hình (want), 2 page một lúc
+  // 02/12: bài đăng (để cộng click) tải LƯỜI — chỉ page có thẻ đã hiện trên màn hình (want)
   useEffect(() => {
     if (!pages) return;
     const st = clkRef.current, gen = st.gen;
@@ -418,12 +418,12 @@ export default function Fanpage() {
       st.running++;
       while (st.gen === gen && st.queue.length) {
         const p = st.queue.shift();
-        const v = await pageCached(`posts|${p.page_id}|${R.key}|${tick}`, () => loadPagePosts(p, R)).catch(() => null);
-        if (st.gen === gen) { const c = v ? sumClicks(v.posts) : null; setClicks((o) => ({ ...o, [p.page_id]: c })); if (v && !member) seenSet(sk(p), days.key, R.key, c); }
+        const c = await pageCached(`clk|${p.page_id}|${R.key}|${tick}`, () => loadPageClicks(p, R)).catch(() => null);
+        if (st.gen === gen) { setClicks((o) => ({ ...o, [p.page_id]: c })); if (c != null && !member) seenSet(sk(p), days.key, R.key, c); }
       }
       if (st.gen === gen) st.running--;
     };
-    while (st.running < 2 && st.queue.length) worker();
+    while (st.running < 8 && st.queue.length) worker(); // 25/12: 2 → 8 (mỗi lượt nay chỉ hỏi 1 con số)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want, pages, R.key, tick, hidden.join(",")]);
 

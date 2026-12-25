@@ -128,6 +128,14 @@ export function pageLastDate(daily) {
 const TYPE_VI = { added_photos: "Ảnh", added_video: "Video", shared_story: "Chia sẻ / link", mobile_status_update: "Trạng thái", created_event: "Sự kiện", published_story: "Bài", created_note: "Ghi chú" };
 const val = (ins, name) => { const m = (ins?.data || []).find((x) => x.name === name); const v = m?.values?.[0]?.value; return typeof v === "number" ? v : v && typeof v === "object" ? Object.values(v).reduce((a, b) => a + b, 0) : 0; };
 
+// 25/12: chỉ cộng lượt bấm của các bài trong kỳ — KHÔNG kéo ảnh, chữ, bình luận như loadPagePosts → nhẹ hơn nhiều, cùng cách phân trang nên ra đúng cùng một số
+export async function loadPageClicks(p, R) {
+  let j = await pageGet(p, `${p.page_id}/published_posts`, { fields: "id,insights.metric(post_clicks)", since: R.cur[0], until: addDays(R.cur[1], 1), limit: 100 });
+  let rows = j.data || [];
+  for (let i = 0; i < 3 && j.paging?.next; i++) { j = await pageNext(p, j.paging.next); rows = rows.concat(j.data || []); }
+  return rows.reduce((s, x) => s + val(x.insights, "post_clicks"), 0);
+}
+
 // Bài đăng trong kỳ + chỉ số từng bài; phân tích theo loại bài, giờ đăng, thứ
 export async function loadPagePosts(p, R) {
   let j = await pageGet(p, `${p.page_id}/published_posts`, {

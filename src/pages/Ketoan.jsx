@@ -476,7 +476,7 @@ function DebtPanel() {
             {groups.map((g) => {
               const open = !closed.has(g.key);
               return (
-                <div key={g.key} className="overflow-hidden rounded-none border-y border-slate-100 bg-white shadow-sm sm:rounded-2xl sm:border">
+                <div key={g.key} className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
                   <button onClick={() => toggle(g.key)} className={`flex w-full items-center gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${open ? "bg-slate-50/60" : ""}`}>
                     <ChevronDown size={16} className={`shrink-0 text-slate-400 transition-transform ${open ? "" : "-rotate-90"}`} />
                     <span className="truncate text-sm font-extrabold text-slate-800">{g.name}</span>
