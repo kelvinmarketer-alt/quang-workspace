@@ -333,6 +333,66 @@ function displayNames(accounts, customers) {
   return out;
 }
 
+// supabase/functions/qws-meta-ads/alerts.js
+var H = 36e5;
+var alertParts = (key) => {
+  const [day = "", acc = "", type = ""] = String(key || "").split("|");
+  return { day, acc, type };
+};
+var FAMILY = { balance0: "money", balance: "money", budget10: "money", cap: "cap", cap_days: "cap", cpr: "cost", noresult: "cost" };
+var alertId = (key) => {
+  const { acc, type } = alertParts(key);
+  return `${acc}|${FAMILY[type] || type}`;
+};
+var RANK = { balance0: 0, status: 1, balance: 2, tokexp: 3, cap: 4, cap_days: 5, issues: 6, stale: 7, budget10: 8, noresult: 9 };
+var alertRank = (key) => RANK[alertParts(key).type] ?? 10;
+var byRank = (a, b) => alertRank(a.key) - alertRank(b.key);
+var isCost = (type) => /^(cpr|noresult)/.test(type);
+function alertLevel(type, text = "") {
+  const pct = Number((String(text).match(/(\d+)%/) || [])[1]) || 0;
+  if (type === "balance0") return 3;
+  if (type === "balance") return 2;
+  if (type === "cap") return pct >= 98 ? 3 : 2;
+  if (type === "issues") return Number((String(text).match(/: (\d+) quảng cáo/) || [])[1]) || 1;
+  if (type === "tokexp") return /đã hỏng/.test(text) ? 3 : /còn [01] ngày/.test(text) ? 2 : 1;
+  if (isCost(type)) return pct >= 300 ? 3 : pct >= 100 || !pct ? 2 : 1;
+  return 1;
+}
+var GONE = (type) => (isCost(type) ? 36 : 12) * H;
+var WEEK = 7 * 24 * H;
+function decideAlerts(found, state, now = Date.now()) {
+  const items = {}, push = [], done = /* @__PURE__ */ new Set();
+  for (const [id, it] of Object.entries(state?.items || {})) if (now - it.seen < 8 * 24 * H) items[id] = it;
+  for (const f of [...found || []].sort(byRank)) {
+    const { type } = alertParts(f.key), id = alertId(f.key), lv = alertLevel(type, f.text), cur = items[id];
+    if (done.has(id)) continue;
+    done.add(id);
+    const isNew = !cur || now - cur.seen > GONE(type);
+    const higher = !!cur && lv > (isCost(type) ? cur.plv : cur.lv), held = higher && !isCost(type) && cur.plv >= lv && now - cur.at < 24 * H;
+    const weekly = !!cur && now - cur.at >= WEEK;
+    if (isNew || weekly || higher && !held) {
+      push.push(!isNew && !higher && !isCost(type) ? { ...f, text: `${f.text} · vẫn chưa xử lý` } : f);
+      items[id] = { type, lv, plv: lv, at: now, seen: now };
+    } else items[id] = { ...cur, type, lv: held ? cur.lv : lv, seen: now };
+  }
+  return { push, state: { at: now, items } };
+}
+var vnDay = (ms) => new Date(ms + 7 * H).toISOString().slice(0, 10);
+function seedState(rows, now = Date.now()) {
+  const items = {};
+  for (const r of [...rows || []].sort((a, b) => Date.parse(a.sent_at) - Date.parse(b.sent_at))) {
+    const { type } = alertParts(r.key), at = Date.parse(r.sent_at), id = alertId(r.key), lv = alertLevel(type, r.text), cur = items[id];
+    if (!type || !at) continue;
+    items[id] = { type, lv, plv: Math.max(lv, isCost(type) ? cur?.plv || 0 : 0), at, seen: vnDay(at) === vnDay(now) ? now : at };
+  }
+  return { at: now, items };
+}
+function alertActive(key, state) {
+  if (!state?.at) return null;
+  const { day, type } = alertParts(key), it = state.items?.[alertId(key)];
+  return !!it && it.type === type && vnDay(it.seen) === day && it.seen >= state.at - 100 * 6e4;
+}
+
 // supabase/functions/qws-meta-ads/index.ts
 var cors = {
   "Access-Control-Allow-Origin": "*",
@@ -547,6 +607,24 @@ async function freshKeys(found) {
   if (fresh.length) await supa.from("qws_ads_alerts").upsert(fresh.map((f) => ({ key: f.key, text: f.text, account_id: f.key.split("|")[1] || null })));
   return fresh.map((f) => f.key);
 }
+async function alertState() {
+  const v = await kvGet("alert_state");
+  if (v) return typeof v === "string" ? JSON.parse(v) : v;
+  const { data, error } = await admin().from("qws_ads_alerts").select("key,text,sent_at").gte("sent_at", new Date(Date.now() - 8 * DAY).toISOString()).limit(1e3);
+  if (error) throw new Error(error.message);
+  return seedState(data || []);
+}
+async function alertsToPush(found) {
+  const d = await alertState().then((st) => decideAlerts(found, st)).catch(() => null);
+  const fresh = new Set(await freshKeys(found));
+  try {
+    if (!d) throw new Error("no state");
+    await kvSet("alert_state", JSON.stringify(d.state));
+    return d.push;
+  } catch (_) {
+    return found.filter((f) => fresh.has(f.key)).sort(byRank);
+  }
+}
 async function ledgers(ids) {
   if (!ids.length) return {};
   const { data } = await admin().from("qws_ads_balance").select("*").in("account_id", ids).order("at");
@@ -580,7 +658,7 @@ async function metaBalance(acc, rows) {
 function lowBalance(found, today, id, name, bal) {
   if (!bal) return;
   const k = (t) => `${today}|${id}|${t}`;
-  if (bal.balance <= 0) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
+  if (bal.balance < 1e3) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
   else if (bal.daysLeft != null && bal.daysLeft < 2)
     found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)} — sắp hết tiền, cần nạp tiền` });
 }
@@ -697,8 +775,7 @@ async function watch() {
     if (b?.cpr && t.cpr && t.spend >= 5e4 && t.cpr > b.cpr * 1.3)
       found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
   });
-  const fresh = new Set(await freshKeys(found));
-  const lines = found.filter((f) => fresh.has(f.key)).map((f) => f.text);
+  const lines = (await alertsToPush(found)).map((f) => f.text);
   const sent = lines.length ? await notify("🔔 Cảnh báo Quảng cáo", lines) : [];
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a) => a.error).map((a) => a.name + ": " + a.error) };
 }
@@ -1117,7 +1194,8 @@ Deno.serve(async (req) => {
     if (mode === "alerts_list") {
       const { data } = await admin().from("qws_ads_alerts").select("key,text,account_id,sent_at").gte("sent_at", new Date(Date.now() - 2 * 864e5).toISOString()).order("sent_at", { ascending: false }).limit(50);
       const ok = scope ? await allowedAccIds() : null;
-      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))) });
+      const st = await alertState().catch(() => null);
+      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r) => ({ ...r, active: alertActive(r.key, st) })) });
     }
     const ACCOUNTS = (await loadAccounts()).filter((a) => !scope || inScopeAcc(scope, a));
     const today = isoOf2(vnNow());

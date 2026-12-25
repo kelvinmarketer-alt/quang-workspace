@@ -82,7 +82,8 @@ export default function YearProgress() {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-slate-500">
-        {p.state !== "done" && p.needPerMonth != null && <span>Cần khoảng <b className="text-slate-800">{formatShort(p.needPerMonth)}</b> mỗi tháng trong {p.monthsLeft.toFixed(1).replace(".", ",")} tháng còn lại để kịp mục tiêu.</span>}
+        {p.state !== "done" && p.needPerMonth != null && p.monthsLeft < 1.5 && <span>Còn thiếu <b className="text-slate-800">{formatShort(p.remaining)}</b>, năm nay còn {p.daysLeft} ngày.</span>}
+        {p.state !== "done" && p.needPerMonth != null && p.monthsLeft >= 1.5 && <span>Cần khoảng <b className="text-slate-800">{formatShort(p.needPerMonth)}</b> mỗi tháng trong {p.monthsLeft.toFixed(1).replace(".", ",")} tháng còn lại để kịp mục tiêu.</span>}
         {p.state !== "done" && p.forecast != null && <span>Giữ nhịp từ đầu năm đến nay, cả năm được khoảng <b className="text-slate-800">{formatShort(p.forecast)}</b>.</span>}
         {p.state !== "done" && p.needPerMonth == null && <span>Năm đã hết: đạt {Math.round(p.revenuePct)}% mục tiêu.</span>}
       </div>

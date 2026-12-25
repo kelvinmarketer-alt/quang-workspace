@@ -132,7 +132,8 @@ function kindOf(ev) {
 /**
  * Sinh sự kiện cho lịch tháng (grid) trong [from, to].
  */
-export function generateCalendarEvents(from, to, familyEvents = []) {
+export function generateCalendarEvents(fromAt, to, familyEvents = []) {
+  const from = dayOnly(fromAt); // 25/12: tính từ ĐẦU ngày — trước gọi lúc 9h sáng là mất luôn sự kiện của hôm nay (ô ngoài 2, mở ra 3)
   const out = [];
   const all = [...builtinEvents(), ...familyEvents.map(normEvent)];
   for (const ev of all) {

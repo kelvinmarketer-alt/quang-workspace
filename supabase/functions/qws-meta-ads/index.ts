@@ -15,6 +15,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 // 03/12: logic thuần (chỉ số, dựng bộ số TK, Graph batch, phạm vi) ở ./logic.js — kiểm thử tự động; deploy nhớ gửi KÈM file này
 import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, displayNames, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
+import { alertActive, byRank, decideAlerts, seedState } from "./alerts.js"; // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -241,7 +242,7 @@ async function notify(title: string, lines: string[]) {
   } catch (_) { /* push là phụ */ }
   return sent;
 }
-// Mỗi cảnh báo gửi tối đa 1 lần/ngày (khoá = ngày|tài khoản|loại)
+// Ghi cảnh báo vào danh sách trong app, mỗi loại 1 dòng/ngày (khoá = ngày|tài khoản|loại) → trả về dòng mới ghi
 async function freshKeys(found: { key: string; text: string }[]) {
   if (!found.length) return [];
   const supa = admin();
@@ -250,6 +251,24 @@ async function freshKeys(found: { key: string; text: string }[]) {
   const fresh = found.filter((f) => !seen.has(f.key));
   if (fresh.length) await supa.from("qws_ads_alerts").upsert(fresh.map((f) => ({ key: f.key, text: f.text, account_id: f.key.split("|")[1] || null })));
   return fresh.map((f) => f.key);
+}
+// 25/12: sổ theo dõi lỗi đang có (qws_ads_kv → alert_state). Chưa có sổ thì dựng từ các dòng đã gửi 8 ngày qua.
+async function alertState() {
+  const v = await kvGet("alert_state");
+  if (v) return typeof v === "string" ? JSON.parse(v) : v;
+  const { data, error } = await admin().from("qws_ads_alerts").select("key,text,sent_at").gte("sent_at", new Date(Date.now() - 8 * DAY).toISOString()).limit(1000);
+  if (error) throw new Error(error.message);
+  return seedState(data || []);
+}
+// Dòng cần báo đẩy + Telegram. Ghi sổ TRƯỚC khi gửi; sổ lỗi → như cũ (mỗi loại 1 lần/ngày), không báo lặp mỗi 15 phút.
+async function alertsToPush(found: { key: string; text: string }[]) {
+  const d = await alertState().then((st) => decideAlerts(found, st)).catch(() => null);
+  const fresh = new Set(await freshKeys(found));
+  try {
+    if (!d) throw new Error("no state");
+    await kvSet("alert_state", JSON.stringify(d.state));
+    return d.push;
+  } catch (_) { return found.filter((f) => fresh.has(f.key)).sort(byRank); }
 }
 
 // ---------- Số dư (sổ nạp tiền) ----------
@@ -292,7 +311,7 @@ async function metaBalance(acc: any, rows: any[] | undefined) {
 function lowBalance(found: { key: string; text: string }[], today: string, id: string, name: string, bal: any) {
   if (!bal) return;
   const k = (t: string) => `${today}|${id}|${t}`;
-  if (bal.balance <= 0) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
+  if (bal.balance < 1000) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
   else if (bal.daysLeft != null && bal.daysLeft < 2)
     found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)} — sắp hết tiền, cần nạp tiền` });
 }
@@ -413,8 +432,7 @@ async function watch() {
     if (b?.cpr && t.cpr && t.spend >= 50000 && t.cpr > b.cpr * 1.3)
       found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
   });
-  const fresh = new Set(await freshKeys(found));
-  const lines = found.filter((f) => fresh.has(f.key)).map((f) => f.text);
+  const lines = (await alertsToPush(found)).map((f: any) => f.text);
   const sent = lines.length ? await notify("🔔 Cảnh báo Quảng cáo", lines) : [];
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a: any) => a.error).map((a: any) => a.name + ": " + a.error) };
 }
@@ -783,7 +801,8 @@ Deno.serve(async (req) => {
     if (mode === "alerts_list") {
       const { data } = await admin().from("qws_ads_alerts").select("key,text,account_id,sent_at").gte("sent_at", new Date(Date.now() - 2 * 86400000).toISOString()).order("sent_at", { ascending: false }).limit(50);
       const ok = scope ? await allowedAccIds() : null;
-      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))) });
+      const st = await alertState().catch(() => null); // active: lỗi còn đúng ở lần soát gần nhất
+      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r: any) => ({ ...r, active: alertActive(r.key, st) })) });
     }
 
     // report

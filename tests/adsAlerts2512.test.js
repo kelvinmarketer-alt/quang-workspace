@@ -1,0 +1,83 @@
+// 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần · hết tiền quảng cáo luôn đứng đầu · đếm sự kiện từ đầu ngày
+import { describe, expect, it } from "vitest";
+import { alertActive, decideAlerts, seedState } from "../supabase/functions/qws-meta-ads/alerts.js";
+import { moneyAlerts, sortAlerts, topPerAccount } from "../src/lib/adsAlerts.js";
+import { generateCalendarEvents, upcomingEvents } from "../src/lib/events.js";
+import { FEATURE_TOGGLES } from "../src/lib/features.js";
+
+const H = 3600000, D = 24 * H, T0 = Date.parse("2026-12-25T07:00:00+07:00");
+const day = (t) => new Date(t + 7 * H).toISOString().slice(0, 10);
+const f = (t, acc, type, text) => ({ key: `${day(t)}|${acc}|${type}`, text });
+const issues = (t, n = 2) => f(t, "1", "issues", `🚫 A: ${n} quảng cáo bị từ chối/có vấn đề`);
+// soát mỗi 15 phút, 7:00–22:45, trong nhiều ngày → số lần báo
+function run(days, foundAt, st = null) {
+  const sent = [];
+  for (let d = 0; d < days; d++) for (let q = 0; q < 64; q++) {
+    const t = T0 + d * D + q * 15 * 60000, r = decideAlerts(foundAt(t, d, q), st, t);
+    st = r.state; r.push.forEach((p) => sent.push({ d, q, text: p.text }));
+  }
+  return { sent, st };
+}
+
+describe("khi nào thì báo", () => {
+  it("lỗi y nguyên 14 ngày → báo 2 lần (trước 14 lần), lần sau ghi rõ vẫn chưa xử lý", () => {
+    const { sent } = run(14, (t) => [issues(t)]);
+    expect(sent.map((x) => x.d)).toEqual([0, 7]);
+    expect(sent[1].text).toMatch(/vẫn chưa xử lý$/);
+  });
+  it("nặng hơn thì báo ngay: 2 → 3 quảng cáo bị từ chối", () => {
+    expect(run(3, (t, d) => [issues(t, d < 2 ? 2 : 3)]).sent.map((x) => x.d)).toEqual([0, 2]);
+  });
+  it("sắp hết tiền → hết tiền: báo ngay; nạp rồi 1 ngày sau lại hết: báo lại", () => {
+    const at = (t, d, q) => (d === 0 ? [f(t, "g1", "balance", "💰 A: còn 41.000đ")] : d === 1 ? (q < 8 ? [f(t, "g1", "balance0", "🛑 A: HẾT tiền")] : []) : d === 2 && q > 30 ? [f(t, "g1", "balance0", "🛑 A: HẾT tiền")] : []);
+    expect(run(3, at).sent.map((x) => [x.d, x.q])).toEqual([[0, 0], [1, 0], [2, 31]]);
+  });
+  it("số dư nhảy qua lại quanh mốc trong ngày → không báo liên tục", () => {
+    const { sent } = run(1, (t, d, q) => [q % 2 ? f(t, "g1", "balance", "💰 A: còn 5đ") : f(t, "g1", "balance0", "🛑 A: HẾT tiền")]);
+    expect(sent).toHaveLength(1);
+  });
+  it("giá lên xuống trong ngày → 1 lần, cao vọt thêm mới báo tiếp", () => {
+    const p = [150, 40, 160, 90, 320, 200];
+    expect(run(1, (t, d, q) => [f(t, "1", "cpr_msg", `📈 A: chi phí / tin nhắn hôm nay 9đ (+${p[q % 6]}% so với TB 7 ngày 1đ)`)]).sent.map((x) => x.q)).toEqual([0, 4]);
+  });
+  it("lần chạy đầu dựng sổ từ tin đã gửi → không bắn lại lỗi cũ, vẫn báo khi nặng hơn", () => {
+    const now = T0 + 14 * H, rows = [{ ...issues(T0), sent_at: new Date(T0).toISOString() }, { ...f(T0, "g2", "balance", "💰 B: còn 41đ"), sent_at: new Date(T0).toISOString() }];
+    const r = decideAlerts([issues(now), f(now, "g2", "balance0", "🛑 B: HẾT tiền")], seedState(rows, now), now);
+    expect(r.push.map((x) => x.text)).toEqual(["🛑 B: HẾT tiền"]);
+  });
+  it("tin gấp nhất đứng đầu (thông báo đẩy chỉ hiện 4 dòng)", () => {
+    const r = decideAlerts([f(T0, "1", "cpr_msg", "📈"), issues(T0), f(T0, "g9", "balance0", "🛑")], null, T0);
+    expect(r.push.map((x) => x.key.split("|")[2])).toEqual(["balance0", "issues", "cpr_msg"]);
+  });
+  it("nạp tiền xong → lần soát sau dòng hết tiền không còn đúng", () => {
+    const x = f(T0, "g1", "balance0", "🛑 A: HẾT tiền"), a = decideAlerts([x], null, T0).state;
+    expect(alertActive(x.key, a)).toBe(true);
+    expect(alertActive(x.key, decideAlerts([], a, T0 + 2 * H).state)).toBe(false);
+    expect(alertActive(x.key, null)).toBe(null);
+  });
+});
+
+describe("trong app", () => {
+  const now = T0 + 3 * H, sent_at = new Date(T0).toISOString();
+  const list = [
+    { ...f(T0, "1", "cpr_sdt", "📈 NSTT: chi phí"), sent_at }, { ...f(T0, "g1", "budget10", "💰 VTY Logistics: còn 2 tr"), sent_at },
+    { ...f(T0, "2", "issues", "🚫 TKQC 1: 2 quảng cáo"), sent_at }, { ...f(T0, "g3", "balance", "💰 Nhậu Phi Trường: còn 41.000đ — sắp hết tiền"), sent_at },
+    { ...f(T0, "g2", "balance0", "🛑 Vua Đóng Gói: HẾT tiền quảng cáo"), sent_at }, { ...f(T0 - D, "g2", "cpr", "📈 Vua Đóng Gói: chi phí"), sent_at: new Date(T0 - D).toISOString() },
+  ];
+  it("hết tiền trên cùng, mỗi tài khoản 1 dòng nặng nhất", () => {
+    expect(sortAlerts(list, now).map((x) => x.key.split("|")[2])).toEqual(["balance0", "balance", "issues", "budget10", "cpr_sdt", "cpr"]);
+    expect(topPerAccount(list, now)).toHaveLength(5);
+  });
+  it("dòng đầu trang chủ: hết + sắp hết, bỏ tài khoản đã nạp", () => {
+    expect(moneyAlerts(list, undefined, now)).toEqual({ out: ["Vua Đóng Gói"], soon: ["Nhậu Phi Trường"] });
+    expect(moneyAlerts(list.map((x) => ({ ...x, active: false })), undefined, now)).toBe(null);
+    expect(moneyAlerts(list, undefined, now + D)).toBe(null); // máy chủ bản cũ: dòng hôm qua không coi là đang hết
+  });
+  it("sự kiện của hôm nay vẫn được đếm khi mở app giữa ngày", () => {
+    const at = new Date("2026-12-25T09:30:00"), to = new Date(at.getTime() + 7 * D);
+    const a = generateCalendarEvents(at, to, []);
+    expect(a.some((e) => e.date === "2026-12-25")).toBe(true);
+    expect(a.length).toBe(upcomingEvents([], at, 7).filter((e) => !e.done && e.daysUntil >= 0 && e.daysUntil <= 7).length);
+  });
+  it("Kho tài liệu + Ăn gì tắt được khỏi menu", () => expect(FEATURE_TOGGLES.map((x) => x.key)).toEqual(expect.arrayContaining(["/kho-tai-lieu", "/an-gi"])));
+});

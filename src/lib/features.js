@@ -12,6 +12,7 @@ export const FEATURE_TOGGLES = [
   { key: "passive", label: "Thu nhập thụ động", hint: "Tab trong Kế toán" },
   { key: "/coin", label: "Đầu tư Coin", hint: "Nhóm Đầu tư" },
   { key: "/thi-truong", label: "Thị trường", hint: "Nhóm Đầu tư" },
+  { key: "/kho-tai-lieu", label: "Kho tài liệu", hint: "Tab trong Kho" },
   { key: "/tai-nguyen", label: "Tài nguyên", hint: "Tab trong Kho" },
   { key: "/suc-khoe", label: "Sức khoẻ", hint: "Nhóm Cá nhân" },
   { key: "/an-gi", label: "Ăn gì, ở đâu", hint: "Nhóm Cá nhân" },
