@@ -38,6 +38,7 @@ Deno.serve(async (req) => {
     const mark = await supa.from("qws_health").insert({ user_id: w.user_id, k: "nhac:" + day, data: { n: list.length }, updated_at: new Date(now).toISOString() });
     if (mark.error) { if (mark.error.code === "23505") already++; else failed++; continue; }
     webpush.setVapidDetails("mailto:maiconglong1020@gmail.com", Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
+    const before = sent;
     for (const msg of list) {
       await Promise.all(mine.map(async (r) => {
         try { await webpush.sendNotification(r.sub, JSON.stringify(msg), { TTL: 86400, urgency: "high" }); sent++; }
@@ -48,6 +49,8 @@ Deno.serve(async (req) => {
         }
       }));
     }
+    // Không máy nào nhận được → gỡ dấu để lượt 12h gửi lại
+    if (sent === before) await supa.from("qws_health").delete().eq("user_id", w.user_id).eq("k", "nhac:" + day);
   }
   return json({ day, dry, due, sent, failed, removed, already });
 });

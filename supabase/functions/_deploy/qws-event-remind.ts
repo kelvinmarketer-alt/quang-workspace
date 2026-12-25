@@ -371,6 +371,7 @@ Deno.serve(async (req) => {
       continue;
     }
     webpush.setVapidDetails("mailto:maiconglong1020@gmail.com", Deno.env.get("VAPID_PUBLIC"), Deno.env.get("VAPID_PRIVATE"));
+    const before = sent;
     for (const msg of list) {
       await Promise.all(mine.map(async (r) => {
         try {
@@ -385,6 +386,7 @@ Deno.serve(async (req) => {
         }
       }));
     }
+    if (sent === before) await supa.from("qws_health").delete().eq("user_id", w.user_id).eq("k", "nhac:" + day);
   }
   return json({ day, dry, due, sent, failed, removed, already });
 });
