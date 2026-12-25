@@ -64,21 +64,21 @@ function metrics(row) {
   return derive(m);
 }
 function noAccent(s) {
-  return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+  return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
 function mapService(name) {
   const t = noAccent(name).replace(/[^a-z0-9]+/g, " ").trim();
   const has = (...w) => w.every((x) => new RegExp("(?<![a-z0-9])" + x + "(?![a-z0-9])").test(t));
   const squashed = t.replace(/ /g, "");
-  if (has("dao", "tao") || squashed.includes("daotao") || has("hoc", "vien") || t.includes("training")) return "\u0110\xE0o t\u1EA1o";
+  if (has("dao", "tao") || squashed.includes("daotao") || has("hoc", "vien") || t.includes("training")) return "Đào tạo";
   const isMay = has("may") || squashed.includes("phunmay");
   const isMoi = has("moi") || squashed.includes("phunmoi");
-  if (isMay && has("nam")) return "X\u0103m m\xE0y nam";
-  if (isMay && has("nu")) return "X\u0103m m\xE0y n\u1EEF";
-  if (isMoi && has("nam")) return "X\u0103m m\xF4i nam";
-  if (isMoi && has("nu")) return "X\u0103m m\xF4i n\u1EEF";
-  if (isMay) return "X\u0103m m\xE0y";
-  if (isMoi) return "X\u0103m m\xF4i";
+  if (isMay && has("nam")) return "Xăm mày nam";
+  if (isMay && has("nu")) return "Xăm mày nữ";
+  if (isMoi && has("nam")) return "Xăm môi nam";
+  if (isMoi && has("nu")) return "Xăm môi nữ";
+  if (isMay) return "Xăm mày";
+  if (isMoi) return "Xăm môi";
   return (name || "").replace(/\s*[-–|]?\s*(b[aả]n sao|copy)\s*\d*\s*$/i, "").trim() || name;
 }
 function sumMetrics(list) {
@@ -202,12 +202,12 @@ var batchBody = (reqs) => JSON.stringify(reqs.map((r) => {
   return { method: "GET", relative_url: r.path + (qs ? "?" + qs : "") };
 }));
 function batchItem(it) {
-  if (!it) return { ok: false, timeout: true, err: "Facebook kh\xF4ng tr\u1EA3 k\u1EBFt qu\u1EA3 (qu\xE1 th\u1EDDi gian)" };
+  if (!it) return { ok: false, timeout: true, err: "Facebook không trả kết quả (quá thời gian)" };
   let d;
   try {
     d = typeof it.body === "string" ? JSON.parse(it.body) : it.body || {};
   } catch {
-    return { ok: false, err: "Facebook tr\u1EA3 d\u1EEF li\u1EC7u l\u1ED7i" };
+    return { ok: false, err: "Facebook trả dữ liệu lỗi" };
   }
   if (Number(it.code) !== 200 || d?.error) return { ok: false, err: d?.error && d.error.message || "HTTP " + it.code };
   return { ok: true, data: d };
@@ -257,7 +257,7 @@ async function runSpecsWith(fetchFn, graph, specs, token) {
     const s = specs[i], r = res[k];
     if (!r.ok) {
       if (s.optional) vals[i] = [];
-      else fail = fail || r.err || "Facebook l\u1ED7i";
+      else fail = fail || r.err || "Facebook lỗi";
       return;
     }
     if (!s.max) {
@@ -277,7 +277,7 @@ async function runSpecsWith(fetchFn, graph, specs, token) {
 }
 var isTokenMsg = (m) => /access token|oauth|\(#?190\)|session has expired|session is invalid|error validating|has not authorized|changed (the|their) password|invalid.*token|chưa có token/i.test(String(m || ""));
 var tokenCovers = (oldInfo, newInfo) => !!newInfo?.valid && !newInfo?.unknown && !oldInfo?.unknown && (!oldInfo?.valid || (oldInfo.scopes || []).every((s) => (newInfo.scopes || []).includes(s)));
-var tail = (t) => t ? "\u2026" + String(t).slice(-6) : "";
+var tail = (t) => t ? "…" + String(t).slice(-6) : "";
 function splitByType(today, base) {
   const seen = {};
   for (const r of [...base, ...today]) {
@@ -305,7 +305,7 @@ function splitByType(today, base) {
   };
   return { today: sum(today), base: sum(base) };
 }
-var squash = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
+var squash = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
 var inScope = (scope, text, ref) => !scope || ref != null && scope.refs.has(String(ref).replace(/^act_/, "")) || scope.keys.some((k) => squash(text).includes(k));
 var inScopeAcc = (scope, a) => !scope || (a.cust ? scope.custs.has(String(a.cust)) : inScope(scope, `${a.brand || ""} ${a.name || ""}`, a.platform === "google" || a.cid ? a.cid : a.id));
 var adsAccessOf = (mem) => mem ? mem.access?.ads ?? ((mem.perms || []).includes("ads") ? "edit" : "none") : "none";
@@ -327,8 +327,8 @@ function displayNames(accounts, customers) {
     }
   }
   for (const a of accounts || []) {
-    const c = owner[a.id], raw = String(a.name || ""), i = raw.lastIndexOf(" \xB7 ");
-    out[a.id] = !c ? a.name : n[c] > 1 ? `${byId[c]} \xB7 ${i > 0 ? raw.slice(i + 3) : raw}` : byId[c];
+    const c = owner[a.id], raw = String(a.name || ""), i = raw.lastIndexOf(" · ");
+    out[a.id] = !c ? a.name : n[c] > 1 ? `${byId[c]} · ${i > 0 ? raw.slice(i + 3) : raw}` : byId[c];
   }
   return out;
 }
@@ -346,18 +346,18 @@ async function loadAccounts(all = false) {
   let q = admin().from(TABLE).select("*").order("sort").order("created_at");
   if (!all) q = q.eq("active", true);
   const { data, error } = await q;
-  if (error) throw new Error("\u0110\u1ECDc b\u1EA3ng " + TABLE + ": " + error.message);
+  if (error) throw new Error("Đọc bảng " + TABLE + ": " + error.message);
   return (data || []).map((r) => ({ id: r.id, name: r.name, brand: r.brand, group: r.grp, services: r.services, active: r.active, sort: r.sort, token: r.token, cust: r.qws_customer_id || null }));
 }
-var safe = (a) => ({ id: a.id, name: a.name, brand: a.brand, group: a.group, services: a.services, active: a.active, sort: a.sort, cust: a.cust || null, tokenTail: a.token ? "\u2026" + String(a.token).slice(-6) : "" });
+var safe = (a) => ({ id: a.id, name: a.name, brand: a.brand, group: a.group, services: a.services, active: a.active, sort: a.sort, cust: a.cust || null, tokenTail: a.token ? "…" + String(a.token).slice(-6) : "" });
 var DAY = 864e5;
 async function tokenInfo(token) {
-  if (!token) return { valid: false, exp: 0, err: "Ch\u01B0a c\xF3 token" };
+  if (!token) return { valid: false, exp: 0, err: "Chưa có token" };
   try {
     const d = await gget("debug_token", { input_token: token }, token);
     const x = d?.data || {};
     const exps = [num(x.expires_at) * 1e3, num(x.data_access_expires_at) * 1e3].filter((v) => v > 0);
-    return { valid: x.is_valid !== false, exp: exps.length ? Math.min(...exps) : 0, err: x.is_valid === false ? String(x.error?.message || "token kh\xF4ng c\xF2n hi\u1EC7u l\u1EF1c").slice(0, 160) : "", scopes: Array.isArray(x.scopes) ? x.scopes.map(String) : [] };
+    return { valid: x.is_valid !== false, exp: exps.length ? Math.min(...exps) : 0, err: x.is_valid === false ? String(x.error?.message || "token không còn hiệu lực").slice(0, 160) : "", scopes: Array.isArray(x.scopes) ? x.scopes.map(String) : [] };
   } catch (e) {
     return { valid: false, unknown: true, exp: 0, err: String(e.message || e).slice(0, 160), scopes: [] };
   }
@@ -421,13 +421,13 @@ function tokenAlerts(found, today, health) {
     const who = h.names.slice(0, 3).join(", ") + (h.names.length > 3 ? ` +${h.names.length - 3}` : "");
     const key = `${today}|tok${tail2}|tokexp`;
     if (!h.valid) {
-      found.push({ key, text: `\u{1F511} Token \u2026${tail2} (${who}) \u0111\xE3 h\u1ECFng/h\u1EBFt h\u1EA1n \u2014 v\xE0o Qu\u1EA3ng c\xE1o d\xE1n token m\u1EDBi` });
+      found.push({ key, text: `🔑 Token …${tail2} (${who}) đã hỏng/hết hạn — vào Quảng cáo dán token mới` });
       continue;
     }
     if (h.exp && h.exp - now <= 7 * DAY) {
       const left = Math.max(0, Math.ceil((h.exp - now) / DAY));
       const d = new Date(h.exp + 7 * 36e5);
-      found.push({ key, text: `\u{1F511} Token \u2026${tail2} (${who}) c\xF2n ${left} ng\xE0y (h\u1EBFt ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}) \u2014 t\u1EA1o token m\u1EDBi tr\u01B0\u1EDBc khi m\u1EA5t s\u1ED1` });
+      found.push({ key, text: `🔑 Token …${tail2} (${who}) còn ${left} ngày (hết ${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}) — tạo token mới trước khi mất số` });
     }
   }
 }
@@ -452,7 +452,7 @@ async function gall(path, params, token, max = 5) {
 var runSpecs = (specs, token) => runSpecsWith(fetch, GRAPH, specs, token);
 async function fetchAccount(acc, since, until, prev, light = false) {
   const base = { id: acc.id, name: acc.name, brand: acc.brand, group: acc.group, services: !!acc.services, cust: acc.cust || null };
-  if (!acc.token) return { ...base, error: "Ch\u01B0a c\xF3 token" };
+  if (!acc.token) return { ...base, error: "Chưa có token" };
   try {
     const raw = await runSpecs(accountSpecs(acc, since, until, prev, light), acc.token);
     return shapeAccount(acc, raw, { light });
@@ -472,7 +472,7 @@ async function fetchHealing(acc, since, until, prev) {
 }
 var vnNow = () => new Date(Date.now() + 7 * 36e5);
 var isoOf2 = (d) => d.toISOString().slice(0, 10);
-var fmt = (v) => Math.round(v || 0).toLocaleString("vi-VN") + "\u0111";
+var fmt = (v) => Math.round(v || 0).toLocaleString("vi-VN") + "đ";
 async function memberScopeOf(db, ownerId, mem) {
   const sc = mem?.scope;
   if (!sc || sc.all !== false || !Array.isArray(sc.customers)) return null;
@@ -531,7 +531,7 @@ ${body}`, disable_web_page_preview: true })
     const r = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/qws-send-push", {
       method: "POST",
       headers: { "content-type": "application/json", Authorization: "Bearer " + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") },
-      body: JSON.stringify({ title, body: lines.slice(0, 4).join(" \xB7 "), url: "/quang-cao", tag: "qws-ads", user_id })
+      body: JSON.stringify({ title, body: lines.slice(0, 4).join(" · "), url: "/quang-cao", tag: "qws-ads", user_id })
     });
     if (r.ok) sent.push("push");
   } catch (_) {
@@ -580,24 +580,24 @@ async function metaBalance(acc, rows) {
 function lowBalance(found, today, id, name, bal) {
   if (!bal) return;
   const k = (t) => `${today}|${id}|${t}`;
-  if (bal.balance <= 0) found.push({ key: k("balance0"), text: `\u{1F6D1} ${name}: H\u1EBET ti\u1EC1n qu\u1EA3ng c\xE1o (s\u1ED1 d\u01B0 ${fmt(bal.balance)}) \u2014 n\u1EA1p ngay` });
+  if (bal.balance <= 0) found.push({ key: k("balance0"), text: `🛑 ${name}: HẾT tiền quảng cáo (số dư ${fmt(bal.balance)}) — nạp ngay` });
   else if (bal.daysLeft != null && bal.daysLeft < 2)
-    found.push({ key: k("balance"), text: `\u{1F4B0} ${name}: c\xF2n ${fmt(bal.balance)} \u2014 s\u1EAFp h\u1EBFt ti\u1EC1n, c\u1EA7n n\u1EA1p ti\u1EC1n` });
+    found.push({ key: k("balance"), text: `💰 ${name}: còn ${fmt(bal.balance)} — sắp hết tiền, cần nạp tiền` });
 }
 async function campaignResults(acc, since, until) {
   const rows = await gall("act_" + acc.id + "/insights", { level: "campaign", fields: "campaign_id,objective,spend,actions", limit: "200", ...timeArgs(since, until) }, acc.token, 3);
   return rows.map((r) => ({ id: String(r.campaign_id), objective: String(r.objective || ""), spend: num(r.spend), msgs: act(r, MSG), leads: act(r, "lead") || act(r, "onsite_conversion.lead_grouped") }));
 }
-function costAlert(found, key, name, unit, baseLabel, cur, base, when = "h\xF4m nay") {
+function costAlert(found, key, name, unit, baseLabel, cur, base, when = "hôm nay") {
   if (base.n < 3 || base.spend <= 0) return;
   const avg = base.spend / base.n;
   if (cur.n === 0) {
-    if (cur.spend >= Math.max(1e5, avg * 1.5)) found.push({ key, text: `\u26A0\uFE0F ${name}: ${when} \u0111\xE3 chi ${fmt(cur.spend)} nh\u01B0ng ch\u01B0a c\xF3 ${unit} n\xE0o (${baseLabel} ${fmt(avg)} / ${unit})` });
+    if (cur.spend >= Math.max(1e5, avg * 1.5)) found.push({ key, text: `⚠️ ${name}: ${when} đã chi ${fmt(cur.spend)} nhưng chưa có ${unit} nào (${baseLabel} ${fmt(avg)} / ${unit})` });
     return;
   }
   const c = cur.spend / cur.n;
   if (cur.spend >= 5e4 && c > avg * 1.3)
-    found.push({ key, text: `\u{1F4C8} ${name}: chi ph\xED / ${unit} ${when} ${fmt(c)} (+${Math.round((c / avg - 1) * 100)}% so v\u1EDBi ${baseLabel} ${fmt(avg)}) \xB7 ${cur.n} ${unit}` });
+    found.push({ key, text: `📈 ${name}: chi phí / ${unit} ${when} ${fmt(c)} (+${Math.round((c / avg - 1) * 100)}% so với ${baseLabel} ${fmt(avg)}) · ${cur.n} ${unit}` });
 }
 async function phoneAlerts(found, ACCOUNTS, today) {
   const { data } = await admin().from("office_client_extra").select("ref_id,key,data").eq("kind", "pancake").in("key", ["detail_today", "detail_yesterday", "detail_7"]);
@@ -627,7 +627,7 @@ async function phoneAlerts(found, ACCOUNTS, today) {
     const days = await gall("act_" + acc.id + "/insights", { level: "account", fields: "spend", time_increment: "1", time_range: JSON.stringify({ since: p.from, until: y }) }, acc.token, 1);
     const spendOf = (pred) => days.filter((d) => pred(d.date_start)).reduce((s, d) => s + num(d.spend), 0);
     const nDays = Math.round((Date.parse(d2) - Date.parse(p.from)) / 864e5) + 1;
-    costAlert(found, `${today}|${acc.id}|cpr_sdt`, acc.name, "S\u0110T", `TB ${nDays} ng\xE0y tr\u01B0\u1EDBc`, { spend: spendOf((d) => d === y), n: p.y }, { spend: spendOf((d) => d <= d2), n: baseN }, "h\xF4m qua");
+    costAlert(found, `${today}|${acc.id}|cpr_sdt`, acc.name, "SĐT", `TB ${nDays} ngày trước`, { spend: spendOf((d) => d === y), n: p.y }, { spend: spendOf((d) => d <= d2), n: baseN }, "hôm qua");
   }));
 }
 async function watch() {
@@ -643,13 +643,13 @@ async function watch() {
     if (a.error) return;
     const b = base[i];
     const t = a.totals, k = (type) => `${today}|${a.id}|${type}`;
-    if (a.status && a.status !== 1) found.push({ key: k("status"), text: `\u26D4 ${a.name}: t\xE0i kho\u1EA3n kh\xF4ng ho\u1EA1t \u0111\u1ED9ng (m\xE3 ${a.status})` });
-    if (a.issues?.length) found.push({ key: k("issues"), text: `\u{1F6AB} ${a.name}: ${a.issues.length} qu\u1EA3ng c\xE1o b\u1ECB t\u1EEB ch\u1ED1i/c\xF3 v\u1EA5n \u0111\u1EC1` });
-    if (a.spendCap > 0 && a.amountSpent / a.spendCap > 0.9) found.push({ key: k("cap"), text: `\u{1F4B8} ${a.name}: \u0111\xE3 ti\xEAu ${Math.round(a.amountSpent / a.spendCap * 100)}% gi\u1EDBi h\u1EA1n chi ti\xEAu` });
+    if (a.status && a.status !== 1) found.push({ key: k("status"), text: `⛔ ${a.name}: tài khoản không hoạt động (mã ${a.status})` });
+    if (a.issues?.length) found.push({ key: k("issues"), text: `🚫 ${a.name}: ${a.issues.length} quảng cáo bị từ chối/có vấn đề` });
+    if (a.spendCap > 0 && a.amountSpent / a.spendCap > 0.9) found.push({ key: k("cap"), text: `💸 ${a.name}: đã tiêu ${Math.round(a.amountSpent / a.spendCap * 100)}% giới hạn chi tiêu` });
     else if (a.spendCap > 0 && b && !b.error) {
       const div = ZERO_DEC.has(String(a.currency || "").toUpperCase()) ? 1 : 100;
       const left = (a.spendCap - a.amountSpent) / div, perDay = b.totals.spend / 7;
-      if (perDay > 0 && left / perDay < 3) found.push({ key: k("cap_days"), text: `\u23F3 ${a.name}: gi\u1EDBi h\u1EA1n chi ti\xEAu ch\u1EC9 c\xF2n ${fmt(Math.max(0, left))} \u2014 c\u1EA7n n\xE2ng gi\u1EDBi h\u1EA1n` });
+      if (perDay > 0 && left / perDay < 3) found.push({ key: k("cap_days"), text: `⏳ ${a.name}: giới hạn chi tiêu chỉ còn ${fmt(Math.max(0, left))} — cần nâng giới hạn` });
     }
   });
   await Promise.all(ACCOUNTS.map(async (acc, i) => {
@@ -659,11 +659,11 @@ async function watch() {
     try {
       const [tRows, bRows] = await Promise.all([campaignResults(acc, "today", "today"), campaignResults(acc, from, to)]);
       const s = splitByType(tRows, bRows);
-      costAlert(found, k("cpr_msg"), acc.name, "tin nh\u1EAFn", "TB 7 ng\xE0y", s.today.msg, s.base.msg);
-      costAlert(found, k("cpr_lead"), acc.name, "lead", "TB 7 ng\xE0y", s.today.lead, s.base.lead);
+      costAlert(found, k("cpr_msg"), acc.name, "tin nhắn", "TB 7 ngày", s.today.msg, s.base.msg);
+      costAlert(found, k("cpr_lead"), acc.name, "lead", "TB 7 ngày", s.today.lead, s.base.lead);
     } catch (_) {
       const t = a.totals, bt = b && !b.error ? b.totals : null;
-      if (bt) costAlert(found, k("cpr"), acc.name, "k\u1EBFt qu\u1EA3", "TB 7 ng\xE0y", { spend: t.spend, n: t.results }, { spend: bt.spend, n: bt.results });
+      if (bt) costAlert(found, k("cpr"), acc.name, "kết quả", "TB 7 ngày", { spend: t.spend, n: t.results }, { spend: bt.spend, n: bt.results });
     }
   }));
   if (vnNow().getUTCMinutes() < 15) {
@@ -685,21 +685,21 @@ async function watch() {
   const hourVN = vnNow().getUTCHours();
   gNow.forEach((a, i) => {
     const t = a.totals, b = gBase[i]?.totals, k = (type) => `${today}|${a.id}|${type}`;
-    if (a.issues.length) found.push({ key: k("issues"), text: `\u{1F6AB} ${a.name}: ${a.issues[0].name}` });
-    if (a.status && a.status !== "ENABLED") found.push({ key: k("status"), text: `\u26D4 ${a.name}: t\xE0i kho\u1EA3n Google \u1EDF tr\u1EA1ng th\xE1i ${a.status}` });
+    if (a.issues.length) found.push({ key: k("issues"), text: `🚫 ${a.name}: ${a.issues[0].name}` });
+    if (a.status && a.status !== "ENABLED") found.push({ key: k("status"), text: `⛔ ${a.name}: tài khoản Google ở trạng thái ${a.status}` });
     lowBalance(found, today, a.id, a.name, a.bal);
     const gb = a.bal;
     if (gb?.source === "google_budget" && num(gb.limit) > 0 && gb.balance > 0 && gb.balance / num(gb.limit) < 0.1 && gb.daysLeft != null && gb.daysLeft >= 2 && gb.daysLeft < 7)
-      found.push({ key: k("budget10"), text: `\u{1F4B0} ${a.name}: c\xF2n ${fmt(gb.balance)} \u2014 c\u1EA7n n\u1EA1p ti\u1EC1n` });
+      found.push({ key: k("budget10"), text: `💰 ${a.name}: còn ${fmt(gb.balance)} — cần nạp tiền` });
     if (hourVN >= 9 && (!a.lastSync || Date.now() - Date.parse(a.lastSync) > 3 * 36e5))
-      found.push({ key: k("stale"), text: `\u23F8 ${a.name}: script Google Ads ch\u01B0a \u0111\u1EA9y s\u1ED1 >3 gi\u1EDD \u2014 ki\u1EC3m tra l\u1ECBch ch\u1EA1y script` });
-    if (t.spend >= 1e5 && t.results === 0) found.push({ key: k("noresult"), text: `\u26A0\uFE0F ${a.name}: h\xF4m nay ti\xEAu ${fmt(t.spend)} nh\u01B0ng 0 chuy\u1EC3n \u0111\u1ED5i (Google c\xF3 th\u1EC3 tr\u1EC5 v\xE0i gi\u1EDD)` });
+      found.push({ key: k("stale"), text: `⏸ ${a.name}: script Google Ads chưa đẩy số >3 giờ — kiểm tra lịch chạy script` });
+    if (t.spend >= 1e5 && t.results === 0) found.push({ key: k("noresult"), text: `⚠️ ${a.name}: hôm nay tiêu ${fmt(t.spend)} nhưng 0 chuyển đổi (Google có thể trễ vài giờ)` });
     if (b?.cpr && t.cpr && t.spend >= 5e4 && t.cpr > b.cpr * 1.3)
-      found.push({ key: k("cpr"), text: `\u{1F4C8} ${a.name}: chi ph\xED / chuy\u1EC3n \u0111\u1ED5i h\xF4m nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so v\u1EDBi TB 7 ng\xE0y ${fmt(b.cpr)}) \xB7 ${Math.round(t.results * 10) / 10} chuy\u1EC3n \u0111\u1ED5i` });
+      found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
   });
   const fresh = new Set(await freshKeys(found));
   const lines = found.filter((f) => fresh.has(f.key)).map((f) => f.text);
-  const sent = lines.length ? await notify("\u{1F514} C\u1EA3nh b\xE1o Qu\u1EA3ng c\xE1o", lines) : [];
+  const sent = lines.length ? await notify("🔔 Cảnh báo Quảng cáo", lines) : [];
   return { checked: now.length + gNow.length, alerts: lines, sent, errors: now.filter((a) => a.error).map((a) => a.name + ": " + a.error) };
 }
 async function daily() {
@@ -721,30 +721,30 @@ async function daily() {
   const [dd, mm] = [y.slice(8, 10), y.slice(5, 7)];
   const lines = [];
   for (const group of ["conv", "brand"]) {
-    lines.push(group === "conv" ? "\u{1F3AF} CHUY\u1EC2N \u0110\u1ED4I" : "\u{1F4E3} TH\u01AF\u01A0NG HI\u1EC6U");
+    lines.push(group === "conv" ? "🎯 CHUYỂN ĐỔI" : "📣 THƯƠNG HIỆU");
     for (const g of gDay) if (g.group === group) {
       const t = g.totals;
-      lines.push(`\u2022 ${g.name} (Google): ${fmt(t.spend)} \xB7 ${Math.round(t.results * 10) / 10} C\u0110 \xB7 ${t.cpr ? fmt(t.cpr) + " / chuy\u1EC3n \u0111\u1ED5i" : "\u2014"}`);
+      lines.push(`• ${g.name} (Google): ${fmt(t.spend)} · ${Math.round(t.results * 10) / 10} CĐ · ${t.cpr ? fmt(t.cpr) + " / chuyển đổi" : "—"}`);
     }
     day.forEach((a, i) => {
       if (a.group !== group) return;
       if (a.error) {
-        lines.push(`\u2022 ${a.name}: l\u1ED7i \u2014 ${a.error}`);
+        lines.push(`• ${a.name}: lỗi — ${a.error}`);
         return;
       }
       const t = a.totals;
       if (group === "conv") {
         const per = (n, unit, b) => !n ? "" : !b ? `${n} ${unit} (${fmt(t.spend / n)} / ${unit})` : b.n ? `${n} ${unit} (${fmt(b.spend / b.n)} / ${unit})` : `${n} ${unit}`;
-        lines.push(`\u2022 ${a.name}: ${fmt(t.spend)} \xB7 ${[per(t.msgs, "tin nh\u1EAFn", split[i]?.msg), per(t.leads, "lead", split[i]?.lead)].filter(Boolean).join(" \xB7 ") || "0 k\u1EBFt qu\u1EA3"}`);
+        lines.push(`• ${a.name}: ${fmt(t.spend)} · ${[per(t.msgs, "tin nhắn", split[i]?.msg), per(t.leads, "lead", split[i]?.lead)].filter(Boolean).join(" · ") || "0 kết quả"}`);
       } else {
         const w = week[i];
         const f = w && !w.error ? w.totals.frequency : 0;
-        lines.push(`\u2022 ${a.name}: ${fmt(t.spend)} \xB7 ti\u1EBFp c\u1EADn ${t.reach.toLocaleString("vi-VN")} \xB7 t\u1EA7n su\u1EA5t 7N ${f.toFixed(2)}`);
+        lines.push(`• ${a.name}: ${fmt(t.spend)} · tiếp cận ${t.reach.toLocaleString("vi-VN")} · tần suất 7N ${f.toFixed(2)}`);
       }
     });
     lines.push("");
   }
-  const sent = await notify(`\u{1F4CA} Qu\u1EA3ng c\xE1o ng\xE0y ${dd}/${mm}`, lines);
+  const sent = await notify(`📊 Quảng cáo ngày ${dd}/${mm}`, lines);
   return { date: y, sent };
 }
 var cidOf = (v) => String(v || "").replace(/\D/g, "");
@@ -775,7 +775,7 @@ async function upsertChunks(table, rows) {
 async function gadsIngest(body) {
   const a = body.account || {};
   const cid = cidOf(a.cid);
-  if (!cid) throw new Error("Thi\u1EBFu customer id");
+  if (!cid) throw new Error("Thiếu customer id");
   const supa = admin();
   const { data: ex } = await supa.from("qws_gads_accounts").select("customer_id").eq("customer_id", cid).maybeSingle();
   const info = {
@@ -911,7 +911,7 @@ async function gadsReport(since, until, prev, light = false) {
       cust: a.qws_customer_id || null,
       lastSync: a.last_sync,
       status: a.status,
-      issues: a.policy_issues ? [{ name: a.policy_issues + " qu\u1EA3ng c\xE1o b\u1ECB t\u1EEB ch\u1ED1i / h\u1EA1n ch\u1EBF ch\xEDnh s\xE1ch", status: "POLICY" }] : [],
+      issues: a.policy_issues ? [{ name: a.policy_issues + " quảng cáo bị từ chối / hạn chế chính sách", status: "POLICY" }] : [],
       totals: gMetrics(cur),
       prev: pr ? gMetrics(pr) : null,
       bal: balOf(a)
@@ -969,7 +969,7 @@ Deno.serve(async (req) => {
   });
   const { data: u } = await supa.auth.getUser();
   const email = (u && u.user && u.user.email || "").toLowerCase();
-  if (!email) return json({ error: "Ch\u01B0a \u0111\u0103ng nh\u1EADp" }, 401);
+  if (!email) return json({ error: "Chưa đăng nhập" }, 401);
   let scope = null;
   if (!OWNER || email !== OWNER) {
     const { data: us } = OWNER ? await admin().auth.admin.listUsers({ page: 1, perPage: 200 }) : { data: null };
@@ -977,7 +977,7 @@ Deno.serve(async (req) => {
     const { data: row } = ownerUid ? await admin().from("qws_workspaces").select("members:data->members").eq("user_id", ownerUid).maybeSingle() : { data: null };
     const mem = (Array.isArray(row?.members) ? row.members : []).find((x) => String(x?.email || "").toLowerCase() === email) || null;
     const acc = adsAccessOf(mem);
-    if (acc === "none" || !READ_MODES.includes(mode)) return json({ error: "Ch\u1EC9 ch\u1EE7 workspace (ho\u1EB7c th\xE0nh vi\xEAn \u0111\u01B0\u1EE3c c\u1EA5p quy\u1EC1n Qu\u1EA3ng c\xE1o \u2014 ch\u1EC9 xem s\u1ED1 li\u1EC7u) d\xF9ng \u0111\u01B0\u1EE3c" }, 403);
+    if (acc === "none" || !READ_MODES.includes(mode)) return json({ error: "Chỉ chủ workspace (hoặc thành viên được cấp quyền Quảng cáo — chỉ xem số liệu) dùng được" }, 403);
     scope = await memberScopeOf(admin(), ownerUid, mem);
   }
   const allowedAccIds = async () => {
@@ -997,7 +997,7 @@ Deno.serve(async (req) => {
     }
     if (mode === "config_discover") {
       const token = String(body.token || "").trim();
-      if (!token) return json({ error: "Thi\u1EBFu token" }, 400);
+      if (!token) return json({ error: "Thiếu token" }, 400);
       const list = await gall("me/adaccounts", { fields: "account_id,name,currency,account_status", limit: "100" }, token, 3);
       const mine = new Map((await loadAccounts(true)).map((a) => [a.id, a]));
       return json({
@@ -1020,7 +1020,7 @@ Deno.serve(async (req) => {
     if (mode === "config_save") {
       const token = String(body.token || "").trim();
       const accs = Array.isArray(body.accounts) ? body.accounts : [];
-      if (!token || !accs.length) return json({ error: "Thi\u1EBFu token ho\u1EB7c ch\u01B0a ch\u1ECDn t\xE0i kho\u1EA3n" }, 400);
+      if (!token || !accs.length) return json({ error: "Thiếu token hoặc chưa chọn tài khoản" }, 400);
       const rows = accs.map((a, i) => ({
         id: String(a.id).replace(/^act_/, ""),
         name: String(a.name || a.id).slice(0, 80),
@@ -1087,13 +1087,13 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (mode === "balance_list") {
-      if (scope && !(await allowedAccIds()).has(String(body.accountId || ""))) return json({ error: "T\xE0i kho\u1EA3n n\xE0y ngo\xE0i d\u1EF1 \xE1n \u0111\u01B0\u1EE3c giao" }, 403);
+      if (scope && !(await allowedAccIds()).has(String(body.accountId || ""))) return json({ error: "Tài khoản này ngoài dự án được giao" }, 403);
       const { data } = await admin().from("qws_ads_balance").select("*").eq("account_id", String(body.accountId || "")).order("at", { ascending: false }).limit(50);
       return json({ rows: data || [] });
     }
     if (mode === "balance_add") {
       const accountId = String(body.accountId || ""), kind = body.kind === "topup" ? "topup" : "anchor", amount = num(body.amount);
-      if (!accountId || !(amount > 0 || kind === "anchor" && amount === 0)) return json({ error: "Thi\u1EBFu t\xE0i kho\u1EA3n ho\u1EB7c s\u1ED1 ti\u1EC1n" }, 400);
+      if (!accountId || !(amount > 0 || kind === "anchor" && amount === 0)) return json({ error: "Thiếu tài khoản hoặc số tiền" }, 400);
       let cost_at = 0;
       if (kind === "anchor") {
         const today2 = isoOf2(vnNow());

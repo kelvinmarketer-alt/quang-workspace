@@ -55,7 +55,7 @@ export function metrics(row) {
 
 // Tên chiến dịch → dịch vụ TMV (port từ bot báo cáo cũ map_service)
 export function noAccent(s) {
-  return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+  return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 }
 export function mapService(name) {
   const t = noAccent(name).replace(/[^a-z0-9]+/g, " ").trim();
@@ -266,7 +266,7 @@ export function splitByType(today, base) {
 }
 
 // ===== PHẠM VI DỰ ÁN của thành viên (21/10) =====
-export const squash = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
+export const squash = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/[^a-z0-9]+/g, "");
 export const inScope = (scope, text, ref) =>
   !scope || (ref != null && scope.refs.has(String(ref).replace(/^act_/, ""))) || scope.keys.some((k) => squash(text).includes(k));
 // TK quảng cáo: đã gắn "Dự án" (qws_customer_id) ở Cài đặt → chỉ theo gắn đó (chính xác); chưa gắn → đoán theo tên/nguồn như cũ
