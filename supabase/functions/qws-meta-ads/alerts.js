@@ -27,6 +27,19 @@ export function alertLevel(type, text = "") {
 export const isMoneyAlert = (key) => alertParts(key).acc.startsWith("g") && FAMILY[alertParts(key).type] === "money";
 export const topupPending = (syncAt, topup, now = Date.now()) => !!(topup?.at && syncAt) && Date.parse(topup.at) > Date.parse(syncAt) && now - Date.parse(topup.at) < 3 * H;
 export const holdTopup = (found, sync, topup, now = Date.now()) => (found || []).filter((f) => !(isMoneyAlert(f.key) && topupPending(sync?.[alertParts(f.key).acc], topup, now)));
+// 25/12 trưa: GIÁ TĂNG chỉ báo khi đủ số để tin (30 ngày trước: 50 tin giá Google, chỉ 14 tin đúng khi hết ngày).
+// Đủ = có ít nhất `min` kết quả, hoặc đã chi bằng `min` lần giá thường ngày (tiêu nhiều mà ra ít). Trong ngày min = 5, ngày đã trọn min = 3.
+// cur, base = { spend, n } → "zero" (chi đáng kể mà chưa có gì) | "up" (giá cao hơn 30%) | null
+export const FEW_TODAY = 5, FEW_FULL = 3;
+export function costVerdict(cur, base, min = FEW_TODAY) {
+  if (!(base?.n >= 3) || !(base.spend > 0)) return null;
+  const avg = base.spend / base.n;
+  if (!cur.n) return cur.spend >= Math.max(100000, avg * 1.5) ? "zero" : null;
+  return cur.spend >= 50000 && cur.spend / cur.n > avg * 1.3 && (cur.n >= min || cur.spend >= avg * min) ? "up" : null;
+}
+// Google ghi chuyển đổi trễ nhiều giờ → trong ngày chỉ báo khi chưa có gì mà đã chi gấp 5 lần giá thường ngày; giá thì chấm theo HÔM QUA
+export const googleSilent = (t, base) => !t.results && t.spend >= Math.max(100000, base?.n >= 3 && base.spend > 0 ? (base.spend / base.n) * 5 : 0);
+
 const GONE = (type) => (isCost(type) ? 36 : 12) * H; // không thấy lâu hơn mức này = lỗi đã hết, gặp lại là lỗi mới (12 giờ > khoảng nghỉ đêm)
 const WEEK = 7 * 24 * H;
 

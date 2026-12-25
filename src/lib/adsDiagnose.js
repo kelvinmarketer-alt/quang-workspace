@@ -51,6 +51,12 @@ function brandJudge(a) {
 // Mốc giá/KQ cho 1 tài khoản
 export const kpiLabel = (kpi) => (kpi?.fromBrand ? "chỉ tiêu đã duyệt" : "KPI anh đặt");
 export const countChanged = (a) => a?.platform === "google" && a.prev?.results >= 5 && a.prev.cpr > 0 && a.totals?.cpr > 0 && Math.max(a.totals.cpr / a.prev.cpr, a.prev.cpr / a.totals.cpr) >= 8;
+// 25/12: "Kỳ trước" của ô Giá / kết quả — bỏ tài khoản đổi cách đếm (từng hiện 14.568đ → 30.838đ như đắt gấp đôi, thật ra +54%)
+export function prevCost(accounts) {
+  const ok = (accounts || []).filter((a) => !a.error && a.prev && (!a.currency || a.currency === "VND")), skip = ok.filter(countChanged);
+  const s = ok.filter((a) => !skip.includes(a)).reduce((o, a) => ({ spend: o.spend + (a.prev.spend || 0), n: o.n + (a.prev.results || 0) }), { spend: 0, n: 0 });
+  return { cpr: s.n ? s.spend / s.n : null, skip: skip.map((a) => a.name) };
+}
 export function baselineOf(a, kpi) {
   if (kpi?.cpr > 0) return { value: kpi.cpr, source: "kpi", label: kpiLabel(kpi) };
   // 24/12: Google mà giá/KQ lệch từ 8 lần so với kỳ trước = đổi cách ĐẾM chuyển đổi (không phải đắt lên thật) → không lấy kỳ trước làm mốc

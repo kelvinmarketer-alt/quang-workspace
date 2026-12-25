@@ -669,6 +669,7 @@ html.theme-dark:not([data-skin="neon"]) .to-slate-900 { --tw-gradient-to: var(--
 .place-price { top: -13px; padding: 0 5px; border-radius: 999px; background: #4f46e5; color: #fff; font-size: 11px; }
 .place-name { display: none; top: 36px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / 0.92); color: #0f172a; font-size: 11px; box-shadow: 0 1px 3px rgb(15 23 42 / 0.3); }
 .place-show-names .place-name { display: block; }
+.place-map .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; } /* 25/12: nút + / − đủ to để chạm (trước 30px) */
 .theme-dark .place-map .leaflet-bar a { background: #1b1d25; color: #e5e7eb; border-color: #2c2f3a; }
 .theme-dark .place-map .leaflet-control-attribution { background: rgb(20 21 27 / 0.8); color: #cbd5e1; }
 .theme-dark .place-map .leaflet-control-attribution a { color: #93c5fd; }

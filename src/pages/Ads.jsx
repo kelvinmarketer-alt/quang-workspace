@@ -5,7 +5,7 @@ import { RangePicker, makePeriod, usePeriod } from "./Web.jsx";
 import { SideDrawer, ViewToggle, loadView, saveView } from "../components/ReportKit.jsx";
 import { aiAdsAnalysis } from "../lib/ai.js";
 import { classifyAdsError, loadHealth, saveHealth, tokenWarnings, updateHealth } from "../lib/adsTokenHealth.js";
-import { diagnose } from "../lib/adsDiagnose.js";
+import { diagnose, prevCost } from "../lib/adsDiagnose.js";
 import { loadBrandKpis, withBrandTargets, withGoalBase } from "../lib/brandKpi.js";
 import { loadCampaignGoalsMany, peekCampaignGoals } from "../lib/fbAds.js";
 import { rawToName, withAdsNames } from "../lib/adsNames.js";
@@ -110,10 +110,10 @@ export default function Ads() {
   const tot = useMemo(() => sumGroup(accounts), [data, group]);
   const prevTot = useMemo(() => {
     if (!data?.prev) return null;
-    const ok = accounts.filter((a) => !a.error && a.prev);
+    const ok = accounts.filter((a) => !a.error && a.prev && (!a.currency || a.currency === "VND")); // cùng phạm vi với sumGroup
     const s = { spend: 0, results: 0, impressions: 0, reach: 0 };
     for (const a of ok) for (const k of Object.keys(s)) s[k] += a.prev[k] || 0;
-    s.cpr = s.results ? s.spend / s.results : null; s.cpm = s.impressions ? (s.spend / s.impressions) * 1000 : null;
+    const c = prevCost(accounts); s.cpr = c.cpr; s.skip = c.skip; s.cpm = s.impressions ? (s.spend / s.impressions) * 1000 : null;
     return s;
   }, [data, group]);
 
@@ -190,7 +190,7 @@ export default function Ads() {
             <StatCard icon={Wallet} label="Chi phí" value={tot.spend} sub={prevTot ? "Kỳ trước " + vnd(prevTot.spend) : null} tone="indigo" />
             {group === "conv" ? <>
               <StatCard icon={MessageCircle} label="Kết quả (tin + lead + CĐ)" value={int(tot.results)} money={false} sub={`${int(tot.msgs)} tin · ${int(tot.leads)} lead · ${dec(tot.gconv)} CĐ Google`} tone="emerald" />
-              <StatCard icon={Target} label="Giá / kết quả" value={vnd(tot.cpr)} money={false} sub={prevTot ? "Kỳ trước " + vnd(prevTot.cpr) : null} tone="rose" />
+              <StatCard icon={Target} label="Giá / kết quả" value={vnd(tot.cpr)} money={false} sub={prevTot?.cpr ? <>Kỳ trước {vnd(prevTot.cpr)}{prevTot.skip.length > 0 && <span className="block">Không so {prevTot.skip.join(", ")}: đổi cách đếm</span>}</> : null} tone="rose" />
             </> : <>
               <StatCard icon={Eye} label="Tiếp cận (cộng các TK)" value={int(tot.reach)} money={false} sub={`${int(tot.impressions)} lượt hiển thị`} tone="amber" />
               <StatCard icon={Megaphone} label="Hiển thị" value={int(tot.impressions)} money={false} sub={prevTot ? "Kỳ trước " + int(prevTot.impressions) : null} tone="sky" />

@@ -361,6 +361,15 @@ function alertLevel(type, text = "") {
 var isMoneyAlert = (key) => alertParts(key).acc.startsWith("g") && FAMILY[alertParts(key).type] === "money";
 var topupPending = (syncAt, topup, now = Date.now()) => !!(topup?.at && syncAt) && Date.parse(topup.at) > Date.parse(syncAt) && now - Date.parse(topup.at) < 3 * H;
 var holdTopup = (found, sync, topup, now = Date.now()) => (found || []).filter((f) => !(isMoneyAlert(f.key) && topupPending(sync?.[alertParts(f.key).acc], topup, now)));
+var FEW_TODAY = 5;
+var FEW_FULL = 3;
+function costVerdict(cur, base, min = FEW_TODAY) {
+  if (!(base?.n >= 3) || !(base.spend > 0)) return null;
+  const avg = base.spend / base.n;
+  if (!cur.n) return cur.spend >= Math.max(1e5, avg * 1.5) ? "zero" : null;
+  return cur.spend >= 5e4 && cur.spend / cur.n > avg * 1.3 && (cur.n >= min || cur.spend >= avg * min) ? "up" : null;
+}
+var googleSilent = (t, base) => !t.results && t.spend >= Math.max(1e5, base?.n >= 3 && base.spend > 0 ? base.spend / base.n * 5 : 0);
 var GONE = (type) => (isCost(type) ? 36 : 12) * H;
 var WEEK = 7 * 24 * H;
 function decideAlerts(found, state, now = Date.now()) {
@@ -680,16 +689,11 @@ async function campaignResults(acc, since, until) {
   const rows = await gall("act_" + acc.id + "/insights", { level: "campaign", fields: "campaign_id,objective,spend,actions", limit: "200", ...timeArgs(since, until) }, acc.token, 3);
   return rows.map((r) => ({ id: String(r.campaign_id), objective: String(r.objective || ""), spend: num(r.spend), msgs: act(r, MSG), leads: act(r, "lead") || act(r, "onsite_conversion.lead_grouped") }));
 }
-function costAlert(found, key, name, unit, baseLabel, cur, base, when = "hôm nay") {
-  if (base.n < 3 || base.spend <= 0) return;
-  const avg = base.spend / base.n;
-  if (cur.n === 0) {
-    if (cur.spend >= Math.max(1e5, avg * 1.5)) found.push({ key, text: `⚠️ ${name}: ${when} đã chi ${fmt(cur.spend)} nhưng chưa có ${unit} nào (${baseLabel} ${fmt(avg)} / ${unit})` });
-    return;
-  }
-  const c = cur.spend / cur.n;
-  if (cur.spend >= 5e4 && c > avg * 1.3)
-    found.push({ key, text: `📈 ${name}: chi phí / ${unit} ${when} ${fmt(c)} (+${Math.round((c / avg - 1) * 100)}% so với ${baseLabel} ${fmt(avg)}) · ${cur.n} ${unit}` });
+function costAlert(found, key, name, unit, baseLabel, cur, base, when = "hôm nay", min = FEW_TODAY) {
+  const v = costVerdict(cur, base, min);
+  if (!v) return;
+  const avg = base.spend / base.n, c = cur.spend / cur.n;
+  found.push({ key, text: v === "zero" ? `⚠️ ${name}: ${when} đã chi ${fmt(cur.spend)} nhưng chưa có ${unit} nào (${baseLabel} ${fmt(avg)} / ${unit})` : `📈 ${name}: chi phí / ${unit} ${when} ${fmt(c)} (+${Math.round((c / avg - 1) * 100)}% so với ${baseLabel} ${fmt(avg)}) · ${Math.round(cur.n * 10) / 10} ${unit}` });
 }
 async function phoneAlerts(found, ACCOUNTS, today) {
   const { data } = await admin().from("office_client_extra").select("ref_id,key,data").eq("kind", "pancake").in("key", ["detail_today", "detail_yesterday", "detail_7"]);
@@ -719,7 +723,7 @@ async function phoneAlerts(found, ACCOUNTS, today) {
     const days = await gall("act_" + acc.id + "/insights", { level: "account", fields: "spend", time_increment: "1", time_range: JSON.stringify({ since: p.from, until: y }) }, acc.token, 1);
     const spendOf = (pred) => days.filter((d) => pred(d.date_start)).reduce((s, d) => s + num(d.spend), 0);
     const nDays = Math.round((Date.parse(d2) - Date.parse(p.from)) / 864e5) + 1;
-    costAlert(found, `${today}|${acc.id}|cpr_sdt`, acc.name, "SĐT", `TB ${nDays} ngày trước`, { spend: spendOf((d) => d === y), n: p.y }, { spend: spendOf((d) => d <= d2), n: baseN }, "hôm qua");
+    costAlert(found, `${today}|${acc.id}|cpr_sdt`, acc.name, "SĐT", `TB ${nDays} ngày trước`, { spend: spendOf((d) => d === y), n: p.y }, { spend: spendOf((d) => d <= d2), n: baseN }, "hôm qua", FEW_FULL);
   }));
 }
 async function watch() {
@@ -773,10 +777,11 @@ async function watch() {
     const bal = mLed[acc.id] ? await metaBalance(acc, mLed[acc.id]).catch(() => null) : null;
     lowBalance(found, today, acc.id, acc.name, bal);
   }
-  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true).then((l) => l.map(shown)), gadsReport(from, to, null, true)]);
+  const [gNow, gBase] = await Promise.all([gadsReport(today, today, null, true).then((l) => l.map(shown)), gadsReport(to, to, { since: addDays(to, -7), until: addDays(to, -1) }, true)]);
   const hourVN = vnNow().getUTCHours();
   gNow.forEach((a, i) => {
-    const t = a.totals, b = gBase[i]?.totals, k = (type) => `${today}|${a.id}|${type}`;
+    const t = a.totals, y = gBase[i], k = (type) => `${today}|${a.id}|${type}`;
+    const yest = { spend: num(y?.totals?.spend), n: num(y?.totals?.results) }, week = { spend: num(y?.prev?.spend), n: num(y?.prev?.results) };
     if (a.issues.length) found.push({ key: k("issues"), text: `🚫 ${a.name}: ${a.issues[0].name}` });
     if (a.status && a.status !== "ENABLED") found.push({ key: k("status"), text: `⛔ ${a.name}: tài khoản Google ở trạng thái ${a.status}` });
     lowBalance(found, today, a.id, a.name, a.bal, a.lastSync);
@@ -785,9 +790,8 @@ async function watch() {
       found.push({ key: k("budget10"), text: `💰 ${a.name}: còn ${fmt(gb.balance)} — cần nạp tiền` });
     if (hourVN >= 9 && (!a.lastSync || Date.now() - Date.parse(a.lastSync) > 3 * 36e5))
       found.push({ key: k("stale"), text: `⏸ ${a.name}: script Google Ads chưa đẩy số >3 giờ — kiểm tra lịch chạy script` });
-    if (t.spend >= 1e5 && t.results === 0) found.push({ key: k("noresult"), text: `⚠️ ${a.name}: hôm nay tiêu ${fmt(t.spend)} nhưng 0 chuyển đổi (Google có thể trễ vài giờ)` });
-    if (b?.cpr && t.cpr && t.spend >= 5e4 && t.cpr > b.cpr * 1.3)
-      found.push({ key: k("cpr"), text: `📈 ${a.name}: chi phí / chuyển đổi hôm nay ${fmt(t.cpr)} (+${Math.round((t.cpr / b.cpr - 1) * 100)}% so với TB 7 ngày ${fmt(b.cpr)}) · ${Math.round(t.results * 10) / 10} chuyển đổi` });
+    if (googleSilent(t, week)) found.push({ key: k("noresult"), text: `⚠️ ${a.name}: hôm nay tiêu ${fmt(t.spend)} nhưng 0 chuyển đổi (Google có thể trễ vài giờ)` });
+    if (a.lastSync && vnDateOf(a.lastSync) >= today) costAlert(found, k("cpr"), a.name, "chuyển đổi", "TB 7 ngày trước", yest, week, "hôm qua", FEW_FULL);
   });
   const sync = Object.fromEntries(gNow.map((a) => [a.id, a.lastSync]));
   const lines = (await alertsToPush(holdTopup(found, sync, await googleTopup()))).map((f) => f.text);
