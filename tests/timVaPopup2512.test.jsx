@@ -38,7 +38,9 @@ describe("ô tìm: thẻ con", () => {
     await act(async () => { render(<MemoryRouter><CommandPalette open setOpen={() => {}} navItems={NAV} /><Probe /></MemoryRouter>); });
     const inp = screen.getByRole("combobox");
     await act(async () => { fireEvent.change(inp, { target: { value: "lịch" } }); });
-    expect(screen.getAllByText("Lịch")).toHaveLength(1);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Lịch"]);
+    await act(async () => { fireEvent.change(inp, { target: { value: "ăn uống" } }); }); // trùng tên đứng trước trùng từ khoá
+    expect(screen.getAllByRole("option").slice(0, 2).map((o) => o.textContent)).toEqual(["Ăn uốngTrong Sức khoẻ", "Thu chiTrong Kế toán"]);
     await act(async () => { fireEvent.change(inp, { target: { value: "cong no" } }); });
     await act(async () => { fireEvent.click(screen.getByText("Công nợ")); });
     expect(where).toBe("/cong-no");

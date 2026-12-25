@@ -144,7 +144,9 @@ export default function CommandPalette({ open, setOpen, navItems = [], menuItems
     const had = out[0]?.items || [];
     const subs = findSubPages(tokens, { navItems, isOwner }).filter((s) => !had.some((x) => x.title === s.label))
       .map((s) => ({ key: "sub:" + s.to, icon: s.icon, title: s.label, sub: `Trong ${s.parent}`, run: () => { s.before?.(); nav(s.to); } }));
-    if (subs.length) out.splice(0, 1, { label: "Trang", items: [...subs, ...had] }); // thẻ con khớp đầu từ → đứng trước trang chỉ khớp một phần chữ
+    const phrase = tokens.join(" "), named = (x) => normVI(x.title).startsWith(phrase);
+    const both = [...subs, ...had]; // tên bắt đầu đúng chữ đang gõ → lên đầu (gõ "lịch" ra Lịch trước); rồi thẻ con khớp từ khoá, rồi trang khớp một phần chữ
+    if (subs.length) out.splice(0, 1, { label: "Trang", items: [...both.filter(named), ...both.filter((x) => !named(x))] });
 
     push("Khách hàng", take(index.custs, (r) => qDigits.length >= 3 && r.digits.includes(qDigits)).map((c) => ({
       key: "c:" + c.id, icon: Users, tone: "text-indigo-500", title: c.name || "(chưa đặt tên)", sub: c.phone || "", run: go(`/khach-hang?id=${encodeURIComponent(c.id)}`),

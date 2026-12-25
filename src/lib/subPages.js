@@ -11,7 +11,7 @@ const SUB = [
   { nav: "/ke-toan", to: "/ke-toan", label: "Thu nhập", parent: "Kế toán", icon: BarChart3, words: "thu nhap doanh loi nhuan luong", before: openKt("report") },
   { nav: "/ke-toan", to: "/cong-no", label: "Công nợ", parent: "Kế toán", icon: HandCoins, words: "cong no khach thu hoi" },
   { nav: "/suc-khoe", to: "/suc-khoe?tab=ngu", label: "Giấc ngủ", parent: "Sức khoẻ", icon: Moon, owner: true, words: "giac ngu nhat ky nhip tim" },
-  { nav: "/suc-khoe", to: "/suc-khoe?tab=gym", label: "Tập gym", parent: "Sức khoẻ", icon: Dumbbell, owner: true, words: "tap gym lich bai buoc chan" },
+  { nav: "/suc-khoe", to: "/suc-khoe?tab=gym", label: "Tập gym", parent: "Sức khoẻ", icon: Dumbbell, owner: true, words: "tap gym bai buoc chan" },
   { nav: "/suc-khoe", to: "/suc-khoe?tab=an", label: "Ăn uống", parent: "Sức khoẻ", icon: Utensils, owner: true, words: "an uong calo mon can nang nuoc" },
   { nav: "/cong-viec", to: "/lich", label: "Lịch", parent: "Công việc & Lịch", icon: CalendarDays, words: "cong viec lich su kien gio sinh nhat am nhac" },
 ];
