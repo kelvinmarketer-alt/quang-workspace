@@ -109,15 +109,15 @@ describe("03/12 Sức khoẻ — giao diện", () => {
 });
 
 describe("03/12 Sức khoẻ — bàn phím", () => {
-  it("thanh tab: chỉ tab đang chọn trong vòng Tab; phím → sang 'Tập gym'", async () => {
+  it("thanh tab: chỉ tab đang chọn trong vòng Tab; phím → sang 'Giấc ngủ' (25/12: tab mới đứng thứ 2)", async () => {
     await mount("/suc-khoe", { cfg: { profile, introDone: true } });
     const today = screen.getByRole("tab", { name: /Hôm nay/ });
     expect(today.tabIndex).toBe(0);
     expect(screen.getByRole("tab", { name: /Tập gym/ }).tabIndex).toBe(-1);
     await act(async () => { fireEvent.keyDown(today, { key: "ArrowRight" }); });
-    // react-router đổi tab trong startTransition → chờ file tab Tập gym (tải lười) xong mới đổi giao diện
-    for (let i = 0; i < 60 && screen.getByRole("tab", { name: /Tập gym/ }).getAttribute("aria-selected") !== "true"; i++) await act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
-    expect(screen.getByRole("tab", { name: /Tập gym/ }).getAttribute("aria-selected")).toBe("true");
+    // react-router đổi tab trong startTransition → chờ file tab Giấc ngủ (tải lười) xong mới đổi giao diện
+    for (let i = 0; i < 60 && screen.getByRole("tab", { name: /Giấc ngủ/ }).getAttribute("aria-selected") !== "true"; i++) await act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
+    expect(screen.getByRole("tab", { name: /Giấc ngủ/ }).getAttribute("aria-selected")).toBe("true");
   });
 });
 

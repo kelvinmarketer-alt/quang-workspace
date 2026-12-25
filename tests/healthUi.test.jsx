@@ -218,8 +218,36 @@ describe("Sức khoẻ — số từ iPhone & vòng tay (24/12)", () => {
     fireEvent.change(screen.getByLabelText("Ngủ lúc"), { target: { value: "23:15" } });
     fireEvent.change(screen.getByLabelText("Dậy lúc"), { target: { value: "06:45" } });
     const card = screen.getByText("Giấc ngủ & nhịp tim").closest(".card");
-    fireEvent.click([...card.querySelectorAll("button")].find((b) => b.textContent === "Lưu"));
+    fireEvent.click([...card.querySelectorAll("button")].find((b) => b.textContent === "Lưu 7g30"));
     expect(card.textContent).toContain("7g30");
     expect(screen.getByRole("button", { name: /Kết nối iPhone, vòng tay/ })).toBeTruthy();
+  });
+  it("25/12: tab Giấc ngủ có nhật ký 7 đêm, ghi bù đêm cũ, sửa rồi xoá được", async () => {
+    await mount("/suc-khoe?tab=ngu", { cfg: { profile } });
+    const list = screen.getByRole("list", { name: "Các đêm" });
+    expect(list.children.length).toBe(7);
+    const k2 = dayKeyOf(Date.now() - 2 * 86400000), row = list.children[2];
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: /^Ghi giấc ngủ/ })); });
+    fireEvent.change(within(row).getByLabelText("Ngủ lúc"), { target: { value: "00:30" } });
+    fireEvent.change(within(row).getByLabelText("Dậy lúc"), { target: { value: "06:00" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Mệt" }));
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Lưu 5g30" })); });
+    expect(cached().days[k2].sleep).toEqual({ from: "00:30", to: "06:00", min: 330, feel: "met" });
+    expect(row.textContent).toMatch(/00:30 – 06:00 · Mệt.*5g30.*Thiếu nhiều/);
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: /^Sửa giấc ngủ/ })); });
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Xoá đêm này" })); });
+    expect(cached().days[k2].sleep).toBeUndefined();
+    expect(row.textContent).toContain("Chưa ghi");
+    fireEvent.click(screen.getByRole("button", { name: "30 đêm" }));
+    expect(screen.getByRole("list", { name: "Các đêm" }).children.length).toBe(30);
+  });
+  it("25/12: đầu tab Hôm nay có Đánh giá tổng thể; chưa đủ số thì nói thẳng, bấm việc cần làm mở đúng tab", async () => {
+    await mount("/suc-khoe", { cfg: { profile } });
+    const card = screen.getByText("Đánh giá tổng thể").closest(".card");
+    expect(card.textContent).toContain("Chưa đủ số để chấm");
+    expect(within(card).getByRole("list", { name: "Điểm từng mục" }).children.length).toBe(6);
+    await act(async () => { fireEvent.click(within(card).getByRole("button", { name: /Ghi giấc ngủ/ })); });
+    for (let i = 0; i < 40 && !screen.queryByText("Nhật ký giấc ngủ"); i++) await act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
+    expect(screen.getByText("Nhật ký giấc ngủ")).toBeTruthy();
   });
 });

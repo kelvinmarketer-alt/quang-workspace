@@ -546,9 +546,16 @@ html.theme-dark[data-skin="terminal"] .animate-pulse::after { background: linear
 
 /* 01/11 rà soát đa thiết bị: màn CẢM ỨNG (điện thoại, máy tính bảng) — nút / ô chọn cao tối thiểu 32px cho dễ bấm.
    Chuột (máy tính) giữ nguyên độ gọn. Nút tự canh giữa chữ theo chiều dọc nên không lệch bố cục. */
-@media (pointer: coarse) {
-  .bento button:not(.no-tap), .bento select { min-height: 32px; }
+/* 25/12: để trong lớp base — trước nằm ngoài lớp nên ĐÈ luôn hơn 100 nút đã đặt min-h-[40–48px], trên điện thoại nút nào cũng chỉ còn 32px.
+   Nút đặt sàn thấp hơn 32px (min-h-6…) vẫn giữ 32px trên màn cảm ứng như cũ. */
+@layer base {
+  @media (pointer: coarse) {
+    .bento button:not(.no-tap), .bento select { min-height: 32px; }
+  }
+  /* 25/12: lưới 1 cột mặc định co theo nội dung dài nhất → thẻ rộng hơn màn hình (Sức khoẻ lệch 20px, trang giấu nên không thấy). Khoá theo bề ngang khung. */
+  .bento .grid { grid-template-columns: minmax(0, 1fr); }
 }
+@media (pointer: coarse) { .bento button:is(.min-h-6, .min-h-7, .min-h-\[24px\], .min-h-\[28px\], .min-h-\[30px\]) { min-height: 32px; } }
 
 /* 16/12 (sếp "tất cả phải là 10"): đo ở khổ điện thoại 390px, 40–60% dòng chữ ở nhiều trang nhỏ hơn 12px (Tổng quan, Báo cáo, Coin,
    Thị trường…). Trên màn hẹp nâng sàn chữ: mọi cỡ 9–11,5px → 12px (17/12: nâng hết lên 12px, trước 9–10,5px chỉ lên 11px). Máy tính (≥ 640px) giữ cỡ gọn như cũ. */

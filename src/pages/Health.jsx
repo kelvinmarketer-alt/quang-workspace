@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
-import { Dumbbell, Undo2, Plus, Sun, Utensils, Settings2, CloudOff, Check, Scale, X, RefreshCw } from "lucide-react";
+import { Dumbbell, Undo2, Plus, Sun, Utensils, Settings2, CloudOff, Check, Scale, X, RefreshCw, Moon } from "lucide-react";
 import { Card, SectionTitle } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { useHealth, addWater, undoWater, flush, setDayField, setCfg, retryLoad } from "../lib/healthStore.js";
@@ -9,15 +9,18 @@ import { WaterTank, CupRow, Tube, FlameMeter, Capsule, Barbell, StepsTrail, Meda
 import { btnGhost, btnPrimary, num, FieldErr } from "../components/health/bits.jsx";
 import { onTabKey } from "../lib/tabKeys.js";
 
-// SỨC KHOẺ (20/11/2026, sếp duyệt): uống nước + nhắc, tập gym, ăn uống — 4 tab. Dữ liệu riêng từng tài khoản (bảng qws_health).
+// SỨC KHOẺ (20/11/2026, sếp duyệt): uống nước + nhắc, tập gym, ăn uống — 25/12 thêm nhật ký giấc ngủ + đánh giá tổng thể: 5 tab. Dữ liệu riêng từng tài khoản (bảng qws_health).
 import Vitals from "../components/health/Vitals.jsx";
+import Review from "../components/health/Review.jsx";
+import { healthReview } from "../lib/healthReview.js";
 const Gym = lazy(() => import("../components/health/Gym.jsx"));
+const Sleep = lazy(() => import("../components/health/Sleep.jsx"));
 const Food = lazy(() => import("../components/health/Food.jsx"));
 const HealthSettings = lazy(() => import("../components/health/HealthSettings.jsx"));
 // 02/12: form chỉ số cơ thể (lần đầu) cũng tải lười — trước nhập thẳng làm cả file Cài đặt dính vào phần tải đầu của trang Sức khoẻ
 const ProfileForm = lazy(() => import("../components/health/HealthSettings.jsx").then((m) => ({ default: m.ProfileForm })));
 
-const TABS = [["today", "Hôm nay", Sun], ["gym", "Tập gym", Dumbbell], ["an", "Ăn uống", Utensils], ["caidat", "Cài đặt", Settings2]];
+const TABS = [["today", "Hôm nay", Sun], ["ngu", "Giấc ngủ", Moon], ["gym", "Tập gym", Dumbbell], ["an", "Ăn uống", Utensils], ["caidat", "Cài đặt", Settings2]];
 const TAB_KEYS = TABS.map(([k]) => k); // 03/12: phím ←/→ chuyển tab
 const GYM = "#10b981";
 const hhmm = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -39,6 +42,7 @@ function Today({ cfg, days, vit, todayKey, go }) {
   const latestW = useMemo(() => { const k = Object.keys(days).filter((x) => days[x]?.weight).sort().pop(); return k ? days[k].weight : cfg.profile?.weightKg; }, [days, cfg.profile]);
   const tg = useMemo(() => dayTargets(cfg, latestW), [cfg, latestW]);
   const st = useMemo(() => streaks(cfg, days), [cfg, days]);
+  const rv = useMemo(() => healthReview(cfg, days, vit), [cfg, days, vit, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepsGoal = Number(cfg.stepsGoal) || 8000;
   const [stepIn, setStepIn] = useState("");
   const stepErr = checkSteps(stepIn); // 03/12: báo rõ khi số bước sai (trước nút Lưu chỉ mờ đi)
@@ -67,7 +71,8 @@ function Today({ cfg, days, vit, todayKey, go }) {
           <button onClick={() => setCfg((c) => ({ ...c, introDone: true }))} className={btnPrimary + " mt-3"}>Đã hiểu</button>
         </Card>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
+      {cfg.profile && <Review rv={rv} go={go} />}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* NƯỚC — bể nước sóng sánh */}
         <Card className="relative overflow-visible">
           <Burst fire={waterBurst} />
@@ -106,7 +111,9 @@ function Today({ cfg, days, vit, todayKey, go }) {
         </Card>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <Vitals vit={vit} days={days} todayKey={todayKey} onConnect={() => go("caidat", "iphone")} onDiary={() => go("ngu")} />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* TẬP — thanh tạ thêm bánh theo từng hiệp */}
         <Card>
           <SectionTitle action={<button onClick={() => go("gym")} className="text-[12.5px] font-bold text-indigo-600">{gym && !gym.end ? "Tập tiếp →" : "Mở tab Tập →"}</button>}>Tập gym hôm nay</SectionTitle>
@@ -130,8 +137,6 @@ function Today({ cfg, days, vit, todayKey, go }) {
           {!vit[todayKey]?.steps && <p className="mt-1.5 text-[12px] text-slate-400">Tự lấy từ iPhone: <button onClick={() => go("caidat", "iphone")} className="min-h-6 font-bold text-indigo-600">Kết nối iPhone →</button></p>}
         </Card>
       </div>
-
-      <Vitals vit={vit} days={days} todayKey={todayKey} onConnect={() => go("caidat", "iphone")} />
 
       {/* CHUỖI + HUY CHƯƠNG */}
       <Card>
@@ -233,8 +238,8 @@ export default function Health() {
           </span>
         </div>
       )}
-      <div role="tablist" aria-label="Sức khoẻ" className="grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1">
-        {TABS.map(([k, l, I]) => <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onKeyDown={(e) => onTabKey(e, TAB_KEYS, tab, go)} onClick={() => go(k)} className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-1 py-2 text-[13px] font-bold transition ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}><I size={15} className="max-[480px]:hidden" />{l}</button>)}
+      <div role="tablist" aria-label="Sức khoẻ" className="grid grid-cols-5 gap-1 rounded-2xl bg-slate-100 p-1">
+        {TABS.map(([k, l, I]) => <button key={k} role="tab" aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onKeyDown={(e) => onTabKey(e, TAB_KEYS, tab, go)} onClick={() => go(k)} className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-xl px-0.5 py-1.5 text-[12.5px] font-bold transition sm:flex-row sm:gap-1.5 sm:py-2 sm:text-[13px] ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}><I size={15} className="max-[480px]:hidden" />{l}</button>)}
       </div>
       {cloud === "off" && <p className="rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">Máy chủ chưa có bảng lưu Sức khoẻ nên dữ liệu đang giữ tạm trong trình duyệt này và chưa có lời nhắc. Chạy file <b>supabase/SETUP-HEALTH.sql</b> là xong.</p>}
       {!ready ? <Loading /> : loadFailed ? (
@@ -257,6 +262,7 @@ export default function Health() {
             </Card>
           )}
           {tab === "today" && <Today cfg={cfg} days={days} vit={vit} todayKey={todayKey} go={go} />}
+          {tab === "ngu" && <Sleep cfg={cfg} days={days} vit={vit} todayKey={todayKey} go={go} />}
           {tab === "gym" && <Gym cfg={cfg} days={days} todayKey={todayKey} />}
           {tab === "an" && <Food key={todayKey} cfg={cfg} days={days} todayKey={todayKey} />}
           {tab === "caidat" && <HealthSettings cfg={cfg} vit={vit} openPhone={sp.get("iphone") === "1"} />}

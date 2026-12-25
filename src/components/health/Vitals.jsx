@@ -1,13 +1,11 @@
-import { useState } from "react";
 import { Moon, HeartPulse, Flame, Watch } from "lucide-react";
 import { Card, SectionTitle } from "../ui.jsx";
-import { dayKeyOf, dowOf, lastKeys, DOW, vnNum, dm, sleepMin, isHm } from "../../lib/health.js";
-import { setDayField } from "../../lib/healthStore.js";
-import { btnGhost, inputCls, FieldErr } from "./bits.jsx";
+import { dayKeyOf, dowOf, lastKeys, DOW, vnNum, dm } from "../../lib/health.js";
+import { hm } from "../../lib/healthReview.js";
+import { SleepForm } from "./SleepForm.jsx";
 
 // Giấc ngủ, nhịp tim, vận động do Phím tắt iPhone gửi lên (24/12/2026).
 // 25/12: LUÔN hiện (trước chưa có số là ẩn cả khối nên không ai biết có tính năng này); chưa nối iPhone vẫn ghi tay giờ ngủ được như số bước.
-export const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)}g${String(min % 60).padStart(2, "0")}` : `${min}p`);
 const clock = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 function Tile({ icon: Icon, color, label, value, sub }) {
@@ -20,15 +18,12 @@ function Tile({ icon: Icon, color, label, value, sub }) {
   );
 }
 
-export default function Vitals({ vit: phone, days = {}, todayKey, onConnect }) {
+export default function Vitals({ vit: phone, days = {}, todayKey, onConnect, onDiary }) {
   const week = lastKeys(7).reverse();
   const linked = week.some((k) => phone[k]);
   const vit = { ...phone }; // số iPhone trước, đêm nào không có thì lấy giờ ghi tay
   for (const k of week) if (!vit[k]?.sleep && days[k]?.sleep?.min) vit[k] = { ...vit[k], sleep: days[k].sleep };
   const mine = days[todayKey]?.sleep;
-  const [from, setFrom] = useState(mine?.from || "23:00"), [to, setTo] = useState(mine?.to || "06:30");
-  const min = sleepMin(from, to), err = !isHm(from) || !isHm(to) ? "Nhập giờ ngủ và giờ dậy" : min < 30 || min > 960 ? "Giấc ngủ phải từ 30 phút đến 16 giờ" : "";
-  const saved = mine && mine.from === from && mine.to === to;
   const newest = (f) => { const k = [...week].reverse().find((x) => vit[x]?.[f] != null); return k ? [k, vit[k][f]] : [null, null]; };
   const [sk, s] = newest("sleep"), [hk, h] = newest("hr"), [kk, kcal] = newest("kcal"), [mk, km] = newest("km");
   const day = (k) => (!k || k === todayKey ? "" : k === dayKeyOf(Date.now() - 86400000) ? "hôm qua" : dm(k)); // số cũ thì ghi rõ ngày nào
@@ -37,7 +32,7 @@ export default function Vitals({ vit: phone, days = {}, todayKey, onConnect }) {
   const max = Math.max(480, ...week.map((k) => vit[k]?.sleep?.min || 0));
   return (
     <Card>
-      <SectionTitle action={at ? <span className="text-[12px] font-semibold text-slate-400">{dayKeyOf(at) === todayKey ? clock(at) : dm(dayKeyOf(at))}</span> : null}>Giấc ngủ & nhịp tim</SectionTitle>
+      <SectionTitle action={<button onClick={onDiary} className="-my-2 min-h-[44px] text-[12.5px] font-bold text-indigo-600">Nhật ký giấc ngủ →</button>}>Giấc ngủ & nhịp tim</SectionTitle>
       <div className="-mt-1 grid grid-cols-3 gap-2">
         <Tile icon={Moon} color="#8b5cf6" label="Ngủ" value={s ? hm(s.min) : "—"} sub={s ? sub(day(sk), s.deep ? `sâu ${hm(s.deep)}` : "", s.rem ? `REM ${hm(s.rem)}` : "") : "chưa có"} />
         <Tile icon={HeartPulse} color="#f43f5e" label="Nhịp tim" value={s?.hr ?? h?.avg ?? "—"} sub={s?.hr ? sub(day(sk), "lúc ngủ") : h ? sub(day(hk), `${h.min}–${h.max}`) : "chưa có"} />
@@ -55,14 +50,8 @@ export default function Vitals({ vit: phone, days = {}, todayKey, onConnect }) {
           );
         })}
       </ul>}
-      {!phone[todayKey]?.sleep && (<>
-        <div className="mt-3 flex items-end gap-2">
-          <label className="min-w-0 flex-1 text-[12px] font-semibold text-slate-500">Ngủ lúc<input type="time" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls + " mt-0.5"} /></label>
-          <label className="min-w-0 flex-1 text-[12px] font-semibold text-slate-500">Dậy lúc<input type="time" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls + " mt-0.5"} /></label>
-          <button onClick={() => setDayField("sleep", { from, to, min }, todayKey)} disabled={!!err || saved} className={btnGhost + " shrink-0"}>{saved ? "Đã ghi" : "Lưu"}</button>
-        </div>
-        <FieldErr text={err} />
-      </>)}
+      {!phone[todayKey]?.sleep && !mine && <div className="mt-3"><div className="mb-1 text-[13px] font-extrabold text-slate-900">Đêm qua ngủ thế nào?</div><SleepForm dayKey={todayKey} last={[...week].reverse().map((k) => days[k]?.sleep).find(Boolean)} /></div>}
+      {at > 0 && <p className="mt-2 text-[12px] text-slate-500">iPhone gửi lúc {dayKeyOf(at) === todayKey ? clock(at) : dm(dayKeyOf(at))}</p>}
       {!linked && onConnect && <button onClick={onConnect} className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-violet-50 px-3 text-[13px] font-bold text-violet-800"><Watch size={16} /> Kết nối iPhone, vòng tay để tự lấy số</button>}
     </Card>
   );
