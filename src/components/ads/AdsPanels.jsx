@@ -132,7 +132,7 @@ export function AlertsPanel({ tick, names }) {
     }
     return [...m.values()]; // sortAlerts đã xếp: nhóm nào có lỗi gấp nhất đứng trước, dòng đầu mỗi nhóm là lỗi gấp nhất
   }, [list, names]);
-  if (err && !list?.length) return <div className="px-3 sm:px-0"><Warn onRetry={() => setRetry((n) => n + 1)}>Không tải được cảnh báo 48 giờ qua: {err}</Warn></div>;
+  if (err && !list?.length) return <div className="min-w-0"><Warn onRetry={() => setRetry((n) => n + 1)}>Không tải được cảnh báo 48 giờ qua: {err}</Warn></div>;
   if (!list?.length) return null;
   const tm = (x) => gioNgay(x.sent_at);
   const nHot = groups.filter((g) => g.hot).length;

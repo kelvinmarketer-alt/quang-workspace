@@ -167,8 +167,8 @@ export default function Passive() {
           <button onClick={() => load(true)} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
-      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được giao dịch ngân hàng: {err} — {bank ? "đang hiện số lần đọc trước." : "số tiền về từ ngân hàng tạm chưa tính."}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
-      {loading && hasSources && <div className="mx-3 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500 sm:mx-0"><RefreshCw size={13} className="animate-spin" /> Đang đọc tiền về từ ngân hàng — số "đã về" và trạng thái trễ hẹn sẽ cập nhật sau ít giây.</div>}
+      {err && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Không đọc được giao dịch ngân hàng: {err} — {bank ? "đang hiện số lần đọc trước." : "số tiền về từ ngân hàng tạm chưa tính."}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
+      {loading && hasSources && <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500"><RefreshCw size={13} className="animate-spin" /> Đang đọc tiền về từ ngân hàng — số "đã về" và trạng thái trễ hẹn sẽ cập nhật sau ít giây.</div>}
 
       {!hasSources ? (
         <Card>

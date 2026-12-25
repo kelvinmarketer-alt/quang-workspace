@@ -453,13 +453,13 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
         )}
         <div className="mt-3 text-[11px] text-amber-100/70">Giá cập nhật mỗi 15s{isOwner ? " · ví mỗi 5 phút" : ""} · tỉ giá {fmtNum(vnd, 0)} đ/$ (tự động)</div>
       </div>
-      {isOwner && bn && isV2 && tot.missing === 0 && <div className="px-3 sm:px-0"><DepositCheck bn={bn} tot={tot} vnd={vnd} depVnd={depVnd} fromTs={fromTs} px={px} fundVal={tot.fund} held={binRows.map((r) => r.symbol)} stableSpot={binRows.filter((r) => r.stable).reduce((a, r) => a + (r.value || 0), 0)} /></div>}
+      {isOwner && bn && isV2 && tot.missing === 0 && <div className="min-w-0"><DepositCheck bn={bn} tot={tot} vnd={vnd} depVnd={depVnd} fromTs={fromTs} px={px} fundVal={tot.fund} held={binRows.map((r) => r.symbol)} stableSpot={binRows.filter((r) => r.stable).reduce((a, r) => a + (r.value || 0), 0)} /></div>}
       {slot}
       {slot && <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wide text-slate-400 sm:px-0">Danh mục &amp; lãi/lỗ chi tiết</div>}
 
       {/* Hàm qws-binance bản cũ → nhắc cập nhật (app vẫn chạy với dữ liệu cũ) */}
       {isOwner && bn && !isV2 && (
-        <div className="mx-3 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-[12px] text-sky-800 sm:mx-0">
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2.5 text-[12px] text-sky-800">
           <div className="flex items-start gap-2">
             <Info size={15} className="mt-0.5 shrink-0" />
             <div className="min-w-0">
@@ -478,12 +478,12 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
       )}
 
       {pxErr && [...binRows, ...manRows].some((r) => !r.stable && r.price == null) && (!isOwner || !(bn && tot.missing > 0)) && (
-        <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700 sm:mx-0" role="alert">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700" role="alert">
           <AlertTriangle size={15} className="shrink-0" /> <span className="min-w-0 flex-1">{pxErr}</span>
           <button onClick={retryPrices} disabled={pxBusy} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60"><RefreshCw size={13} className={pxBusy ? "animate-spin" : ""} /> Thử lại</button>
         </div>
       )}
-      {wErr && rowsCount > 0 && <div className="mx-3 flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700 sm:mx-0"><AlertTriangle size={15} className="shrink-0" /> {wErr}</div>}
+      {wErr && rowsCount > 0 && <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-700"><AlertTriangle size={15} className="shrink-0" /> {wErr}</div>}
 
       {/* Lãi/lỗ tách bạch + phân bổ */}
       {isOwner && bn && (
@@ -556,7 +556,7 @@ export default function CoinInvest({ active = true, slot = null }) { // slot: kh
       )}
 
       {canW && (
-        <div className="px-3 sm:px-0"><button onClick={() => setModal({ symbol: "", qty: "", buyPrice: "" })} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 py-2.5 text-sm font-bold text-slate-500 hover:border-amber-300 hover:text-amber-600"><Plus size={15} /> Thêm coin thủ công (ngoài Binance)</button></div>
+        <div className="min-w-0"><button onClick={() => setModal({ symbol: "", qty: "", buyPrice: "" })} className="flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-200 py-2.5 text-sm font-bold text-slate-500 hover:border-amber-300 hover:text-amber-600"><Plus size={15} /> Thêm coin thủ công (ngoài Binance)</button></div>
       )}
       <div className="flex items-center justify-center gap-1 px-3 text-center text-[11px] text-slate-400 sm:px-0">Nguồn dữ liệu & cách tính <InfoTip align="center">Giá & tỉ giá realtime từ Binance/thị trường. Ví thật đồng bộ qua API key chỉ đọc (bảo mật phía máy chủ, chỉ chủ xem). Giá vốn TB tính theo thời gian: mua cộng vốn, bán chốt lãi tại giá TB.</InfoTip></div>
 

@@ -462,13 +462,13 @@ function DebtPanel() {
         <div className="card min-w-0 p-3 sm:p-4"><div className="text-[11px] font-bold uppercase leading-tight text-slate-400">Đợt tới hạn chưa thu</div><div className="mt-1 text-lg font-extrabold text-slate-800 sm:text-2xl">{dueItems.length}</div>{notDueItems.length > 0 && <div className="mt-0.5 text-[11px] font-semibold leading-tight text-slate-400">+ {notDueItems.length} đợt chưa tới hạn</div>}</div>
       </div>
 
-      <div className="mx-3 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-[12px] text-indigo-700 sm:mx-0">💡 Bấm thu là ghi <b>Đã thu</b>, giảm <b>công nợ</b>. Quỹ công ty chỉ đổi khi tiền thật về ngân hàng.</div>
+      <div className="rounded-xl bg-indigo-50 px-3.5 py-2.5 text-[12px] text-indigo-700">💡 Bấm thu là ghi <b>Đã thu</b>, giảm <b>công nợ</b>. Quỹ công ty chỉ đổi khi tiền thật về ngân hàng.</div>
 
       {outstanding.length === 0 ? (
         <Card><div className="py-12 text-center"><div className="text-3xl">🎉</div><div className="mt-2 text-sm font-bold text-slate-500">Không còn công nợ nào — tất cả đã thu đủ!</div></div></Card>
       ) : (
         <>
-          <div className="relative mx-3 sm:mx-0">
+          <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm khách / dự án…" className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-400" />
           </div>

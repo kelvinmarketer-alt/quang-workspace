@@ -228,7 +228,7 @@ export default function BankAccounts({ cats = [], setToast, settings, onManageCa
           <button onClick={reload} disabled={busy} aria-label="Tải lại" title="Tải lại" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={busy ? "animate-spin" : ""} /></button>
         </div>
       </div>
-      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}{data ? " — đang hiện số lần đọc trước" : ""}<button onClick={reload} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
+      {err && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Không đọc được dữ liệu ngân hàng: {err}{data ? " — đang hiện số lần đọc trước" : ""}<button onClick={reload} disabled={busy} className="rounded-lg bg-white px-2 py-1 text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
 
       {groups.map(([kind, arr]) => (
         <Fragment key={kind}>

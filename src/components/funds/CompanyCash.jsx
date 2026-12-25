@@ -225,13 +225,13 @@ export default function CompanyCash() {
   return (
     <div className="space-y-4">
       {showReset && (
-        <div className="mx-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 sm:mx-0">
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3.5">
           <div className="text-sm font-extrabold text-rose-800">Dữ liệu quỹ kiểu cũ vẫn còn</div>
           <div className="mt-0.5 text-xs text-rose-700">{funds.length} quỹ phân bổ · {fundTx.length} phiếu quỹ · {oldBank.length} tài khoản (ngân hàng, MoMo, tiết kiệm) · {oldBankTx} giao dịch. Đã sao lưu ra máy ngày 11/12. Xoá để bắt đầu lại theo cách mới.</div>
           <button onClick={resetOld} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"><Trash2 size={13} /> Xoá hết dữ liệu cũ</button>
         </div>
       )}
-      {err && <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 sm:mx-0">Không đọc được dữ liệu ngân hàng: {err}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
+      {err && <div className="flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">Không đọc được dữ liệu ngân hàng: {err}<button onClick={() => load(true)} disabled={busy} className="rounded-lg bg-white px-2 py-1 ring-1 ring-rose-200 hover:bg-rose-100 disabled:opacity-50">Thử lại</button></div>}
 
       {/* 1. Quỹ công ty */}
       <Card>

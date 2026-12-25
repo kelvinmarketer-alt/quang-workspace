@@ -430,7 +430,7 @@ export default function Resources() {
       </div>
 
       {/* Bộ lọc loại */}
-      <div className="flex flex-wrap gap-1.5 px-3 sm:px-0">
+      <div className="flex flex-wrap gap-1.5">
         <button onClick={() => setTypeF("all")} className={`rounded-lg px-3 py-1.5 text-[12px] font-bold ${typeF === "all" ? "bg-indigo-500 text-white" : "bg-white text-slate-500 hover:bg-slate-100"}`}>Tất cả {typeCounts.all || 0}</button>
         {typesPresent.map((k) => (
           <button key={k} onClick={() => setTypeF(k)} className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-bold ${typeF === k ? "bg-indigo-500 text-white" : "bg-white text-slate-500 hover:bg-slate-100"}`}>{RES_TYPES[k].label} {typeCounts[k]}</button>
@@ -438,7 +438,7 @@ export default function Resources() {
       </div>
 
       {/* Tìm + lọc khách + thêm */}
-      <div className="flex flex-wrap items-center gap-2 px-3 sm:px-0">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-[160px] flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
           <Search size={16} className="shrink-0 text-slate-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, link, ghi chú…" className="qws-bare w-full text-sm outline-none" />
@@ -459,7 +459,7 @@ export default function Resources() {
 
       {/* Thanh chọn hàng loạt */}
       {canW && selMode && (
-        <div className="mx-3 flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 sm:mx-0">
+        <div className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2">
           <span className="text-sm font-bold text-indigo-700">Đã chọn {sel.size}</span>
           <button onClick={clearSel} className="ml-auto rounded-lg px-3 py-1.5 text-sm font-bold text-slate-600 hover:bg-white">Bỏ chọn</button>
           <button onClick={deleteSelected} disabled={!sel.size} className="flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-rose-600 disabled:opacity-40"><Trash2 size={14} /> Xoá đã chọn</button>

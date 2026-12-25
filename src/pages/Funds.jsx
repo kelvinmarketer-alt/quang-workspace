@@ -138,7 +138,7 @@ function FundsMain() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {!canW && <div className="mx-3 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[12px] font-semibold text-slate-600 sm:mx-0">Bạn chỉ có quyền <b>xem</b> Quỹ & dòng tiền — các nút nạp / chi / chuyển đã ẩn.</div>}
+      {!canW && <div className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-[12px] font-semibold text-slate-600">Bạn chỉ có quyền <b>xem</b> Quỹ & dòng tiền — các nút nạp / chi / chuyển đã ẩn.</div>}
       {/* Banner: lịch chuyển đã đến hạn (chờ xác nhận) */}
       {canW && due.length > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -172,7 +172,7 @@ function FundsMain() {
       {isOwner && <BankAccounts cats={spendCats} setToast={setToast} settings={settings} onManageCats={() => setCatMgr(true)} />}
 
       {/* 09/12 (đợt 2): Quỹ công ty + Quỹ phân bổ đều ~0 với chủ (dự án đã thành Lương) → gập thành 1 dòng, bấm mới mở */}
-      {coFold && <button type="button" onClick={() => setCoOpen(true)} className="mx-3 flex w-[calc(100%-1.5rem)] items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left text-[12px] font-bold text-slate-500 hover:bg-slate-50 sm:mx-0 sm:w-full"><span>Quỹ công ty{companyFund ? ` · ${formatShort(companyBalance)}` : ""} · chưa có quỹ phân bổ lợi nhuận</span><span className="text-slate-400">Mở ▸</span></button>}
+      {coFold && <button type="button" onClick={() => setCoOpen(true)} className="flex w-full items-center justify-between rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left text-[12px] font-bold text-slate-500 hover:bg-slate-50"><span>Quỹ công ty{companyFund ? ` · ${formatShort(companyBalance)}` : ""} · chưa có quỹ phân bổ lợi nhuận</span><span className="text-slate-400">Mở ▸</span></button>}
       {!coFold && <>
       {/* 11/11: thanh năm chuyển xuống nhóm "Theo năm" bên dưới — đầu trang chỉ còn số chính (quỹ công ty + quỹ cá nhân) */}
       {/* QUỸ CÔNG TY — nguồn = Lợi nhuận gộp, người dùng điều phối ra các quỹ */}
@@ -223,7 +223,7 @@ function FundsMain() {
         </div>
 
         {personalWithBal.length === 0 && isOwner ? (
-          <div className="mx-3 rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500 sm:mx-0">Quỹ cá nhân của sếp đang theo dõi ở mục <b>Quỹ cá nhân · Techcombank &amp; MoMo</b> phía trên. Mục này dành cho quỹ chia từ lợi nhuận công ty (bấm Phân bổ), chưa có quỹ nào.</div>
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-3 text-xs text-slate-500">Quỹ cá nhân của sếp đang theo dõi ở mục <b>Quỹ cá nhân · Techcombank &amp; MoMo</b> phía trên. Mục này dành cho quỹ chia từ lợi nhuận công ty (bấm Phân bổ), chưa có quỹ nào.</div>
         ) : personalWithBal.length === 0 ? (
           <Card><div className="py-10 text-center"><PiggyBank size={28} className="mx-auto text-slate-300" /><div className="mt-2 text-sm font-bold text-slate-600">Chưa có quỹ cá nhân nào</div><div className="mt-1 text-xs text-slate-400">Tạo các quỹ: Đầu tư, Cá nhân, Gia đình, Du lịch… rồi bấm Phân bổ để chia lợi nhuận vào từng quỹ.</div><button onClick={() => setFundModal({})} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white shadow"><Plus size={15} /> Tạo quỹ đầu tiên</button></div></Card>
         ) : (
@@ -513,7 +513,7 @@ export default function Funds({ initialTab }) {
   if (isOwner) return <CompanyCash />; // 11/12: trang mới gọn 1 màn, bỏ thanh Quỹ / Đối soát kiểu cũ (dữ liệu quỹ cũ sếp cho xoá)
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="flex flex-wrap gap-1.5 px-3 sm:px-0">
+      <div className="flex flex-wrap gap-1.5">
         {FUND_TABS.map(([v, l, Ic]) => (
           <button key={v} onClick={() => setTab(v)} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold transition ${tab === v ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}>
             <Ic size={14} /> {l}
