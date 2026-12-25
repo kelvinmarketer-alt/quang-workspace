@@ -369,9 +369,39 @@ html.theme-dark[data-skin="neon"] .bento .bg-slate-900 .text-white, html.theme-d
 @media print {
   .no-print { display: none !important; }
   .lg\:pl-64, .lg\:pl-\[92px\] { padding-left: 0 !important; }
-  body, .aurora { background: #fff !important; }
+  body, .aurora { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .qws-full .bento .card { box-shadow: none; border: 1px solid #e5e7eb; break-inside: avoid; }
+  /* 25/12: định dạng in báo cáo thương hiệu, mang nốt từ Văn phòng AI (15/12 chuyển thiếu) */
+  .break-inside-avoid { break-inside: avoid; }
+  body.ai-printing * { visibility: hidden !important; }
+  body.ai-printing .ai-print, body.ai-printing .ai-print * { visibility: visible !important; }
+  body.ai-printing .ai-print { position: absolute; left: 0; top: 0; width: 100%; }
+  body.ai-printing .ai-print .card { box-shadow: none !important; border: 1px solid #e2e8f0; }
+  body.ai-printing .ai-print header { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.report-printing { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #fff !important; }
+  body.report-printing .aurora { min-height: 0; }
+  body.report-printing header.sticky, body.report-printing .sticky { position: static !important; backdrop-filter: none !important; }
+  body.report-printing main { max-width: none !important; padding: 0 !important; }
+  body.report-printing .card { box-shadow: none !important; border: 1px solid #e2e8f0; break-inside: avoid; }
+  body.report-printing .recharts-responsive-container, body.report-printing .recharts-wrapper { width: 100% !important; max-width: 100% !important; }
+  body.report-printing .recharts-surface { max-width: 100% !important; }
+  body.report-printing .overflow-x-auto { overflow: visible !important; }
+  body.report-printing table { width: 100% !important; min-width: 0 !important; font-size: 10px; word-break: break-word; }
+  /* bảng 8–11 cột (chiến dịch, vị trí…) co vừa khổ A4, không mất cột cuối */
+  body.report-printing table :is(th, td) { padding-left: 3px !important; padding-right: 3px !important; min-width: 0 !important; font-size: 9.5px !important; }
+  body.report-printing table td * { font-size: 9.5px !important; }
+  body.report-printing table :is(th, th *) { font-size: 8.5px !important; letter-spacing: 0 !important; white-space: normal !important; word-break: normal !important; overflow-wrap: normal !important; }
+  body.report-printing table td [class*="whitespace-nowrap"], body.report-printing table td:first-child, body.report-printing table td:first-child * { white-space: normal !important; min-width: 0 !important; }
+  body.report-printing table td:first-child { overflow-wrap: anywhere; }
+  body.report-printing .print-part + .print-part { break-before: page; }
 }
+@page { size: A4; margin: 10mm; }
+
+/* 25/12: bảng màu biểu đồ báo cáo thương hiệu (src/office/components/Charts.jsx, COLORS). Thiếu là cột / đường ra màu ĐEN */
+:root { --chart-0: #0e8aa0; --chart-1: #10b981; --chart-2: #f59e0b; --chart-3: #ef4444; --chart-4: #0ea5e9; --chart-5: #8b5cf6; --chart-6: #ec4899; --chart-7: #14b8a6; --chart-8: #84cc16; --chart-9: #64748b; }
+html.theme-dark { --chart-0: var(--chart-a, #22d3ee); --chart-1: #34d399; --chart-2: #fbbf24; --chart-3: #fb7185; --chart-4: #a78bfa; --chart-5: #fb923c; --chart-6: #f472b6; --chart-7: #2dd4bf; --chart-8: #a3e635; --chart-9: #94a3b8; }
+html.theme-dark[data-skin="aurora"] { --chart-1: #6cc4f2; }
+html.theme-dark[data-skin="terminal"] { --chart-2: #6cc4f2; }
 
 /* ===== KHÔNG HIỆU ỨNG (04/12 sếp: "không dùng hiệu ứng animation trên các module để hạn chế chậm app") =====
    Tắt mọi animation/transition toàn app. Chỉ giữ vòng xoay "đang tải" (animate-spin) để biết app đang chạy.

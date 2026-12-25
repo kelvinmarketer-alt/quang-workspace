@@ -119,11 +119,11 @@ function PancakeSplit({ views, R }) {
     <ChartCard title="Tin nhắn theo kênh" sub={`${dmy(R.from)} → ${dmy(R.to)}`}>
       <div className="grid gap-4 md:grid-cols-[220px_1fr] md:items-center">
         <Donut data={rows} label={(r) => r.plat.name} value={(r) => r.nc} height={160} />
-        <div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr className="whitespace-nowrap text-left text-xs font-bold uppercase text-slate-400">
+        <div className="overflow-x-auto"><table className="w-full text-[13px] [&_td]:pl-4 [&_th]:pl-4 [&_td:first-child]:pl-0 [&_th:first-child]:pl-0"><thead><tr className="whitespace-nowrap text-left text-xs font-bold uppercase text-slate-400">
           <th className="py-1.5">Kênh</th><th className="text-right">Khách nhắn mới</th><th className="text-right">Tỉ trọng</th><th className="text-right">Để lại SĐT</th><th className="text-right">Hội thoại</th><th className="text-right">Từ quảng cáo</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">{rows.map((r) => <tr key={r.key}><td className="py-2 font-bold text-slate-700">{r.plat.emoji} {r.plat.name}<div className="text-xs font-semibold text-slate-400">{r.name}</div></td>
+          <tbody className="divide-y divide-slate-100">{rows.map((r) => <tr key={r.key}><td className="whitespace-nowrap py-2 font-bold text-slate-700">{r.plat.emoji} {r.plat.name}<div className="text-xs font-semibold text-slate-400">{r.name}</div></td>
             <td className="text-right font-extrabold">{fmtN(r.nc)}</td><td className="text-right">{Math.round((r.nc / T) * 100)}%</td><td className="text-right">{fmtN(r.ph)}</td>
-            <td className="text-right">{r.conv ? `${fmtN(r.conv)} · ${fmtN(r.cph)} SĐT` : "—"}</td><td className="text-right">{r.conv ? fmtN(r.ads) : "—"}</td></tr>)}</tbody></table></div>
+            <td className="whitespace-nowrap text-right">{r.conv ? `${fmtN(r.conv)} · ${fmtN(r.cph)} SĐT` : "—"}</td><td className="text-right">{r.conv ? fmtN(r.ads) : "—"}</td></tr>)}</tbody></table></div>
       </div>
     </ChartCard>
   );

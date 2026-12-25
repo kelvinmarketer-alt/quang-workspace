@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Sparkles, Loader2, Printer, TrendingUp, TrendingDown, Minus, CheckCircle2, AlertTriangle, Lightbulb, ShieldAlert, Target, MessageSquareQuote, CalendarRange, Layers, LayoutGrid, Trash2 } from "lucide-react";
 import { todayVN, rangeOf, addD, dmy } from "../lib/dates.js";
 import { ask } from "./dialog.jsx";
+import { printLight } from "../../lib/printLight.js";
 
 // ĐÁNH GIÁ AI trên báo cáo thương hiệu: form yêu cầu (tổng thể / từng giai đoạn / từng kênh + yêu cầu riêng) → máy văn phòng phân tích → báo cáo trình bày chuyên nghiệp, in / lưu PDF được.
 // ai = { list(), request(p) → {id}|{error}, manage? { remove(id) }; chỉ trang sếp dùng, link khách đã bỏ từ 01/11/2026 }
@@ -77,7 +78,7 @@ function Sec({ icon: I, title, children, className = "" }) {
 
 export function AiReportView({ r, job, brandName }) {
   const ref = useRef(null);
-  const print = () => { document.body.classList.add("ai-printing"); ref.current?.classList.add("ai-print"); setTimeout(() => { window.print(); document.body.classList.remove("ai-printing"); ref.current?.classList.remove("ai-print"); }, 50); };
+  const print = () => { ref.current?.classList.add("ai-print"); printLight("ai-printing", () => ref.current?.classList.remove("ai-print")); };
   const score = Math.max(0, Math.min(100, +r.score || 0));
   return (
     <article ref={ref} className="space-y-4">

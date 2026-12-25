@@ -18,6 +18,7 @@ import { aiBrandReport } from "../lib/ai.js";
 import { fmtDateVI } from "../lib/format.js";
 import { safeHref } from "../lib/resources.js";
 import { vnToday } from "../lib/vnTime.js";
+import { printLight } from "../lib/printLight.js";
 import { jobKind } from "../lib/selectors.js";
 
 const TONE = { g: "bg-emerald-50 text-emerald-700", w: "bg-amber-50 text-amber-700", b: "bg-rose-50 text-rose-700", n: "bg-slate-100 text-slate-400" };
@@ -117,7 +118,7 @@ function ReportMatrix() {
   const lacking = loading ? [] : list.filter((r) => comps[r.id]?.bad.length);
   const printPdf = async () => {
     if (lacking.length && !(await ask(`${lacking.length} thương hiệu thiếu số\n${lacking.slice(0, 5).map((r) => `${r.name}: ${comps[r.id].bad.map((x) => x.label).join(", ")}`).join("\n")}${lacking.length > 5 ? `\n… và ${lacking.length - 5} thương hiệu khác` : ""}\nVẫn xuất PDF?`, { title: "Báo cáo chưa đủ số", ok: "Vẫn xuất PDF", danger: false }))) return;
-    window.print();
+    printLight();
   };
   const miniComp = (r) => { const c = comps[r.id]; return !loading && c?.bad.length ? <span title={c.bad.map((x) => `${x.label}${x.note ? ` (${x.note})` : ""}`).join(" · ")} className="mt-0.5 block whitespace-nowrap text-[11px] font-bold text-amber-600">thiếu {c.bad.length}/{c.total} số</span> : null; };
   const okCell = (r, k) => !loading && !!SHORT[k] && r.cells[k]?.v != null && !["b", "w"].includes(r.cells[k].t);
