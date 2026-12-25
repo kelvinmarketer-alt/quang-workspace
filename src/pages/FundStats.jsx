@@ -92,7 +92,7 @@ function CategorizeModal({ rows, funds, cats, onAddCat, onSave, onClose }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Gắn danh mục hàng loạt" className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 p-5 pb-4">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-extrabold"><Tags size={18} className="text-indigo-500" /> Gắn danh mục hàng loạt</h3>

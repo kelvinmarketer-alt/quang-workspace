@@ -49,6 +49,7 @@ export const ROUTE_FEATURE = {
   "/don-hang": "customers",
   "/ke-toan": "ketoan",
   "/chi-phi": "ketoan",
+  "/cong-no": "ketoan",
   "/cong-viec": "tasks",
   "/lich": "tasks",
   "/coin": "coin",

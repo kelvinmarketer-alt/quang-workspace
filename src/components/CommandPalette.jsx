@@ -6,6 +6,7 @@ import {
 import { useData } from "../lib/store.jsx";
 import { formatVND, fmtDateVI } from "../lib/format.js";
 import { normEvent } from "../lib/events.js";
+import { findSubPages } from "../lib/subPages.js";
 
 // Bỏ dấu tiếng Việt + đ→d + lowercase để so khớp không phân biệt dấu
 export const normVI = (s) =>
@@ -139,6 +140,11 @@ export default function CommandPalette({ open, setOpen, navItems = [], menuItems
     })));
 
     if (!tokens.length) return out;
+    // 25/12: thẻ con không nằm trong menu (Tài sản, Quỹ, Công nợ, Giấc ngủ…) — trước gõ vào là "Không tìm thấy"
+    const had = out[0]?.items || [];
+    const subs = findSubPages(tokens, { navItems, isOwner }).filter((s) => !had.some((x) => x.title === s.label))
+      .map((s) => ({ key: "sub:" + s.to, icon: s.icon, title: s.label, sub: `Trong ${s.parent}`, run: () => { s.before?.(); nav(s.to); } }));
+    if (subs.length) out.splice(0, 1, { label: "Trang", items: [...subs, ...had] }); // thẻ con khớp đầu từ → đứng trước trang chỉ khớp một phần chữ
 
     push("Khách hàng", take(index.custs, (r) => qDigits.length >= 3 && r.digits.includes(qDigits)).map((c) => ({
       key: "c:" + c.id, icon: Users, tone: "text-indigo-500", title: c.name || "(chưa đặt tên)", sub: c.phone || "", run: go(`/khach-hang?id=${encodeURIComponent(c.id)}`),
@@ -189,7 +195,7 @@ export default function CommandPalette({ open, setOpen, navItems = [], menuItems
       sub: VAULT_TYPE[v.type] || "", run: go("/tai-khoan"),
     })));
     return out;
-  }, [open, q, index, navItems, menuItems, hubLabel, nav]);
+  }, [open, q, index, navItems, menuItems, hubLabel, nav, isOwner]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 

@@ -20,6 +20,7 @@ import PeriodPicker from "./PeriodPicker.jsx";
 import ScrollRow from "./ScrollRow.jsx";
 import { useHashView } from "../lib/viewNav.js";
 import { PRESETS, rangeOf, addD } from "../lib/dates.js";
+import { salesLive } from "../lib/salesLive.js";
 import { savePdf } from "../lib/reportPrint.js";
 import { toast } from "./dialog.jsx";
 import AdsPhones from "./AdsPhones.jsx";
@@ -234,7 +235,7 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
   const inCur = (d) => d >= R.from && d <= R.to, inPrev = (d) => d >= R.prevFrom && d <= R.prevTo;
   const S = (rows) => rows.reduce((a, r) => { for (const [k, v] of Object.entries(r.m)) a[k] = (a[k] || 0) + (+v || 0); return a; }, {});
   const sc = S(sales.filter((r) => inCur(r.date))), sp = S(sales.filter((r) => inPrev(r.date)));
-  const hasSales = showSalesOpt && sales.length > 0 && brand.share_revenue !== false;
+  const hasSales = showSalesOpt && salesLive(sales, R) && brand.share_revenue !== false; // 25/12: phễu đứng số → ẩn, không để khách thấy cả trang dấu "—"
   const ad = (w) => ({ spend: tot("fb_ads", "spend", w) + tot("gads", "cost", w), impr: tot("fb_ads", "impressions", w) + tot("gads", "impressions", w), clicks: tot("fb_ads", "link_clicks", w) + tot("gads", "clicks", w),
     results: of("fb_ads").reduce((s, v) => s + v[w].reduce((a, m) => a + res(m), 0), 0) + tot("gads", "conversions", w) });
   const ac = ad("cur"), ap = ad("prev");

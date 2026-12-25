@@ -270,7 +270,7 @@ export function AiImportModal({ mode = "project", projectId, onClose }) {
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={mode === "installment" ? "Thêm đợt bằng AI" : "Thêm dự án bằng AI"} className="relative max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h3 className="flex items-center gap-2 text-lg font-extrabold"><Sparkles size={18} className="text-indigo-500" /> {mode === "installment" ? "Thêm đợt bằng AI" : "Thêm dự án bằng AI"}</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>

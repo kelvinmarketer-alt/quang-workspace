@@ -23,7 +23,7 @@ function FundEditModal({ acc, isTotal, onClose, onSave }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-3 sm:p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <form onSubmit={(e) => { e.preventDefault(); save(); }} className="relative max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
+      <form role="dialog" aria-modal="true" aria-label={acc ? "Sửa quỹ / tài khoản" : "Thêm quỹ / tài khoản"} onSubmit={(e) => { e.preventDefault(); save(); }} className="relative max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-extrabold">{acc ? "Sửa quỹ / tài khoản" : "Thêm quỹ / tài khoản"}</h3>
           <button type="button" aria-label="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>
@@ -67,7 +67,7 @@ function SePayAddModal({ onClose, onSave }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-3 sm:p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <form onSubmit={(e) => { e.preventDefault(); save(); }} className="relative max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
+      <form role="dialog" aria-modal="true" aria-label="Thêm tài khoản SePay" onSubmit={(e) => { e.preventDefault(); save(); }} className="relative max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-extrabold">Thêm tài khoản SePay</h3>
           <button type="button" aria-label="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>

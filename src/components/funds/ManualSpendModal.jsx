@@ -21,7 +21,7 @@ export default function ManualSpendModal({ cats, onManage, onClose, onSave, defa
   return (
     <div className="fixed inset-0 z-[55] grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
-      <div className="relative max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Ghi khoản chi" className="relative max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-lg font-extrabold">Ghi khoản chi</h3>
           <button aria-label="Đóng" title="Đóng" onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={18} /></button>

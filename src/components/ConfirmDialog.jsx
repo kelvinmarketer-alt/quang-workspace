@@ -34,7 +34,7 @@ export function ConfirmHost() {
   const body = q.title ? lines : lines.slice(1);
   const okText = q.ok || (danger ? (/^gỡ/i.test(lines[0]) ? "Gỡ" : /^đặt lại/i.test(lines[0]) ? "Đặt lại" : /^khôi phục/i.test(lines[0]) ? "Khôi phục" : /^tạo khoá/i.test(lines[0]) ? "Tạo khoá mới" : "Xoá") : "Đồng ý");
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center p-3 sm:items-center" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-[100] flex items-end justify-center p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => done(false)} />
       <div className="relative w-full max-w-sm rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
         <div className="flex gap-3">

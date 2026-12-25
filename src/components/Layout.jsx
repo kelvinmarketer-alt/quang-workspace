@@ -180,7 +180,7 @@ function useNavPins() {
 // Tiêu đề cho các route phụ (tab con) không nằm trong NAV
 // Tên ngắn trên điện thoại (thanh trên chật: 4 nút bên phải) — 01/11
 const SHORT_TITLE = { "Kế toán & Chi phí": "Kế toán", "Công việc & Lịch": "Công việc", "Tài khoản & Thẻ": "Tài khoản", "Tài sản": "Tài sản", "Trung tâm báo cáo": "Báo cáo", "Khách & Dự án": "Khách & Dự án", "Vận hành & Kết nối": "Kết nối", "2bkin Automation": "Automation" };
-const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế toán & Chi phí", "/lich": "Công việc & Lịch", "/du-an": "Khách & Dự án", "/don-hang": "Khách & Dự án", "/quy": "Kế toán & Chi phí", "/quy-thong-ke": "Kế toán & Chi phí", "/tai-san": "Tài sản" }; // 09/12: /tai-san không có trong NAV → thanh trên trống tiêu đề
+const EXTRA_TITLES = { "/bao-cao": "Trung tâm báo cáo", "/chi-phi": "Kế toán & Chi phí", "/cong-no": "Kế toán & Chi phí", "/lich": "Công việc & Lịch", "/du-an": "Khách & Dự án", "/don-hang": "Khách & Dự án", "/quy": "Kế toán & Chi phí", "/quy-thong-ke": "Kế toán & Chi phí", "/tai-san": "Tài sản" }; // 09/12: /tai-san không có trong NAV → thanh trên trống tiêu đề
 
 function Brand({ mini }) {
   return (
@@ -703,7 +703,7 @@ export default function Layout({ children }) {
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white/95 backdrop-blur-xl">
+          <div role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white/95 backdrop-blur-xl">
             <div className="flex items-center justify-between pr-3 pt-5">
               <Brand />
               <button aria-label="Đóng" title="Đóng" onClick={() => setOpen(false)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">

@@ -71,6 +71,7 @@ export default function App() {
         <Route path="/don-hang" element={g("/don-hang", <Customers />)} />
         <Route path="/ke-toan" element={g("/ke-toan", <Ketoan />)} />
         <Route path="/chi-phi" element={g("/chi-phi", <Ketoan initialTab="expenses" />)} />
+        <Route path="/cong-no" element={g("/cong-no", <Ketoan initialTab="debt" />)} />{/* 25/12: ô tìm kiếm gõ "công nợ" → mở thẳng mục Công nợ */}
         {/* 01/11: Quỹ gộp vào Kế toán (tab Dòng tiền) — link cũ vẫn mở đúng chỗ */}
         <Route path="/quy" element={g("/quy", <Ketoan initialTab="cash" />)} />
         <Route path="/quy-thong-ke" element={g("/quy-thong-ke", <Ketoan initialTab="expenses" spendFocus />)} />
