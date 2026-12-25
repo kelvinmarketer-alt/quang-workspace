@@ -21,7 +21,7 @@ import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt
 import { vnToday } from "../lib/vnTime.js";
 import { peekBankSnap } from "../lib/bank.js";
 import { rawToName, renameAlert, withAdsNames } from "../lib/adsNames.js";
-import { endedNote, isStopped, moneyAlerts, topPerAccount, moneyNote } from "../lib/adsAlerts.js";
+import { alertAt, endedNote, isStopped, moneyAlerts, topPerAccount, moneyNote } from "../lib/adsAlerts.js";
 import { EndedTag } from "../components/EndedTag.jsx";
 import { missingInstallments, monthBook } from "../lib/tpbank.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
@@ -397,7 +397,7 @@ function Feed({ feed, names, rows, recent, isOwner, miss = [] }) {
   const down = rows.flatMap((r) => [["web", "Website"], ["fp", "Fanpage"], ["ads", "Quảng cáo"]].filter(([k]) => r.cells[k].t === "b").map(([k, l]) => ({ key: r.id + k, id: r.id, text: `${r.name}: ${l} ${r.cells[k].why || r.cells[k].v || ""}` }))); // 25/12: ghi đúng lý do — trước "814 tin (31%)" là % của tiếp cận, mất cả dấu
   // 25/12: quảng cáo đang ngừng (hết tiền, bị khoá) → đỏ, đứng đầu; lỗi đã hết → chữ xám kèm nhãn
   const top = topPerAccount(alerts), stopped = top.filter((x) => isStopped(x)).slice(0, 4), others = top.filter((x) => !isStopped(x)).slice(0, 4 - stopped.length);
-  const line = (x) => { const red = isStopped(x), end = endedNote(x, alerts); return <Link key={x.key} to="/quang-cao" className={`flex gap-2 rounded-xl px-2.5 py-2 text-[12.5px] ${red ? "bg-rose-50/60" : "bg-slate-50"} ${end ? "text-slate-400" : "text-slate-700"}`}><span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${red ? "bg-rose-500" : end ? "bg-slate-300" : "bg-amber-400"}`} /><span className="min-w-0"><span className="line-clamp-2"><EndedTag t={end} />{renameAlert(x.text, names)}</span><span className="text-[11px] text-slate-400">{gioNgay(x.sent_at)}</span></span></Link>; };
+  const line = (x) => { const red = isStopped(x), end = endedNote(x, alerts); return <Link key={x.key} to="/quang-cao" className={`flex gap-2 rounded-xl px-2.5 py-2 text-[12.5px] ${red ? "bg-rose-50/60" : "bg-slate-50"} ${end ? "text-slate-400" : "text-slate-700"}`}><span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${red ? "bg-rose-500" : end ? "bg-slate-300" : "bg-amber-400"}`} /><span className="min-w-0"><span className="line-clamp-2"><EndedTag t={end} />{renameAlert(x.text, names)}</span><span className="text-[11px] text-slate-400">{gioNgay(alertAt(x))}</span></span></Link>; };
   const tabs = [...(isOwner ? [["warn", "Cảnh báo"]] : []), ["money", "Thu tiền"]];
   return (
     <div className="mt-4">

@@ -106,7 +106,7 @@ export function AiKeyBar() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex min-w-0 basis-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 sm:basis-auto sm:flex-1">
           <input type={showKey ? "text" : "password"} value={key} onChange={(e) => setK(e.target.value)} placeholder="sk-..." className="min-h-6 w-full text-sm outline-none" />
-          <button onClick={() => setShowKey((s) => !s)} className="text-slate-400 hover:text-slate-600">{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button>
+          <button type="button" onClick={() => setShowKey((s) => !s)} aria-label={showKey ? "Ẩn khoá" : "Hiện khoá"} title={showKey ? "Ẩn khoá" : "Hiện khoá"} className="text-slate-400 hover:text-slate-600">{showKey ? <EyeOff size={15} /> : <Eye size={15} />}</button>
         </div>
         <select value={model} onChange={(e) => setM(e.target.value)} className="min-w-0 flex-1 sm:flex-none rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-semibold">
           <option value="gpt-4o-mini">gpt-4o-mini (rẻ)</option>

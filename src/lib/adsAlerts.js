@@ -13,6 +13,8 @@ export function endedNote(x, list, now = Date.now()) {
   const id = alertId(x.key);
   return (list || []).some((y) => alertId(y.key) === id && isLive(y, now)) ? "Lần trước" : "Đã hết";
 }
+// Giờ ghi cạnh cảnh báo = giờ của SỐ đang hiện: còn đang bị → số dư Google theo lần đẩy, loại khác theo lần soát gần nhất; đã hết → lúc báo
+export const alertAt = (x, now = Date.now()) => (isLive(x, now) && (x.syncAt || x.seenAt)) || x.sent_at;
 // Quảng cáo đang NGỪNG chạy (hết tiền, tài khoản bị khoá) → đỏ, đứng trên mọi tin khác
 export const isStopped = (x, now = Date.now()) => isLive(x, now) && ["balance0", "status"].includes(alertParts(x.key).type);
 // Đang còn trước, rồi gấp trước, rồi mới trước

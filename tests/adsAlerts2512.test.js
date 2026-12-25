@@ -1,7 +1,7 @@
 // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần · hết tiền quảng cáo luôn đứng đầu · đếm sự kiện từ đầu ngày
 import { describe, expect, it } from "vitest";
-import { alertActive, decideAlerts, holdTopup, seedState, topupPending } from "../supabase/functions/qws-meta-ads/alerts.js";
-import { moneyAlerts, moneyNote, sortAlerts, topPerAccount } from "../src/lib/adsAlerts.js";
+import { alertActive, alertRows, alertSeen, decideAlerts, holdTopup, seedState, topupPending } from "../supabase/functions/qws-meta-ads/alerts.js";
+import { alertAt, moneyAlerts, moneyNote, sortAlerts, topPerAccount } from "../src/lib/adsAlerts.js";
 import { generateCalendarEvents, upcomingEvents } from "../src/lib/events.js";
 import { FEATURE_TOGGLES } from "../src/lib/features.js";
 
@@ -100,4 +100,24 @@ describe("trong app", () => {
     expect(a.length).toBe(upcomingEvents([], at, 7).filter((e) => !e.done && e.daysUntil >= 0 && e.daysUntil <= 7).length);
   });
   it("Kho tài liệu + Ăn gì tắt được khỏi menu", () => expect(FEATURE_TOGGLES.map((x) => x.key)).toEqual(expect.arrayContaining(["/kho-tai-lieu", "/an-gi"])));
+});
+
+describe("số trong cảnh báo theo lần soát gần nhất (25/12 chiều)", () => {
+  const key = "2026-12-25|g1|budget10";
+  it("số đổi → ghi lại câu mới nhưng không tính là cảnh báo mới; không đổi → không ghi", () => {
+    const saved = [{ key, text: "💰 VTY: còn 2.249.830đ" }];
+    expect(alertRows([{ key, text: "💰 VTY: còn 3.542.592đ" }], saved)).toEqual({ rows: [{ key, text: "💰 VTY: còn 3.542.592đ", account_id: "g1" }], fresh: [] });
+    expect(alertRows(saved, saved)).toEqual({ rows: [], fresh: [] });
+    expect(alertRows([{ key: "2026-12-25|2|cap", text: "a" }], saved).fresh).toEqual(["2026-12-25|2|cap"]);
+  });
+  it("giờ hiện = giờ của số; đã hết thì giữ lúc báo", () => {
+    const now = Date.parse("2026-12-25T07:20:00Z"), seen = now - 300000;
+    const st = { at: now, items: { "g1|money": { type: "budget10", lv: 1, plv: 1, at: now, seen } } };
+    expect(alertSeen(key, st)).toBe(new Date(seen).toISOString());
+    expect(alertSeen("2026-12-24|g1|budget10", st)).toBe(null);
+    const x = { key, sent_at: "2026-12-25T00:00:00Z", active: true, seenAt: "2026-12-25T07:15:00Z" };
+    expect(alertAt(x, now)).toBe(x.seenAt);
+    expect(alertAt({ ...x, syncAt: "2026-12-25T07:16:00Z" }, now)).toBe("2026-12-25T07:16:00Z");
+    expect(alertAt({ ...x, active: false, seenAt: null, syncAt: "2026-12-25T07:16:00Z" }, now)).toBe(x.sent_at);
+  });
 });

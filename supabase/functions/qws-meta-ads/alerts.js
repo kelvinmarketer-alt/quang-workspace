@@ -74,9 +74,17 @@ export function seedState(rows, now = Date.now()) {
   }
   return { at: now, items };
 }
+// 25/12: dòng cần ghi vào danh sách trong app = dòng mới + dòng đã có mà câu chữ (số dư, giá, số tin) đã khác → app luôn hiện số của lần soát gần nhất
+export function alertRows(found, saved) {
+  const old = new Map((saved || []).map((r) => [r.key, r.text])), rows = new Map();
+  for (const f of found || []) if (old.get(f.key) !== f.text) rows.set(f.key, { key: f.key, text: f.text, account_id: alertParts(f.key).acc || null });
+  return { rows: [...rows.values()], fresh: [...rows.keys()].filter((k) => !old.has(k)) };
+}
 // Dòng này còn đúng ở lần soát gần nhất không (đã nạp tiền thì không còn). Chưa có sổ theo dõi → null (không biết)
 export function alertActive(key, state) {
   if (!state?.at) return null;
   const { day, type } = alertParts(key), it = state.items?.[alertId(key)];
   return !!it && it.type === type && vnDay(it.seen) === day && it.seen >= state.at - 100 * 60000; // giá/SĐT chỉ soát mỗi giờ
 }
+// Lần soát gần nhất còn thấy lỗi này (giờ của số đang hiện); lỗi đã hết → null
+export const alertSeen = (key, state) => (alertActive(key, state) ? new Date(state.items[alertId(key)].seen).toISOString() : null);

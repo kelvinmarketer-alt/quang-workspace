@@ -15,7 +15,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 // 03/12: logic thuần (chỉ số, dựng bộ số TK, Graph batch, phạm vi) ở ./logic.js — kiểm thử tự động; deploy nhớ gửi KÈM file này
 import { MSG, READ_MODES, ZERO_DEC, accountSpecs, act, adsAccessOf, addDays, displayNames, inScopeAcc, runSpecsWith, isTokenMsg, num, prevPeriod, shapeAccount, splitByType, squash, tail as tailOf, timeArgs, tokenCovers } from "./logic.js";
-import { alertActive, byRank, decideAlerts, seedState, alertParts, costVerdict, FEW_FULL, FEW_TODAY, googleSilent, holdTopup, isMoneyAlert, topupPending } from "./alerts.js"; // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần
+import { alertActive, alertRows, alertSeen, byRank, decideAlerts, seedState, alertParts, costVerdict, FEW_FULL, FEW_TODAY, googleSilent, holdTopup, isMoneyAlert, topupPending } from "./alerts.js"; // 25/12: chỉ báo lỗi mới / nặng hơn, lỗi cũ nhắc mỗi tuần
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -242,15 +242,14 @@ async function notify(title: string, lines: string[]) {
   } catch (_) { /* push là phụ */ }
   return sent;
 }
-// Ghi cảnh báo vào danh sách trong app, mỗi loại 1 dòng/ngày (khoá = ngày|tài khoản|loại) → trả về dòng mới ghi
+// Ghi cảnh báo vào danh sách trong app, mỗi loại 1 dòng/ngày (khoá = ngày|tài khoản|loại) → trả về dòng mới ghi. 25/12: dòng đã có thì cập nhật câu chữ (sent_at giữ nguyên = lần báo đầu)
 async function freshKeys(found: { key: string; text: string }[]) {
   if (!found.length) return [];
   const supa = admin();
-  const { data } = await supa.from("qws_ads_alerts").select("key").in("key", found.map((f) => f.key));
-  const seen = new Set((data || []).map((r: any) => r.key));
-  const fresh = found.filter((f) => !seen.has(f.key));
-  if (fresh.length) await supa.from("qws_ads_alerts").upsert(fresh.map((f) => ({ key: f.key, text: f.text, account_id: f.key.split("|")[1] || null })));
-  return fresh.map((f) => f.key);
+  const { data } = await supa.from("qws_ads_alerts").select("key,text").in("key", found.map((f) => f.key));
+  const { rows, fresh } = alertRows(found, data || []);
+  if (rows.length) await supa.from("qws_ads_alerts").upsert(rows);
+  return fresh;
 }
 // 25/12: sổ theo dõi lỗi đang có (qws_ads_kv → alert_state). Chưa có sổ thì dựng từ các dòng đã gửi 8 ngày qua.
 async function alertState() {
@@ -818,7 +817,7 @@ Deno.serve(async (req) => {
       const sync: Record<string, any> = Object.fromEntries((gs || []).map((g: any) => ["g" + g.customer_id, g.last_sync]));
       const top = scope ? null : await googleTopup(); // giao dịch ngân hàng: chỉ chủ thấy
       const extra = (key: string) => { if (!isMoneyAlert(key)) return {}; const at = sync[alertParts(key).acc] || null; return { syncAt: at, topup: topupPending(at, top) ? top : null }; };
-      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r: any) => ({ ...r, active: alertActive(r.key, st), ...extra(r.key) })) });
+      return json({ alerts: (data || []).filter((r: any) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r: any) => ({ ...r, active: alertActive(r.key, st), seenAt: alertSeen(r.key, st), ...extra(r.key) })) });
     }
 
     // report

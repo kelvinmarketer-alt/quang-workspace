@@ -82,11 +82,14 @@ export function AiHistory({ recs, active, sym, symKey, onOpen, className = "", o
   const sum = gradeSummary(list, grades);
   // 12/11 sếp chốt: lệnh không khớp entry = không vào lệnh → ẩn khỏi danh sách, chỉ ghi số đã ẩn
   const shown = list.filter((r) => grades[r.id]?.outcome !== "miss");
+  // 25/12: chưa chấm xong thì chưa ghi số — trước vài giây đầu hiện "Đúng 1 · Sai 1 (19)" rồi mới nhảy sang số thật
+  const pending = list.filter((r) => r.side && !grades[r.id]).length, wait = seen && pending > 0, few = sum.ok + sum.bad < MIN_GRADED;
+  const note = !list.length || !seen ? "" : wait ? `Đang chấm ${pending} lần…` : few ? `${sum.ok + sum.bad}/${MIN_GRADED} có kết quả` : open ? "" : `Đúng ${sum.ok} · Sai ${sum.bad}`;
   return (
     <Card className={`!p-3 ${className}`}>
       <button ref={box} type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
-        <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400"><History size={13} className="text-indigo-500" /> Lịch sử phân tích AI ({shown.length})</span>
-        <span className="min-w-0 truncate text-[11px] font-semibold text-slate-400">{!list.length ? "" : sum.ok + sum.bad >= MIN_GRADED ? `Đúng ${sum.ok} · Sai ${sum.bad}${sum.winRate != null ? ` · đúng ${fmtPct(sum.winRate, 0)}` : ""}` : `${sum.ok + sum.bad}/${MIN_GRADED} kèo đã có kết quả — chưa tính tỉ lệ đúng`}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-400"><History size={13} className="text-indigo-500" /> Lịch sử phân tích AI{pending ? "" : ` (${shown.length})`}</span>
+        <span className="min-w-0 truncate text-[11px] font-semibold text-slate-400">{note}</span>
         {!forceOpen && <ChevronDown size={15} className={`ml-auto shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} />}
       </button>
       {open && <>
@@ -95,7 +98,7 @@ export function AiHistory({ recs, active, sym, symKey, onOpen, className = "", o
           {[[false, "Tất cả"], [true, sym]].map(([k, l]) => <button key={String(k)} onClick={() => { setOnly(k); setShowN(8); }} className={`rounded px-1.5 py-0.5 ${only === k ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{l}</button>)}
         </div>
       </div>
-      {list.length > 0 && (
+      {list.length > 0 && !pending && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
           <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-emerald-700">Đúng {sum.ok}</span>
           <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-rose-700">Sai {sum.bad}</span>
@@ -103,8 +106,8 @@ export function AiHistory({ recs, active, sym, symKey, onOpen, className = "", o
           
           {sum.winRate != null && sum.ok + sum.bad >= MIN_GRADED && <span className="text-slate-600">Tỉ lệ đúng <b className={sum.winRate >= 50 ? "text-emerald-600" : "text-rose-600"}>{fmtPct(sum.winRate, 0)}</b></span>}
           {sum.avgR != null && <span className="text-slate-600">R TB <b className={sum.avgR >= 0 ? "text-emerald-600" : "text-rose-600"}>{sR(sum.avgR)}</b></span>}
-          {sum.none > 0 && <span className="font-semibold text-slate-400">· {sum.none} lần không có kèo</span>}
-          {sum.miss > 0 && <span className="font-semibold text-slate-400">· đã ẩn {sum.miss} lần không khớp entry</span>}
+          {sum.none > 0 && <span className="font-semibold text-slate-400">{sum.none} lần không có kèo</span>}
+          {sum.miss > 0 && <span className="font-semibold text-slate-400">Đã ẩn {sum.miss} lần không khớp entry</span>}
         </div>
       )}
       {!shown.length ? (

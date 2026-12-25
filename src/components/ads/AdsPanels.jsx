@@ -8,7 +8,7 @@ import { fmtNum, fmtShort, gioNgay, todayISO } from "../../lib/format.js";
 import { renameAlert } from "../../lib/adsNames.js";
 import { rememberAlerts } from "../../lib/reports.js";
 import { EndedTag } from "../EndedTag.jsx";
-import { alertRank, endedNote, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
+import { alertAt, alertRank, endedNote, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
 import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -135,7 +135,7 @@ export function AlertsPanel({ tick, names }) {
   }, [list, names]);
   if (err && !list?.length) return <div className="min-w-0"><Warn onRetry={() => setRetry((n) => n + 1)}>Không tải được cảnh báo 48 giờ qua: {err}</Warn></div>;
   if (!list?.length) return null;
-  const tm = (x) => gioNgay(x.sent_at);
+  const tm = (x) => gioNgay(alertAt(x));
   const nHot = groups.filter((g) => g.hot).length;
   return (
     <Card>

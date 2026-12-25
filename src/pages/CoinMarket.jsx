@@ -481,7 +481,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         </Card>
   );
   const nAlert = (alertStore.alerts || []).filter((a) => a && !a.firedAt && (a.market === "mt5") === fx).length;
-  const TABS = [["score", "Điểm kỹ thuật"], ["ind", "Chỉ báo"], ["sig", `Tín hiệu nến${sig.length ? ` (${sig.length})` : ""}`], ["hist", `Lịch sử AI${analyses.length ? ` (${analyses.length})` : ""}`], ...(isOwner ? [["alert", `Cảnh báo giá${nAlert ? ` (${nAlert})` : ""}`]] : [])];
+  const TABS = [["score", "Điểm kỹ thuật"], ["ind", "Chỉ báo"], ["sig", `Tín hiệu nến${sig.length ? ` (${sig.length})` : ""}`], ["hist", "Lịch sử AI"], ...(isOwner ? [["alert", `Cảnh báo giá${nAlert ? ` (${nAlert})` : ""}`]] : [])];
   const tab = TABS.some((t) => t[0] === tabK) ? tabK : "score";
 
   // Điểm kỹ thuật + bot đánh giá: trang Thị trường mới đặt DƯỚI biểu đồ (biểu đồ lên đầu như TradingView)

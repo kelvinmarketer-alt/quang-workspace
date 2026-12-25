@@ -399,11 +399,17 @@ function seedState(rows, now = Date.now()) {
   }
   return { at: now, items };
 }
+function alertRows(found, saved) {
+  const old = new Map((saved || []).map((r) => [r.key, r.text])), rows = /* @__PURE__ */ new Map();
+  for (const f of found || []) if (old.get(f.key) !== f.text) rows.set(f.key, { key: f.key, text: f.text, account_id: alertParts(f.key).acc || null });
+  return { rows: [...rows.values()], fresh: [...rows.keys()].filter((k) => !old.has(k)) };
+}
 function alertActive(key, state) {
   if (!state?.at) return null;
   const { day, type } = alertParts(key), it = state.items?.[alertId(key)];
   return !!it && it.type === type && vnDay(it.seen) === day && it.seen >= state.at - 100 * 6e4;
 }
+var alertSeen = (key, state) => alertActive(key, state) ? new Date(state.items[alertId(key)].seen).toISOString() : null;
 
 // supabase/functions/qws-meta-ads/index.ts
 var cors = {
@@ -613,11 +619,10 @@ ${body}`, disable_web_page_preview: true })
 async function freshKeys(found) {
   if (!found.length) return [];
   const supa = admin();
-  const { data } = await supa.from("qws_ads_alerts").select("key").in("key", found.map((f) => f.key));
-  const seen = new Set((data || []).map((r) => r.key));
-  const fresh = found.filter((f) => !seen.has(f.key));
-  if (fresh.length) await supa.from("qws_ads_alerts").upsert(fresh.map((f) => ({ key: f.key, text: f.text, account_id: f.key.split("|")[1] || null })));
-  return fresh.map((f) => f.key);
+  const { data } = await supa.from("qws_ads_alerts").select("key,text").in("key", found.map((f) => f.key));
+  const { rows, fresh } = alertRows(found, data || []);
+  if (rows.length) await supa.from("qws_ads_alerts").upsert(rows);
+  return fresh;
 }
 async function alertState() {
   const v = await kvGet("alert_state");
@@ -1222,7 +1227,7 @@ Deno.serve(async (req) => {
         const at = sync[alertParts(key).acc] || null;
         return { syncAt: at, topup: topupPending(at, top) ? top : null };
       };
-      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r) => ({ ...r, active: alertActive(r.key, st), ...extra(r.key) })) });
+      return json({ alerts: (data || []).filter((r) => r.text && (!ok || ok.has(String(r.account_id || "")))).map((r) => ({ ...r, active: alertActive(r.key, st), seenAt: alertSeen(r.key, st), ...extra(r.key) })) });
     }
     const ACCOUNTS = (await loadAccounts()).filter((a) => !scope || inScopeAcc(scope, a));
     const today = isoOf2(vnNow());
