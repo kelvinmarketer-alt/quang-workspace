@@ -21,7 +21,8 @@ import { useReportData, buildBrandRows, missingMeasure, adsSpendSummary, staleAt
 import { vnToday } from "../lib/vnTime.js";
 import { peekBankSnap } from "../lib/bank.js";
 import { rawToName, renameAlert, withAdsNames } from "../lib/adsNames.js";
-import { moneyAlerts, topPerAccount, moneyNote } from "../lib/adsAlerts.js";
+import { endedNote, isStopped, moneyAlerts, topPerAccount, moneyNote } from "../lib/adsAlerts.js";
+import { EndedTag } from "../components/EndedTag.jsx";
 import { missingInstallments, monthBook } from "../lib/tpbank.js";
 import { MeasureList } from "../components/MeasureAlerts.jsx";
 import TodayPanel, { useToday } from "../components/today/TodayPanel.jsx";
@@ -393,18 +394,22 @@ function useAdsAlerts(isOwner, uid) {
 function Feed({ feed, names, rows, recent, isOwner, miss = [] }) {
   const [pick, setTab] = useState(null), tab = pick || (isOwner ? "warn" : "money");
   const { alerts, alertErr, setTries } = feed;
-  const down = rows.flatMap((r) => [["web", "Website"], ["fp", "Fanpage"], ["ads", "Quảng cáo"]].filter(([k]) => r.cells[k].t === "b").map(([k, l]) => ({ key: r.id + k, id: r.id, text: `${r.name}: ${l} ${r.cells[k].v || ""}${r.cells[k].d != null ? ` (${Math.round(r.cells[k].d)}%)` : ""}` })));
+  const down = rows.flatMap((r) => [["web", "Website"], ["fp", "Fanpage"], ["ads", "Quảng cáo"]].filter(([k]) => r.cells[k].t === "b").map(([k, l]) => ({ key: r.id + k, id: r.id, text: `${r.name}: ${l} ${r.cells[k].why || r.cells[k].v || ""}` }))); // 25/12: ghi đúng lý do — trước "814 tin (31%)" là % của tiếp cận, mất cả dấu
+  // 25/12: quảng cáo đang ngừng (hết tiền, bị khoá) → đỏ, đứng đầu; lỗi đã hết → chữ xám kèm nhãn
+  const top = topPerAccount(alerts), stopped = top.filter((x) => isStopped(x)).slice(0, 4), others = top.filter((x) => !isStopped(x)).slice(0, 4 - stopped.length);
+  const line = (x) => { const red = isStopped(x), end = endedNote(x, alerts); return <Link key={x.key} to="/quang-cao" className={`flex gap-2 rounded-xl px-2.5 py-2 text-[12.5px] ${red ? "bg-rose-50/60" : "bg-slate-50"} ${end ? "text-slate-400" : "text-slate-700"}`}><span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${red ? "bg-rose-500" : end ? "bg-slate-300" : "bg-amber-400"}`} /><span className="min-w-0"><span className="line-clamp-2"><EndedTag t={end} />{renameAlert(x.text, names)}</span><span className="text-[11px] text-slate-400">{gioNgay(x.sent_at)}</span></span></Link>; };
   const tabs = [...(isOwner ? [["warn", "Cảnh báo"]] : []), ["money", "Thu tiền"]];
   return (
     <div className="mt-4">
       <div className="mb-2 flex gap-4 border-b border-slate-100">{tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-1.5 text-[12.5px] font-bold ${tab === k ? "border-indigo-500 text-slate-900" : "border-transparent text-slate-400"}`}>{l}</button>)}</div>
       {tab === "warn" ? (
         <div className="space-y-1.5">
+          {stopped.map(line)}
           {miss.length > 0 && <MeasureList items={miss} max={2} compact />}
           {down.slice(0, 3).map((x) => <Link key={x.key} to={`/bao-cao/${x.id}`} className="flex gap-2 rounded-xl bg-rose-50/60 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />{x.text}</Link>)}
           {alertErr && <div role="alert" className="flex items-center gap-2 rounded-xl bg-amber-50 px-2.5 py-2 text-[12.5px] text-amber-800"><span className="min-w-0 flex-1">{alerts ? "Không tải được cảnh báo mới (đang hiện lần trước)" : "Không tải được cảnh báo"}</span><button type="button" onClick={() => setTries((n) => n + 1)} className="shrink-0 font-bold text-indigo-600 hover:underline">Thử lại</button></div>}
           {alerts == null ? (alertErr ? null : <div className="flex items-center gap-2 py-2 text-[12px] text-slate-400"><Loader2 size={13} className="animate-spin" /> Đang tải cảnh báo…</div>)
-            : topPerAccount(alerts).slice(0, 4).map((x) => <Link key={x.key} to="/quang-cao" className="flex gap-2 rounded-xl bg-slate-50 px-2.5 py-2 text-[12.5px] text-slate-700"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" /><span className="min-w-0"><span className="line-clamp-2">{renameAlert(x.text, names)}</span><span className="text-[11px] text-slate-400">{gioNgay(x.sent_at)}</span></span></Link>)}
+            : others.map(line)}
           {alerts && !alertErr && !alerts.length && !down.length && !miss.length && <div className="py-2 text-[12.5px] text-emerald-600">Không có cảnh báo 48 giờ qua.</div>}
         </div>
       ) : (

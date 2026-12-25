@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase.js";
 import { listGoogleProps } from "./google.js";
-import { buildSites, loadSiteSummary, rangesOf, pctChange, lagDays, daysBetween } from "./webData.js";
-import { listPages, loadPageSummary, fbRanges } from "./fbPages.js";
+import { buildSites, loadSiteSummary, rangesOf, pctChange, lagDays, daysBetween, verdictOf } from "./webData.js";
+import { listPages, loadPageSummary, fbRanges, pageVerdict } from "./fbPages.js";
 import { cached, baseKey, clearWebCache } from "./webSums.js";
 import { pageCached, pageSumKey, clearPageCache } from "./pageCache.js";
 import { seenSet, webSeenKey, pageSeenKey } from "./lastSeen.js";
@@ -99,7 +99,7 @@ async function loadAll(P, settings, adsResults, only = null, customers = [], kee
     const sums = await pool(sites, 20, (s) => cached(`s|${baseKey(s, R)}|0`, () => loadSiteSummary(s, R), (v) => !v?.errors?.length).then((v) => { if (keep && v && !v.errors?.length) seenSet(webSeenKey(keep.uid, s), keep.period, R.key, v); return v; })); // lệnh Google được gom 1 lần gọi máy chủ → chạy song song nhiều web
     return sites.map((s, i) => { const x = sums[i] || {}; return { domain: s.domain,
       clicks: x.gsc?.cur.clicks ?? null, prevClicks: x.gsc?.prev.clicks ?? null, impressions: x.gsc?.cur.impressions ?? null, prevImpressions: x.gsc?.prev.impressions ?? null,
-      position: x.gsc?.cur.position ?? null, users: x.ga?.cur.activeUsers ?? null, prevUsers: x.ga?.prev.activeUsers ?? null, conv: x.ga?.cur.keyEvents ?? null,
+      position: x.gsc?.cur.position ?? null, users: x.ga?.cur.activeUsers ?? null, prevUsers: x.ga?.prev.activeUsers ?? null, conv: x.ga?.cur.keyEvents ?? null, prevConv: x.ga?.prev?.keyEvents ?? null,
       daily: (x.gsc?.daily || []).map((d) => [d.date, d.clicks]), verdict: x.verdict?.key || "na",
       hasGsc: !!s.gsc, hasGa: !!s.ga, gscFirst: x.fresh?.gsc?.first ?? null, gscLast: x.fresh?.gsc?.last ?? null, gaFirst: x.fresh?.ga?.first ?? null, gaLast: x.fresh?.ga?.last ?? null }; });
   })().catch(fail("web"));
@@ -110,7 +110,7 @@ async function loadAll(P, settings, adsResults, only = null, customers = [], kee
     const sums = await pool(shown, 5, (p) => pageCached(pageSumKey(p.page_id, R), () => loadPageSummary(p, R)).then((v) => { if (keep && v?.cur) seenSet(pageSeenKey(keep.uid, "sum", p.page_id), keep.period, R.key, v); return v; }));
     return shown.map((p, i) => { const x = sums[i] || {}; return { id: p.page_id, name: p.name,
       reach: x.cur?.reach ?? null, prevReach: x.prev?.reach ?? null, messages: x.cur?.messages ?? null, prevMessages: x.prev?.messages ?? null,
-      engagement: x.cur?.engagement ?? null, verdict: x.verdict?.key || "na", first: x.first ?? null, last: x.last ?? null }; });
+      engagement: x.cur?.engagement ?? null, prevEngagement: x.prev?.engagement ?? null, verdict: x.verdict?.key || "na", first: x.first ?? null, last: x.last ?? null }; });
   })().catch(fail("pages"));
   const [a, w, p] = await Promise.all([ads, web, pages]);
   const out = { errors, failed };
@@ -284,6 +284,18 @@ export function adsSpendSummary(data) {
   return { spend: data.ads.reduce((a, x) => a + (Number(x.spend) || 0), 0), prev: data.ads.reduce((a, x) => a + (Number(x.prevSpend) || 0), 0), error: false };
 }
 
+// 25/12: màu ô Website / Fanpage chấm theo TỔNG của thương hiệu, cùng thước với trang Website / Fanpage — trước 1 page phụ 1 lượt tiếp cận tụt là cả ô đỏ,
+// chữ lại ghi "giảm" dù tổng đang tăng. Kênh con chiếm từ 20% trở lên mà đi xuống → ô vàng để vẫn biết.
+const MAIN_SHARE = 0.2;
+const hasVerdict = (x) => !["na", "live", "off"].includes(x.verdict);
+function channelTone(list, total, size) {
+  if (!list.some(hasVerdict)) return "n";
+  const t = WEB_TONE[total.key] || "n", all = list.reduce((a, x) => a + size(x), 0);
+  const mainDown = t === "g" && list.length > 1 && all > 0 && list.some((x) => size(x) / all >= MAIN_SHARE && ["w", "b"].includes(WEB_TONE[x.verdict]));
+  return mainDown ? "w" : t;
+}
+const drop = (label, d) => (d != null && d < 0 ? `${label} giảm ${Math.abs(Math.round(d))}%` : null); // chỉ nói "giảm" khi số thật sự giảm
+
 export function buildBrandRows({ customers = [], projects = [], tasks = [], data, links, reportLog = {}, today = vnToday() }) {
   const L = linkChannels(data, customers, links);
   const [m0, m1] = monthRange(), [p0, p1] = monthRange(new Date(), 1), mk = monthKey();
@@ -303,22 +315,24 @@ export function buildBrandRows({ customers = [], projects = [], tasks = [], data
     const results = (conv.length ? conv : ads).reduce((t, a) => t + rn(a), 0), resSpend = (conv.length ? conv : ads).reduce((t, a) => t + rs(a), 0);
     const adsCell = !ads.length || !spend ? { v: ads.length ? "Không chạy" : null, t: "n" }
       : { v: results ? `${formatShort(resSpend / results)}/KQ` : `${formatShort(spend)} · 0 KQ`, t: worst((conv.length ? conv : ads).map((a) => ADS_TONE[a.verdict?.key] || "w")), sub: `chi ${formatShort(spend)}` };
-    const clicks = sumOrNull(webs, "clicks"), prevClicks = sumOrNull(webs, "prevClicks"), users = sumOrNull(webs, "users");
-    const webCell = !webs.length ? { v: null, t: "n" } : { v: clicks != null ? `${clicks.toLocaleString("vi-VN")} click` : users != null ? `${users.toLocaleString("vi-VN")} người` : "—", t: worst(webs.map((s) => WEB_TONE[s.verdict] || "n")), d: pctChange(clicks, prevClicks) };
+    const clicks = sumOrNull(webs, "clicks"), prevClicks = sumOrNull(webs, "prevClicks"), users = sumOrNull(webs, "users"), prevUsers = sumOrNull(webs, "prevUsers"), conv_ = sumOrNull(webs, "conv"), prevConv = sumOrNull(webs, "prevConv");
+    const webCell = !webs.length ? { v: null, t: "n" } : { v: clicks != null ? `${clicks.toLocaleString("vi-VN")} click` : users != null ? `${users.toLocaleString("vi-VN")} người` : "—", t: channelTone(webs, verdictOf({ gsc: { cur: { clicks }, prev: { clicks: prevClicks } }, ga: { cur: { activeUsers: users, keyEvents: conv_ }, prev: { activeUsers: prevUsers, keyEvents: prevConv } } }), (s) => s.prevClicks ?? s.prevUsers ?? 0), d: pctChange(clicks, prevClicks) };
     const impr = sumOrNull(webs, "impressions"), prevImpr = sumOrNull(webs, "prevImpressions"), dImpr = pctChange(impr, prevImpr);
     const posW = webs.filter((s) => s.position != null && s.impressions), pos = posW.length ? posW.reduce((a, s) => a + s.position * s.impressions, 0) / sum(posW, "impressions") : null;
     const seoCell = impr == null ? { v: null, t: "n" } : { v: pos != null ? `VT ${pos.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}` : "—", t: dImpr == null ? "w" : dImpr >= -10 ? "g" : dImpr >= -30 ? "w" : "b", d: dImpr, sub: `${formatShort(impr)} hiển thị` };
     const msgs = sumOrNull(pages, "messages");
-    const dReach = pctChange(sumOrNull(pages, "reach"), sumOrNull(pages, "prevReach")); // 24/12: % đứng cạnh "tiếp cận" phải là của tiếp cận (trước là % tin nhắn)
-    const fpCell = !pages.length ? { v: null, t: "n" } : { v: msgs != null ? `${msgs.toLocaleString("vi-VN")} tin` : "—", t: worst(pages.map((p) => WEB_TONE[p.verdict] || "n")), d: dReach, sub: `${formatShort(sum(pages, "reach"))} tiếp cận` };
+    const reach = sumOrNull(pages, "reach"), prevReach = sumOrNull(pages, "prevReach"), eng = sumOrNull(pages, "engagement"), prevEng = sumOrNull(pages, "prevEngagement");
+    const dReach = pctChange(reach, prevReach); // 24/12: % đứng cạnh "tiếp cận" phải là của tiếp cận (trước là % tin nhắn)
+    const fpCell = !pages.length ? { v: null, t: "n" } : { v: msgs != null ? `${msgs.toLocaleString("vi-VN")} tin` : "—", t: channelTone(pages, pageVerdict({ cur: { reach, engagement: eng }, prev: { reach: prevReach, engagement: prevEng } }), (p) => p.prevReach || 0), d: dReach, sub: `${formatShort(reach || 0)} tiếp cận` };
     const sent = reportLog[c.id]?.[mk];
     const repCell = { v: sent ? `Đã gửi ${sent.slice(8, 10)}/${sent.slice(5, 7)}` : "Chưa gửi", t: sent ? "g" : "w" };
     // 09/12 (đợt 2): ô ĐỎ phải nói lý do ngay trong ô (trước chỉ có màu, sếp phải đoán)
     const pc = (d) => (d == null ? "" : ` ${Math.abs(Math.round(d))}%`);
     if (adsCell.t === "b") { const a = (conv.length ? conv : ads).find((x) => ADS_TONE[x.verdict?.key] === "b"); adsCell.why = a?.verdict?.reason || a?.verdict?.label || "giá/KQ vượt mốc"; }
-    if (webCell.t === "b") webCell.why = `click Google giảm${pc(webCell.d)}`;
+    const dUsers = clicks == null ? pctChange(users, prevUsers) : null; // không có Search Console thì chấm theo người xem
+    if (webCell.t === "b") webCell.why = webCell.d != null && webCell.d <= -20 ? drop("click Google", webCell.d) : dUsers != null && dUsers <= -20 ? drop("người xem", dUsers) : drop("chuyển đổi", pctChange(conv_, prevConv));
     if (seoCell.t === "b") seoCell.why = `hiển thị Google giảm${pc(dImpr)}`;
-    if (fpCell.t === "b") fpCell.why = `tiếp cận giảm${pc(dReach)}`;
+    if (fpCell.t === "b") fpCell.why = dReach != null && dReach <= -25 ? drop("tiếp cận", dReach) : drop("tương tác", pctChange(eng, prevEng));
     const cells = { ads: adsCell, web: webCell, fp: fpCell, seo: seoCell };
     const score = Object.values(cells).reduce((a, x) => a + (x.t === "b" ? 3 : x.t === "w" ? 1 : 0), 0) + late;
     const state = Object.values(cells).some((x) => x.t === "b") || late >= 3 ? "b" : score > 0 ? "w" : Object.values(cells).some((x) => x.t === "g") ? "g" : "n"; // 24/12: "tốt" = MỌI kênh có số đều xanh

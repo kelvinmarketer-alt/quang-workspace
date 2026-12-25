@@ -352,7 +352,8 @@ html.theme-dark :is(.text-lime-900, .text-lime-950) { color: #d9f99d; }
 /* 24/10: màn hình cảm ứng — nút / link nhỏ (icon 18–20px, chip "Xem") có vùng bấm rộng thêm ~6px mỗi phía mà KHÔNG đổi bố cục */
 @media (pointer: coarse) {
   :where(button, a[href], [role="button"]):not(.absolute):not(.fixed):not(.sticky):not(.leaflet-marker-icon) { position: relative; } /* ghim bản đồ tự đặt vị trí tuyệt đối, ép relative là ghim sau tụt xuống sai chỗ */
-  :where(button, a[href], [role="button"]):not(.absolute):not(.fixed):not(.sticky)::after { content: ""; position: absolute; inset: -6px; }
+  /* 25/12: KHÔNG áp cho thẻ div role="button" (thẻ tài liệu, tài khoản, bảng bot) — lớp này phủ lên các nút nằm trong thẻ, bấm nút nào cũng thành mở thẻ */
+  :where(button, a[href], span[role="button"]):not(.absolute):not(.fixed):not(.sticky)::after { content: ""; position: absolute; inset: -6px; }
 }
 
 /* ===== GIAO DIỆN Ô (bento, 31/10 — sếp duyệt demo "QWS Bento"): Tổng quan, Trung tâm báo cáo, Thương hiệu 360 =====

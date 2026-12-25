@@ -7,7 +7,8 @@ import { baselineOf } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort, gioNgay, todayISO } from "../../lib/format.js";
 import { renameAlert } from "../../lib/adsNames.js";
 import { rememberAlerts } from "../../lib/reports.js";
-import { alertRank, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
+import { EndedTag } from "../EndedTag.jsx";
+import { alertRank, endedNote, isLive, moneyNote, sortAlerts } from "../../lib/adsAlerts.js";
 import { invokeFn } from "../../lib/fnError.js";
 import { useData } from "../../lib/store.jsx";
 import { useEffect, useMemo, useState } from "react";
@@ -128,7 +129,7 @@ export function AlertsPanel({ tick, names }) {
       const body = i > 0 ? t.slice(i + 1).trim() : t;
       const hot = isLive(x) && alertRank(x.key) <= 6;
       if (!m.has(name)) m.set(name, { name, items: [], hot: false });
-      const g = m.get(name); g.items.push({ ...x, body, hot }); g.hot = g.hot || hot;
+      const g = m.get(name); g.items.push({ ...x, body, hot, ended: endedNote(x, list) }); g.hot = g.hot || hot;
     }
     return [...m.values()]; // sortAlerts đã xếp: nhóm nào có lỗi gấp nhất đứng trước, dòng đầu mỗi nhóm là lỗi gấp nhất
   }, [list, names]);
@@ -142,10 +143,10 @@ export function AlertsPanel({ tick, names }) {
       <div className="space-y-1">{(all ? groups : groups.slice(0, 4)).map((g) => { const open = openG === g.name, x = g.items[0]; return (
         <div key={g.name} className={`rounded-xl px-2.5 py-1.5 ${g.hot ? "bg-rose-50/70" : "bg-slate-50"}`}>
           <button type="button" onClick={() => setOpenG(open ? null : g.name)} aria-expanded={open} disabled={g.items.length < 2} className="flex w-full items-start gap-2 text-left text-xs">
-            <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}:</b> <span className="text-slate-600">{x.body}</span>{x.topup && <span className="block font-semibold text-amber-700">{moneyNote(x)}</span>}</span>
+            <span className="min-w-0 flex-1"><b className={g.hot ? "text-rose-700" : "text-slate-800"}>{g.name}:</b> <EndedTag t={x.ended} /><span className={x.ended ? "text-slate-400" : "text-slate-600"}>{x.body}</span>{x.topup && <span className="block font-semibold text-amber-700">{moneyNote(x)}</span>}</span>
             <span className="shrink-0 whitespace-nowrap text-right text-[11px] text-slate-400">{tm(x)}{g.items.length > 1 && <span className="block font-semibold text-indigo-600">{open ? "Thu gọn" : `${g.items.length - 1} tin khác`}</span>}</span>
           </button>
-          {open && <div className="mt-1 space-y-0.5 border-t border-slate-200/70 pt-1">{g.items.slice(1).map((y) => <div key={y.key} className="flex gap-2 text-[11.5px]"><span className="shrink-0 text-slate-400">{tm(y)}</span><span className="text-slate-600">{y.body}</span></div>)}</div>}
+          {open && <div className="mt-1 space-y-0.5 border-t border-slate-200/70 pt-1">{g.items.slice(1).map((y) => <div key={y.key} className="flex gap-2 text-[11.5px]"><span className="shrink-0 text-slate-400">{tm(y)}</span><span className={`min-w-0 ${y.ended ? "text-slate-400" : "text-slate-600"}`}><EndedTag t={y.ended} />{y.body}</span></div>)}</div>}
         </div>
       ); })}</div>
       {groups.length > 4 && <button onClick={() => setAll((v) => !v)} aria-expanded={all} className="mt-1.5 text-[12px] font-bold text-indigo-600">{all ? "Thu gọn" : `Xem thêm ${groups.length - 4} tài khoản`}</button>}

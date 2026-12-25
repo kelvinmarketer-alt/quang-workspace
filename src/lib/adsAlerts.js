@@ -1,11 +1,20 @@
 // 25/12: cảnh báo quảng cáo trong app — xếp theo mức gấp, gom "hết tiền" thành 1 dòng cho Tổng quan.
-import { alertParts, byRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
+import { alertId, alertParts, byRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
 import { formatShort } from "./format.js";
 export { alertRank } from "../../supabase/functions/qws-meta-ads/alerts.js";
 
 const vnDay = (now) => new Date(now + 7 * 3600000).toISOString().slice(0, 10);
 // Còn đúng không: máy chủ báo (active); máy chủ bản cũ không báo → chỉ tin dòng của hôm nay
 export const isLive = (x, now = Date.now()) => x.active ?? alertParts(x.key).day === vnDay(now);
+// Nhãn cho dòng không còn đúng: "Đã hết" khi lỗi đó không còn dòng nào đang sống, "Lần trước" khi cùng lỗi vẫn đang còn ở dòng mới hơn, null = đang còn
+export function endedNote(x, list, now = Date.now()) {
+  if (isLive(x, now)) return null;
+  if (x.active == null) return "Tin cũ"; // chưa có sổ theo dõi → không đoán là đã hết
+  const id = alertId(x.key);
+  return (list || []).some((y) => alertId(y.key) === id && isLive(y, now)) ? "Lần trước" : "Đã hết";
+}
+// Quảng cáo đang NGỪNG chạy (hết tiền, tài khoản bị khoá) → đỏ, đứng trên mọi tin khác
+export const isStopped = (x, now = Date.now()) => isLive(x, now) && ["balance0", "status"].includes(alertParts(x.key).type);
 // Đang còn trước, rồi gấp trước, rồi mới trước
 export const sortAlerts = (list, now = Date.now()) => [...(list || [])].sort((a, b) => isLive(b, now) - isLive(a, now) || byRank(a, b) || String(b.sent_at).localeCompare(String(a.sent_at)));
 // Mỗi tài khoản 1 dòng nặng nhất
