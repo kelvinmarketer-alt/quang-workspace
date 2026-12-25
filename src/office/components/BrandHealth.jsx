@@ -17,7 +17,7 @@ const chg = (c, p) => (c == null || p == null || !isFinite(c) || !isFinite(p) ||
 const MIN_BASE = { gImpr: 100, adImpr: 500, pViews: 100, follows: 10, ytViews: 50, igReach: 100, gClicks: 10, sessions: 30, newUsers: 20, adClicks: 20, eng: 20, msgs: 5, webConv: 3, results: 5, phones: 3 };
 
 // noScore: kỳ Hôm nay chưa hết ngày, so với trọn ngày hôm qua thì gần như luôn đỏ nên không chấm
-export default function BrandHealth({ views, sc = {}, sp = {}, hasSales, alerts = [], audience = "client", cost, noScore }) {
+export default function BrandHealth({ views, sc = {}, sp = {}, hasSales, hasOrders = hasSales, alerts = [], audience = "client", cost, noScore }) {
   const isClient = audience !== "owner";
   const [open, setOpen] = useState(null);
   const of = (...k) => views.filter((v) => k.includes(v.s.kind));
@@ -44,10 +44,10 @@ export default function BrandHealth({ views, sc = {}, sp = {}, hasSales, alerts 
       m: [has("ga4") && ["Lượt truy cập web", nf(c.sessions), chg(c.sessions, p.sessions)], has("ga4") && ["Người dùng mới", nf(c.newUsers), chg(c.newUsers, p.newUsers)], has("gsc") && [LABEL_SEO, nf(c.gClicks), chg(c.gClicks, p.gClicks)], has("fb_ads", "gads") && ["Click quảng cáo", nf(c.adClicks), chg(c.adClicks, p.adClicks)]] },
     { k: "en", l: "Tương tác & quan tâm", I: Heart, on: has("fb_page", "ga4", "pancake", "fb_ads"), parts: [has("fb_page") && dg("eng"), has("ga4") && dg("webEng"), has("pancake", "fb_ads") && dg("msgs")],
       m: [has("fb_page") && ["Tương tác fanpage", nf(c.eng), chg(c.eng, p.eng)], has("ga4") && ["Tỉ lệ tương tác web", pc(c.webEng), chg(c.webEng, p.webEng)], has("pancake", "fb_ads") && ["Khách nhắn tin mới", nf(c.msgs), chg(c.msgs, p.msgs)]] },
-    { k: "cv", l: "Chuyển đổi", I: Target, on: has("ga4", "fb_ads", "gads", "pancake") || hasSales, parts: [has("ga4") && dg("webConv"), has("fb_ads", "gads") && dg("results"), has("pancake") && dg("phones"), hasSales && dgS(sc.leads, sp.leads, 5), hasSales && dgS(sc.customers, sp.customers, 3)],
-      m: [has("ga4") && ["Chuyển đổi web", nf(c.webConv), chg(c.webConv, p.webConv)], has("fb_ads", "gads") && ["Kết quả quảng cáo", nf(c.results), chg(c.results, p.results)], has("pancake") && ["Để lại SĐT (Pancake)", nf(c.phones), chg(c.phones, p.phones)], hasSales && ["Khách mua", nf(sc.customers), chg(sc.customers, sp.customers)]] },
-    { k: "co", l: "Chi phí & hiệu quả", I: Wallet, on: has("fb_ads", "gads"), parts: [has("fb_ads", "gads") && dg("cpr", true), hasSales && chg(div(sc.revenue, c.spend), div(sp.revenue, p.spend))],
-      m: [["Chi tiêu quảng cáo", vnd(c.spend), chg(c.spend, p.spend), "flat"], cost?.scoped ? ["Chi phí / kết quả chốt khách", vnd(cost.value), null, "lower"] : ["Chi phí / kết quả, cả TK", vnd(c.cpr), chg(c.cpr, p.cpr), "lower"], hasSales && ["Chi phí / khách mua", vnd(div(c.spend, sc.customers)), chg(div(c.spend, sc.customers), div(p.spend, sp.customers)), "lower"], hasSales && ["ROAS", c.spend && sc.revenue ? `${nf(sc.revenue / c.spend, 2)}x` : "—", chg(div(sc.revenue, c.spend), div(sp.revenue, p.spend))]] },
+    { k: "cv", l: "Chuyển đổi", I: Target, on: has("ga4", "fb_ads", "gads", "pancake") || hasSales, parts: [has("ga4") && dg("webConv"), has("fb_ads", "gads") && dg("results"), has("pancake") && dg("phones"), hasSales && dgS(sc.leads, sp.leads, 5), hasOrders && dgS(sc.customers, sp.customers, 3)],
+      m: [has("ga4") && ["Chuyển đổi web", nf(c.webConv), chg(c.webConv, p.webConv)], has("fb_ads", "gads") && ["Kết quả quảng cáo", nf(c.results), chg(c.results, p.results)], has("pancake") && ["Để lại SĐT (Pancake)", nf(c.phones), chg(c.phones, p.phones)], hasOrders && ["Khách mua", nf(sc.customers), chg(sc.customers, sp.customers)]] },
+    { k: "co", l: "Chi phí & hiệu quả", I: Wallet, on: has("fb_ads", "gads"), parts: [has("fb_ads", "gads") && dg("cpr", true), hasOrders && chg(div(sc.revenue, c.spend), div(sp.revenue, p.spend))],
+      m: [["Chi tiêu quảng cáo", vnd(c.spend), chg(c.spend, p.spend), "flat"], cost?.scoped ? ["Chi phí / kết quả chốt khách", vnd(cost.value), null, "lower"] : ["Chi phí / kết quả, cả TK", vnd(c.cpr), chg(c.cpr, p.cpr), "lower"], hasOrders && ["Chi phí / khách mua", vnd(div(c.spend, sc.customers)), chg(div(c.spend, sc.customers), div(p.spend, sp.customers)), "lower"], hasOrders && ["ROAS", c.spend && sc.revenue ? `${nf(sc.revenue / c.spend, 2)}x` : "—", chg(div(sc.revenue, c.spend), div(sp.revenue, p.spend))]] },
     { k: "se", l: "SEO & từ khoá", I: Search, on: has("gsc"), parts: [dg("gClicks"), dg("gImpr"), c.pos && p.pos ? (p.pos - c.pos) / Math.max(1, p.pos) : null],
       m: [["Vị trí TB Google", nf(c.pos, 1), c.pos && p.pos ? -(c.pos - p.pos) / p.pos : null], ["CTR Google", pc(c.ctr, 2), chg(c.ctr, p.ctr)], [LABEL_SEO, nf(c.gClicks), chg(c.gClicks, p.gClicks)]] },
   ].filter((x) => x.on).map((x) => ({ ...x, s: score(x.parts.filter((v) => v !== false)), m: x.m.filter(Boolean) }));
@@ -68,7 +68,7 @@ export default function BrandHealth({ views, sc = {}, sp = {}, hasSales, alerts 
   if (has("ga4") && c.sessions > 200 && !c.webConv) todo.push("Web có truy cập nhưng chưa đo được chuyển đổi → cài sự kiện bấm gọi / Zalo / gửi form trên GA4.");
   if (has("pancake") && c.msgs > 30) { const r = div(c.phones, c.msgs); if (r != null && r < 0.15) todo.push(`Chỉ ${pc(r, 0)} khách nhắn tin để lại SĐT → cải thiện kịch bản xin số / ưu đãi đổi SĐT.`); else if (r != null && r >= 0.25) good.push(`${pc(r, 0)} khách nhắn tin để lại SĐT — tốt.`); }
   if (has("fb_page") && g("follows") < -0.2) todo.push("Người theo dõi mới trên fanpage giảm mạnh → tăng nội dung giá trị / video ngắn, chạy quảng cáo tương tác nhỏ.");
-  if (hasSales && sc.leads > 10) { const r = div(sc.customers, sc.leads); if (r != null && r < 0.1) todo.push(`Tỉ lệ chốt ${pc(r)} còn thấp → rà kịch bản sale, tốc độ gọi lại khách.`); }
+  if (hasOrders && sc.leads > 10) { const r = div(sc.customers, sc.leads); if (r != null && r < 0.1) todo.push(`Tỉ lệ chốt ${pc(r)} còn thấp → rà kịch bản sale, tốc độ gọi lại khách.`); }
   if (alerts.length) todo.unshift(`Có ${alerts.length} cảnh báo tài khoản quảng cáo đang mở — xử lý trước (xem đầu tab Quảng cáo).`);
   if (!todo.length) todo.push("Chưa thấy điểm nghẽn rõ ràng — giữ nhịp nội dung & ngân sách, theo dõi tiếp kỳ sau.");
   const tone = (s) => (s == null ? "text-slate-400" : s >= 62 ? "text-emerald-600" : s >= 45 ? "text-sky-600" : "text-rose-600");

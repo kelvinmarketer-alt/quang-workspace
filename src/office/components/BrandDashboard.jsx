@@ -20,7 +20,7 @@ import PeriodPicker from "./PeriodPicker.jsx";
 import ScrollRow from "./ScrollRow.jsx";
 import { useHashView } from "../lib/viewNav.js";
 import { PRESETS, rangeOf, addD } from "../lib/dates.js";
-import { salesLive } from "../lib/salesLive.js";
+import { salesLive, ordersKnown } from "../lib/salesLive.js";
 import { savePdf } from "../lib/reportPrint.js";
 import { toast } from "./dialog.jsx";
 import AdsPhones from "./AdsPhones.jsx";
@@ -236,6 +236,7 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
   const S = (rows) => rows.reduce((a, r) => { for (const [k, v] of Object.entries(r.m)) a[k] = (a[k] || 0) + (+v || 0); return a; }, {});
   const sc = S(sales.filter((r) => inCur(r.date))), sp = S(sales.filter((r) => inPrev(r.date)));
   const hasSales = showSalesOpt && salesLive(sales, R) && brand.share_revenue !== false; // 25/12: phễu đứng số → ẩn, không để khách thấy cả trang dấu "—"
+  const hasOrders = hasSales && ordersKnown(sales); // 25/12: chỉ nối tin nhắn, chưa nối bảng đơn → không ghi "0 khách mua · 0 đ"
   const ad = (w) => ({ spend: tot("fb_ads", "spend", w) + tot("gads", "cost", w), impr: tot("fb_ads", "impressions", w) + tot("gads", "impressions", w), clicks: tot("fb_ads", "link_clicks", w) + tot("gads", "clicks", w),
     results: of("fb_ads").reduce((s, v) => s + v[w].reduce((a, m) => a + res(m), 0), 0) + tot("gads", "conversions", w) });
   const ac = ad("cur"), ap = ad("prev");
@@ -298,7 +299,7 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
         <Tile label="Tỉ lệ click (CTR)" value={pct(div(ac.clicks, ac.impr), 2)} cur={div(ac.clicks, ac.impr)} prev={div(ap.clicks, ap.impr)} />
         <Tile label="Hiển thị" value={fmtN(ac.impr)} cur={ac.impr} prev={ap.impr} />
         <Tile label="Click quảng cáo" value={fmtN(ac.clicks)} cur={ac.clicks} prev={ap.clicks} />
-        {hasSales && <><Tile label="Chi phí / khách mua" value={vnd(div(ac.spend, sc.customers))} cur={div(ac.spend, sc.customers)} prev={div(ap.spend, sp.customers)} lower />
+        {hasOrders && <><Tile label="Chi phí / khách mua" value={vnd(div(ac.spend, sc.customers))} cur={div(ac.spend, sc.customers)} prev={div(ap.spend, sp.customers)} lower />
           <Tile label="ROAS (doanh thu / chi QC)" value={sc.revenue && ac.spend ? `${fmtN(sc.revenue / ac.spend, 2)}x` : "—"} cur={div(sc.revenue, ac.spend)} prev={div(sp.revenue, ap.spend)} /></>}
       </div>
       {of("fb_ads", "gads").length > 1 && <div className="mt-3"><div className="mb-1 text-xs font-bold text-slate-500">Chi tiêu theo tài khoản</div><Donut data={of("fb_ads", "gads").map((v) => ({ n: v.s.name || v.s.ref_id, x: sumK(v.cur, v.s.kind === "gads" ? "cost" : "spend") }))} label={(r) => r.n} value={(r) => r.x} fmt={vnd} height={140} /></div>}
@@ -308,11 +309,11 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
     <ChartCard title="Hiệu quả bán hàng" sub={range} action={<button onClick={() => go("ban-hang")} className="min-h-[44px] md:min-h-[36px] text-xs font-bold text-indigo-600">Chi tiết →</button>}>
       <div className="flex flex-wrap gap-2 [&>*]:flex-[1_1_140px]">
         <Tile label="Khách tiềm năng (SĐT)" value={fmtN(sc.leads)} cur={sc.leads} prev={sp.leads} accent="bg-emerald-50/70" hint="1 số điện thoại = 1 khách; trùng giữa Pancake và sheet sale chỉ tính 1" />
-        <Tile label="Khách mua" value={fmtN(sc.customers)} cur={sc.customers} prev={sp.customers} accent="bg-emerald-50/70" />
+        {hasOrders && <><Tile label="Khách mua" value={fmtN(sc.customers)} cur={sc.customers} prev={sp.customers} accent="bg-emerald-50/70" />
         <Tile label="Tỉ lệ chốt" value={pct(div(sc.customers, sc.leads))} cur={div(sc.customers, sc.leads)} prev={div(sp.customers, sp.leads)} />
         <Tile label="Doanh thu" value={vnd(sc.revenue)} cur={sc.revenue} prev={sp.revenue} />
         <Tile label="Số đơn" value={fmtN(sc.orders)} cur={sc.orders} prev={sp.orders} />
-        <Tile label="Giá trị TB / đơn" value={vnd(div(sc.revenue, sc.orders))} cur={div(sc.revenue, sc.orders)} prev={div(sp.revenue, sp.orders)} />
+        <Tile label="Giá trị TB / đơn" value={vnd(div(sc.revenue, sc.orders))} cur={div(sc.revenue, sc.orders)} prev={div(sp.revenue, sp.orders)} /></>}
       </div>
     </ChartCard>
   );
@@ -342,8 +343,9 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
       has("fb_page") && ["Tương tác fanpage", fmtN(tot("fb_page", "engagements")), tot("fb_page", "engagements"), tot("fb_page", "engagements", "prev"), false, "fanpage"],
       has("yt") && ["Lượt xem YouTube", fmtN(tot("yt", "views")), tot("yt", "views"), tot("yt", "views", "prev"), false, "youtube"],
       has("pancake") && ["Khách nhắn mới", fmtN(tot("pancake", "new_customers")), tot("pancake", "new_customers"), tot("pancake", "new_customers", "prev"), false, "tin-nhan"],
-      hasSales && ["Khách mua", fmtN(sc.customers), sc.customers, sp.customers, false, "ban-hang"],
-      hasSales && ["Doanh thu", vnd(sc.revenue), sc.revenue, sp.revenue, false, "ban-hang"],
+      hasSales && !hasOrders && ["Khách tiềm năng (SĐT)", fmtN(sc.leads), sc.leads, sp.leads, false, "ban-hang"],
+      hasOrders && ["Khách mua", fmtN(sc.customers), sc.customers, sp.customers, false, "ban-hang"],
+      hasOrders && ["Doanh thu", vnd(sc.revenue), sc.revenue, sp.revenue, false, "ban-hang"],
       work && live.length > 0 && [`Tiến độ việc ${dmy(M.from).slice(0, 5)}–${dmy(M.end).slice(0, 5)}`, pct(div(done.length, live.length), 0), null, null, false, "tien-do"],
     ].filter(Boolean);
     const series = [
@@ -362,7 +364,7 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
       if (k === "fb_page") o.pviews = (o.pviews || 0) + (+m.media_views || 0);
       if (k === "pancake") o.msgs = (o.msgs || 0) + (+m.new_customers || 0);
     });
-    if (hasSales) { series.push({ key: "leads", label: "Khách tiềm năng" }, { key: "customers", label: "Khách mua" }); for (const r of sales) { const o = dd.find((x) => x.date === r.date); if (o) { o.leads = r.m.leads; o.customers = r.m.customers; } } }
+    if (hasSales) { series.push({ key: "leads", label: "Khách tiềm năng" }, ...(hasOrders ? [{ key: "customers", label: "Khách mua" }] : [])); for (const r of sales) { const o = dd.find((x) => x.date === r.date); if (o) { o.leads = r.m.leads; o.customers = r.m.customers; } } }
     const chan = [
       has("ga4", "gsc") && ["website", Globe, "Website", [has("gsc") && [LABEL_SEO, "gsc", "clicks"], has("gsc") && ["Hiển thị Google", "gsc", "impressions"], has("ga4") && ["Truy cập", "ga4", "sessions"], has("ga4") && ["Chuyển đổi", "ga4", "keyEvents"]].filter(Boolean)],
       has("fb_page") && ["fanpage", Facebook, "Fanpage", [["Lượt xem", "fb_page", "media_views"], ["Tương tác", "fb_page", "engagements"], ["Theo dõi mới", "fb_page", "new_follows"]]],
@@ -374,7 +376,7 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
       <div className="space-y-4">
         {alertsBox()}
         <PmNote note={opts.pm_note} who={info?.client?.pm_name} onSave={onNote} />
-        <BrandHealth views={views} sc={sc} sp={sp} hasSales={hasSales} alerts={alerts} audience={audience} cost={cost} noScore={R.len === 1 && R.to === today} />
+        <BrandHealth views={views} sc={sc} sp={sp} hasSales={hasSales} hasOrders={hasOrders} alerts={alerts} audience={audience} cost={cost} noScore={R.len === 1 && R.to === today} />
         {/* Điện thoại (rà link khách 10/11/2026): ô hẹp → nhãn ngắn, máy tính giữ nhãn đủ */}
         {kpis.length > 0 && <div className="flex flex-wrap gap-2 [&>*]:flex-[1_1_165px]">{kpis.map(([l, v, c, p, lower, t, flat, hint]) => <Tile key={l} label={KPI_SHORT[l] || (l === costTile.l && costTile.s) ? <><span className="sm:hidden">{KPI_SHORT[l] || costTile.s}</span><span className="hidden sm:inline">{l}</span></> : l} value={v} cur={c} prev={p} lower={lower} flat={flat} hint={hint} onClick={() => go(t)} accent="bg-white ring-1 ring-slate-100 shadow-sm" />)}</div>}
         {series.length > 0 && <ChartCard title="Diễn biến theo ngày" sub={`${range} · bấm chú thích để ẩn / hiện`}><Trend data={dd} series={series} height={typeof window !== "undefined" && window.innerWidth < 640 ? 230 : 300} /></ChartCard>}
@@ -402,14 +404,15 @@ export default function BrandDashboard({ data, top, stickyTop = 57, bleed = "-mx
     return (
       <div className="space-y-4">
         <div className={KPI_GRID}>
-          {[["Khách tiềm năng (SĐT)", fmtN(sc.leads), sc.leads, sp.leads], ["Khách mua", fmtN(sc.customers), sc.customers, sp.customers], ["Tỉ lệ chốt", pct(div(sc.customers, sc.leads)), div(sc.customers, sc.leads), div(sp.customers, sp.leads)],
-            ["Doanh thu", vnd(sc.revenue), sc.revenue, sp.revenue], ["Số đơn", fmtN(sc.orders), sc.orders, sp.orders], ["Giá trị TB / đơn", vnd(div(sc.revenue, sc.orders)), div(sc.revenue, sc.orders), div(sp.revenue, sp.orders)],
+          {[["Khách tiềm năng (SĐT)", fmtN(sc.leads), sc.leads, sp.leads],
+            ...(hasOrders ? [["Khách mua", fmtN(sc.customers), sc.customers, sp.customers], ["Tỉ lệ chốt", pct(div(sc.customers, sc.leads)), div(sc.customers, sc.leads), div(sp.customers, sp.leads)],
+              ["Doanh thu", vnd(sc.revenue), sc.revenue, sp.revenue], ["Số đơn", fmtN(sc.orders), sc.orders, sp.orders], ["Giá trị TB / đơn", vnd(div(sc.revenue, sc.orders)), div(sc.revenue, sc.orders), div(sp.revenue, sp.orders)]] : []),
             ["Hội thoại mới (Pancake)", fmtN(sc.conversations), sc.conversations, sp.conversations], ["Khách từ quảng cáo", fmtN(sc.leads_ads), sc.leads_ads, sp.leads_ads],
             has("fb_ads", "gads") && ["Chi phí / khách tiềm năng", vnd(div(ac.spend, sc.leads)), div(ac.spend, sc.leads), div(ap.spend, sp.leads), true],
-            has("fb_ads", "gads") && ["Chi phí / khách mua", vnd(div(ac.spend, sc.customers)), div(ac.spend, sc.customers), div(ap.spend, sp.customers), true],
+            hasOrders && has("fb_ads", "gads") && ["Chi phí / khách mua", vnd(div(ac.spend, sc.customers)), div(ac.spend, sc.customers), div(ap.spend, sp.customers), true],
           ].filter(Boolean).map(([l, v, c, p, lower]) => <Tile key={l} label={l} value={v} cur={c} prev={p} lower={lower} />)}
         </div>
-        <ChartCard title="Khách tiềm năng · khách mua · doanh thu theo ngày" sub={range}><Trend data={dd} height={280} series={[{ key: "leads", label: "Khách tiềm năng", type: "bar" }, { key: "customers", label: "Khách mua" }, { key: "revenue", label: "Doanh thu", right: true, fmt: vnd }]} /></ChartCard>
+        <ChartCard title={hasOrders ? "Khách tiềm năng · khách mua · doanh thu theo ngày" : "Khách tiềm năng theo ngày"} sub={range}><Trend data={dd} height={280} series={[{ key: "leads", label: "Khách tiềm năng", type: "bar" }, ...(hasOrders ? [{ key: "customers", label: "Khách mua" }, { key: "revenue", label: "Doanh thu", right: true, fmt: vnd }] : [])]} /></ChartCard>
         <div className={CARD_GRID}>
           {sx.by_staff?.length > 0 && <ChartCard title="Hiệu quả từng nhân viên sale" sub={sxRange}><HBars data={sx.by_staff} label={(r) => `${r.k} · chốt ${r.customers}/${r.leads}`} value={(r) => r.revenue} fmt={vnd} />
             <div className="mt-3"><Rows rows={sx.by_staff} cols={[["Sale", (r) => r.k], ["Khách phụ trách", (r) => fmtN(r.leads), 1], ["Chốt", (r) => fmtN(r.customers), 1], ["Tỉ lệ", (r) => pct(div(r.customers, r.leads)), 1], ["Doanh thu", (r) => vnd(r.revenue), 1]]} /></div></ChartCard>}

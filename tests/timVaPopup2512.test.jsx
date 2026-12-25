@@ -9,7 +9,7 @@ import { makeData } from "./fixture.js";
 let OVER = {};
 vi.mock("../src/lib/store.jsx", () => ({ useData: () => makeData(OVER) }));
 import { findSubPages } from "../src/lib/subPages.js";
-import { salesLive } from "../src/office/lib/salesLive.js";
+import { salesLive, ordersKnown } from "../src/office/lib/salesLive.js";
 import CommandPalette, { normVI } from "../src/components/CommandPalette.jsx";
 
 afterEach(() => { cleanup(); OVER = {}; localStorage.clear(); });
@@ -48,6 +48,22 @@ describe("ô tìm: thẻ con", () => {
 });
 
 describe("thẻ Bán hàng", () => {
+  it("chỉ có SĐT từ tin nhắn, chưa có đơn → không coi là bán được 0 đồng", () => {
+    expect(ordersKnown([{ date: "2026-12-20", m: { leads: 9, customers: 0, orders: 0, revenue: 0 } }])).toBe(false);
+    expect(ordersKnown([{ date: "2026-08-01", m: { orders: 1, revenue: 100 } }])).toBe(true);
+    expect(ordersKnown(undefined)).toBe(false);
+  });
+  it("vẽ thật: chỉ có SĐT thì không có ô Khách mua / Doanh thu / Tỉ lệ chốt; có đơn thì đủ", async () => {
+    Element.prototype.scrollTo ||= () => {}; // jsdom không có
+    const { default: BrandDashboard } = await import("../src/office/components/BrandDashboard.jsx");
+    const day = new Date(Date.now() + 7 * 3600_000 - 86400_000).toISOString().slice(0, 10);
+    const draw = async (m) => { cleanup(); location.hash = "#ban-hang"; await act(async () => { render(<MemoryRouter><BrandDashboard audience="owner" data={{ brand: { id: "b", name: "Mẫu" }, cats: [], items: [], sales: [{ date: day, m }], client: { sources: [], metrics: [] } }} /></MemoryRouter>); }); return document.body.textContent; };
+    const a = await draw({ leads: 12, conversations: 30, customers: 0, orders: 0, revenue: 0 });
+    expect(a).toContain("Khách tiềm năng (SĐT)"); expect(a).not.toMatch(/Khách mua|Doanh thu|Tỉ lệ chốt|Số đơn/);
+    const b = await draw({ leads: 12, customers: 3, orders: 3, revenue: 900000 });
+    for (const t of ["Khách mua", "Doanh thu", "Tỉ lệ chốt", "Số đơn"]) expect(b).toContain(t);
+    location.hash = "";
+  });
   const R28 = { from: "2026-11-28", to: "2026-12-25" }, today = { from: "2026-12-25", to: "2026-12-25" }, R90 = { from: "2026-09-27", to: "2026-12-25" };
   it("phễu đứng số hoặc chỉ có hội thoại → ẩn ở mọi kỳ", () => {
     const old = [{ date: "2026-08-13", m: { leads: 2 } }, { date: "2026-10-28", m: { leads: 0, conversations: 1 } }];
