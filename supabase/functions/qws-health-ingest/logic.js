@@ -46,7 +46,26 @@ function unionMin(list) {
   return Math.round(total / 60000);
 }
 
-const groupBy = (list, key) => list.reduce((m, x) => { const k = key(x); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map());
+// Ngủ trưa: giấc bắt đầu 9h–19h (giờ VN) và ngắn hơn 3 tiếng → không tính là một đêm (app cũng dùng hàm này).
+export const isNap = (start, min) => { const h = new Date(start + VN).getUTCHours(); return min < 180 && h >= 9 && h < 19; };
+export const dropNaps = (vit) => Object.fromEntries(Object.entries(vit || {}).map(([k, v]) => {
+  if (!v?.sleep?.start || !isNap(v.sleep.start, v.sleep.min)) return [k, v];
+  const { sleep, ...rest } = v;
+  return [k, rest];
+}));
+
+// Các đoạn cách nhau không quá 1 tiếng là cùng một giấc; bỏ giấc ngủ trưa
+function withoutNaps(list) {
+  const spells = [];
+  for (const x of [...list].sort((a, b) => a.s - b.s)) {
+    const last = spells.at(-1);
+    if (last && x.s - last.end <= H) { last.list.push(x); last.end = Math.max(last.end, x.e); }
+    else spells.push({ start: x.s, end: x.e, list: [x] });
+  }
+  return spells.filter((p) => !isNap(p.start, unionMin(p.list))).flatMap((p) => p.list);
+}
+
+const groupBy = (list, key) =>list.reduce((m, x) => { const k = key(x); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map());
 
 // Số cộng dồn: iPhone và vòng cùng đếm một quãng → cộng riêng từng nguồn rồi lấy nguồn lớn nhất, không cộng chồng.
 function dailySum(rows, value) {
@@ -72,10 +91,11 @@ export function parseIngest(body, now = Date.now()) {
   for (const [day, list] of groupBy(sleep, (r) => vnDay(r.e + 6 * H))) {
     const asleepOf = (l) => l.filter((r) => r.st !== "awake" && r.st !== "bed");
     const best = [...groupBy(list, (r) => r.src).values()].sort((a, b) => unionMin(asleepOf(b)) - unionMin(asleepOf(a)))[0]; // chỉ lấy 1 nguồn (vòng ghi đủ hơn iPhone)
-    const asleep = asleepOf(best);
+    const asleep = withoutNaps(asleepOf(best));
     const min = unionMin(asleep);
     if (!min) continue;
-    const s = { min, deep: unionMin(best.filter((r) => r.st === "deep")), rem: unionMin(best.filter((r) => r.st === "rem")), awake: unionMin(best.filter((r) => r.st === "awake")), start: Math.min(...asleep.map((r) => r.s)), end: Math.max(...asleep.map((r) => r.e)) };
+    const start = Math.min(...asleep.map((r) => r.s)), end = Math.max(...asleep.map((r) => r.e));
+    const s = { min, deep: unionMin(asleep.filter((r) => r.st === "deep")), rem: unionMin(asleep.filter((r) => r.st === "rem")), awake: unionMin(best.filter((r) => r.st === "awake" && r.s >= start && r.e <= end)), start, end };
     const inSleep = hr.filter((h) => asleep.some((r) => h.s >= r.s && h.s <= r.e));
     if (inSleep.length) s.hr = Math.round(inSleep.reduce((a, h) => a + h.n, 0) / inSleep.length);
     at(day).sleep = s;
@@ -93,6 +113,7 @@ export function parseIngest(body, now = Date.now()) {
 
 // Ngày cũ nhất trong mỗi lần gửi thường chỉ còn một phần (cửa sổ 48 giờ) → không để số bé hơn đè số đủ đã lưu.
 export function mergeVit(old, neu, now = Date.now()) {
+  old = dropNaps({ d: old }).d; // giấc trưa lỡ lưu thành giấc đêm từ trước thì bỏ
   const out = { ...(old || {}), ...neu, at: now };
   for (const f of ["steps", "km", "kcal"]) if (old?.[f] != null) out[f] = Math.max(old[f], neu[f] ?? 0);
   if (old?.hr && neu.hr) out.hr = { ...(neu.hr.n >= old.hr.n ? neu.hr : old.hr), min: Math.min(old.hr.min, neu.hr.min), max: Math.max(old.hr.max, neu.hr.max) };

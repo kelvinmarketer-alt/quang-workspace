@@ -1,6 +1,6 @@
 // 24/12/2026: đọc dữ liệu Phím tắt iPhone gửi lên (giấc ngủ, nhịp tim, vận động)
 import { describe, it, expect } from "vitest";
-import { parseIngest, mergeVit, num, stageOf, summaryText, rawSample, TOKEN_RE } from "../supabase/functions/qws-health-ingest/logic.js";
+import { parseIngest, mergeVit, dropNaps, num, stageOf, summaryText, rawSample, TOKEN_RE } from "../supabase/functions/qws-health-ingest/logic.js";
 import { withVitSteps } from "../src/lib/healthStore.js";
 
 const NOW = Date.parse("2026-12-24T08:00:00+07:00");
@@ -62,6 +62,30 @@ describe("gộp theo ngày", () => {
     expect(raw.count.hr_value).toBe(2);
     expect(TOKEN_RE.test("a".repeat(43))).toBe(true);
     expect(TOKEN_RE.test("ngan")).toBe(false);
+  });
+});
+
+// 26/12: giấc ngủ trưa 41 phút từng bị tính là một đêm
+describe("ngủ trưa không tính là một đêm", () => {
+  const sleep = (...ca) => ({ sleep_value: L(...ca.map(() => "Core")), sleep_start: L(...ca.map(([a]) => `2026-12-${a}:00+07:00`)), sleep_end: L(...ca.map(([, b]) => `2026-12-${b}:00+07:00`)) });
+  const NGAY = "2026-12-24";
+
+  it("đêm + trưa cùng ngày: chỉ tính đêm, giờ dậy không bị kéo tới trưa", () => {
+    const d = parseIngest(sleep(["24T02:45", "24T06:53"], ["24T12:50", "24T13:31"]), Date.parse("2026-12-24T15:00:00+07:00"));
+    expect(d[NGAY].sleep).toMatchObject({ min: 248, end: Date.parse("2026-12-24T06:53:00+07:00") });
+  });
+  it("chỉ có giấc trưa → không có đêm nào", () => {
+    expect(parseIngest(sleep(["24T12:50", "24T13:31"]), Date.parse("2026-12-24T15:00:00+07:00"))[NGAY]).toBeUndefined();
+  });
+  it("ngủ bù ban ngày từ 3 tiếng, hoặc ngủ tiếp sau khi dậy chốc lát, vẫn tính", () => {
+    const now = Date.parse("2026-12-24T18:00:00+07:00");
+    expect(parseIngest(sleep(["24T09:30", "24T15:00"]), now)[NGAY].sleep.min).toBe(330);
+    expect(parseIngest(sleep(["24T03:00", "24T08:50"], ["24T09:20", "24T10:00"]), now)[NGAY].sleep.min).toBe(390);
+  });
+  it("giấc trưa đã lỡ lưu từ trước: app bỏ qua, lần gửi sau xoá luôn", () => {
+    const trua = { min: 41, start: Date.parse("2026-12-25T12:50:00+07:00") }, dem = { min: 248, start: Date.parse("2026-12-26T02:45:00+07:00") };
+    expect(dropNaps({ a: { steps: 5, sleep: trua }, b: { sleep: dem } })).toEqual({ a: { steps: 5 }, b: { sleep: dem } });
+    expect(mergeVit({ steps: 5, sleep: trua }, { steps: 9 }, 1)).toEqual({ steps: 9, at: 1 });
   });
 });
 

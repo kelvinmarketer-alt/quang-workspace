@@ -5,6 +5,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { supabase } from "./supabase.js";
 import { useAuth } from "./auth.jsx";
 import { withDefaults, dayKeyOf, uid as rid } from "./health.js";
+import { dropNaps } from "../../supabase/functions/qws-health-ingest/logic.js";
 
 const TABLE = "qws_health";
 const KEEP_DAYS = 200; // giữ trong máy ~6 tháng gần nhất (đủ vẽ biểu đồ); bản đầy đủ vẫn nằm trên máy chủ
@@ -170,7 +171,8 @@ export function useHealth() {
   useEffect(() => { if (user?.id) start(user.id); }, [user?.id]);
   const mine = s.uid === user?.id;
   const days = useMemo(() => (mine ? withVitSteps(s.days, s.vit) : {}), [mine, s.days, s.vit]);
-  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days, vit: mine ? s.vit || {} : {}, pending: s.dirty.length, loadErr: mine ? s.loadErr || "" : "" };
+  const vit = useMemo(() => (mine ? dropNaps(s.vit) : {}), [mine, s.vit]); // ngủ trưa không tính là một đêm
+  return { ready: mine && s.ready, cloud: s.cloud, rawCfg: mine ? s.cfg : null, cfg: withDefaults(mine ? s.cfg : null), days, vit, pending: s.dirty.length, loadErr: mine ? s.loadErr || "" : "" };
 }
 // 03/12: nút "Thử lại" khi tải lỗi — tải lại ngay (bỏ qua mốc 60 giây)
 export const retryLoad = () => refresh(0);
