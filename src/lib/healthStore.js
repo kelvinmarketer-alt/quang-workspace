@@ -54,7 +54,8 @@ async function pull() {
   let q = supabase.from(TABLE).select("k, data, updated_at").eq("user_id", u).neq("k", "rs");
   // 23/12: bảng này còn chứa địa điểm + ảnh của "Ăn gì, ở đâu" (khoá pl:, ph:) → chỉ lấy cfg và các ngày (d:), không tải ảnh quán về trang Sức khoẻ
   // 24/12: v:ngày = giấc ngủ, nhịp tim, vận động do Phím tắt iPhone gửi lên (hàm qws-health-ingest ghi, app chỉ đọc)
-  const onlyHealth = (from) => `k.eq.cfg,and(k.gte."d:${from}",k.lt."e"),and(k.gte."v:${from}",k.lt."v;")`;
+  // 26/12: chặn trên phải là CHỮ ('e', 'w'). Máy chủ xếp chữ bỏ qua dấu câu nên 'v;' từng loại hết v:ngày → số iPhone về mà app không hiện.
+  const onlyHealth = (from) => `k.eq.cfg,and(k.gte."d:${from}",k.lt."e"),and(k.gte."v:${from}",k.lt."w")`;
   // 02/12: lùi 10 phút — máy khác chạy đồng hồ chậm ghi updated_at nhỏ hơn mốc của máy này → trước bị bỏ sót vĩnh viễn
   q = S.sync ? q.or(onlyHealth("")).gt("updated_at", new Date(new Date(S.sync).getTime() - 10 * 60000).toISOString()) : q.or(onlyHealth(dayKeyOf(Date.now() - KEEP_DAYS * 86400000)));
   const { data, error } = await q;

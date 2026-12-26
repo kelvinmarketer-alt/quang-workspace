@@ -54,6 +54,7 @@ export default function PhoneSync({ vit }) {
           Trên iPhone bấm nút dưới, mở file vừa tải, chọn <b>Thêm phím tắt</b> rồi dán mã.
           <div className="mt-1"><a href={SHORTCUT_URL} download="Sức khoẻ QWS.shortcut" className={btnGhost + " inline-flex items-center gap-1.5"}><Download size={15} /> Tải phím tắt</a></div>
         </li>
+        <li>Cài đặt → Ứng dụng → Phím tắt → Nâng cao → bật <b>Cho phép chia sẻ lượng lớn dữ liệu</b>.</li>
         <li>Mở phím tắt <b>Sức khoẻ QWS</b> bấm chạy một lần, cho phép đọc dữ liệu.</li>
         <li>Phím tắt → Tự động hoá → + → <b>Ứng dụng</b> → chọn Mi Fitness, chỉ tích <b>Đã đóng</b> → <b>Chạy ngay</b> → Sức khoẻ QWS.</li>
       </ol>
