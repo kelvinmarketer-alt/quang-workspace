@@ -22,7 +22,7 @@ export const SECRET_HINT = {
 };
 // Chỉ khoá API / token dài mới hiện 4 ký tự cuối để đối chiếu; mật khẩu và khoá lạ thì không (danh sách trắng: tên lạ coi như mật khẩu)
 export const showTail = (k) => /(_API_KEY|_TOKEN)$/.test(k);
-export const hintOf = (k) => SECRET_HINT[k] || (/^APP_[A-Z0-9_]+_PASSWORD$/.test(k) ? `Mật khẩu tài khoản xem app ${k.slice(4, -9)} (nhập ở tab App riêng)` : "") || (/^SAPO_(\d)_/.test(k) ? `Sapo FnB — cơ sở ${k.match(/^SAPO_(\d)_/)[1]}` : /^SAPO_/.test(k) ? "Sapo FnB" : "");
+export const hintOf = (k) => SECRET_HINT[k] || (/^APP_[A-Z0-9_]+_PASSWORD$/.test(k) ? `Mật khẩu tài khoản xem app ${k.slice(4, -9)} (nhập ở tab App riêng)` : "") || "";
 // Mỗi phần mềm 1 thẻ, mỗi ô 1 tên dễ hiểu. Tên biến kỹ thuật chỉ còn ở "Khoá khác". secret = ô che ký tự.
 export const SERVICES = [
   ["FABI / iPOS", "Doanh thu Nhậu Phi Trường", [["FABI_EMAIL", "Email đăng nhập"], ["FABI_PASSWORD", "Mật khẩu", true]]],
@@ -32,7 +32,6 @@ export const SERVICES = [
   ["Web Nông sản Tuấn Tú", "Đưa file lên web", [["TUANTU_FTP_USER", "Tài khoản FTP"], ["TUANTU_FTP_PASS", "Mật khẩu FTP", true]]],
   ["Web Divi Travel", "Đưa file lên web", [["DIVI_FTP_HOST", "Máy chủ FTP"], ["DIVI_FTP_PORT", "Cổng FTP"], ["DIVI_FTP_USER", "Tài khoản FTP"], ["DIVI_FTP_PASSWORD", "Mật khẩu FTP", true]]],
 ];
-export const SAPO_FIELDS = [["NAME", "Tên cơ sở"], ["URL", "Địa chỉ trang Sapo"], ["EMAIL", "Email đăng nhập"], ["PASSWORD", "Mật khẩu", true]];
 export function SecretsTab() {
   const [val, setVal] = useState({}), [newKey, setNewKey] = useState(""), [msg, setMsg] = useState("");
   const [drafts, setDrafts] = useState([]), [busy, setBusy] = useState(""), [focusKey, setFocusKey] = useState(""); // drafts = dòng vừa thêm chưa lưu — giữ riêng, load() không ghi đè
@@ -83,7 +82,7 @@ export function SecretsTab() {
   };
   const add = () => {
     const k = newKey.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-    if (!/^[A-Z][A-Z0-9_]{1,60}$/.test(k)) { setMsg("Tên khoá chỉ gồm chữ IN HOA, số, dấu _"); return toast("Tên khoá chỉ gồm chữ IN HOA, số, dấu _ (vd SAPO_3_USER)", "err"); }
+    if (!/^[A-Z][A-Z0-9_]{1,60}$/.test(k)) { setMsg("Tên khoá chỉ gồm chữ IN HOA, số, dấu _"); return toast("Tên khoá chỉ gồm chữ IN HOA, số, dấu _ (vd MA_KHOA_MOI)", "err"); }
     setNewKey(""); setFocusKey(k);
     if (known.includes(k) && !drafts.includes(k)) return toast(`${k} đã có trong danh sách — nhập giá trị ở dòng đó`);
     if (!drafts.includes(k)) setDrafts((d) => [...d, k]);
@@ -107,25 +106,16 @@ export function SecretsTab() {
   );
   if (!saved) return loadErr ? <LoadErr error={loadErr} retry={load} /> : <div className="text-sm text-slate-400">Đang tải…</div>;
   const named = new Set(SERVICES.flatMap((x) => x[2].map((f) => f[0])));
-  const sapoNos = [...new Set([...keys, ...drafts].map((k) => k.match(/^SAPO_(\d+)_/)?.[1]).filter(Boolean))].sort((a, b) => +a - +b);
   const appKeys = keys.filter((k) => /^APP_[A-Z0-9_]+_PASSWORD$/.test(k));
-  const others = keys.filter((k) => !named.has(k) && !/^SAPO_\d+_/.test(k) && !appKeys.includes(k));
+  const others = keys.filter((k) => !named.has(k) && !appKeys.includes(k));
   // Nút xoá cả thẻ (mọi ô của 1 phần mềm)
   const cardDel = (ks, name) => <button disabled={!!busy} onClick={() => del(ks, `toàn bộ tài khoản ${name}`)} className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-400 md:min-h-[36px] hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"><Trash2 size={14} />{busy === `del:${ks[0]}` ? "Đang xoá…" : "Xoá thẻ"}</button>;
-  // Không bắt đặt tên biến: cơ sở mới tự nhận số kế tiếp
-  const addSapo = () => { const n = Math.max(0, ...sapoNos.map(Number)) + 1; setDrafts((d) => [...d, ...SAPO_FIELDS.map(([f]) => `SAPO_${n}_${f}`)]); setFocusKey(`SAPO_${n}_NAME`); };
   return (
     <div className="space-y-3">
       {loadErr && <LoadErr error={loadErr} retry={load} stale />}
       <p className="text-[13px] text-slate-500">Nhập tài khoản của phần mềm tại đây, các máy văn phòng tự cập nhật trong khoảng 2 phút. Vì bảo mật, ô nhập để trống sau khi lưu. Muốn đổi thì nhập giá trị mới.</p>
       {msg && <div className={`rounded-xl px-3 py-2 text-xs font-semibold ${msg.startsWith("Lỗi") || msg.startsWith("Tên") ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-700"}`}>{msg}</div>}
       <div className="grid items-start gap-3 xl:grid-cols-2">
-        {sapoNos.map((n) => (
-          <section key={n} className="card divide-y divide-slate-100" aria-label={`Sapo FnB, cơ sở ${n}`}>
-            <div className="flex items-start gap-2 px-4 py-2.5"><h2 className="min-w-0 flex-1 text-sm font-semibold text-slate-900">Sapo FnB, cơ sở {n}<span className="block text-xs font-normal text-slate-500">Doanh thu quán</span></h2>{cardDel(SAPO_FIELDS.map(([f]) => `SAPO_${n}_${f}`), `Sapo FnB, cơ sở ${n}`)}</div>
-            {SAPO_FIELDS.map(([f, l, sec]) => row(`SAPO_${n}_${f}`, drafts.includes(`SAPO_${n}_${f}`), l, !!sec))}
-          </section>
-        ))}
         {SERVICES.filter(([, , fields]) => fields.some(([k]) => !removed.has(k) || k in saved)).map(([name, note, fields]) => ( // cả thẻ đã xoá → ẩn thẻ
           <section key={name} className="card divide-y divide-slate-100" aria-label={name}>
             <div className="flex items-start gap-2 px-4 py-2.5"><h2 className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{name}<span className="block text-xs font-normal text-slate-500">{note}</span></h2>{cardDel(fields.map(([k]) => k), name)}</div>
@@ -139,12 +129,11 @@ export function SecretsTab() {
           </section>
         ))}
       </div>
-      <button onClick={addSapo} className="min-h-[44px] rounded-lg px-3 text-sm font-semibold text-indigo-600 ring-1 ring-slate-300 hover:bg-indigo-50 md:min-h-[40px]">Thêm cơ sở Sapo</button>
       <details className="card">
         <summary className="flex min-h-[48px] cursor-pointer list-none items-center px-4 text-sm font-semibold text-slate-800"><span className="min-w-0 flex-1">Khoá khác, chỉ khi kỹ thuật yêu cầu</span><span className="text-xs font-medium text-indigo-600">Xem</span></summary>
         <div className="divide-y divide-slate-100 border-t border-slate-100">
           {others.map((k) => row(k, false))}
-          {drafts.filter((k) => !/^SAPO_\d+_/.test(k)).map((k) => row(k, true))}
+          {drafts.map((k) => row(k, true))}
           <div className="flex gap-2 px-4 py-3">
             <input value={newKey} onChange={(e) => setNewKey(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="Thêm khoá khác, vd MA_KHOA_MOI" aria-label="Tên khoá mới" className={`${input} min-w-0 py-1.5 font-mono`} />
             <button onClick={add} className="shrink-0 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white">Thêm dòng</button>
