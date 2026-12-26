@@ -7,7 +7,7 @@ import { Skeleton } from "../ui.jsx";
 import { humanErr } from "../../lib/human.js";
 import { useLoad, must } from "../../lib/useLoad.js";
 import { ask, toast, toastErr } from "../dialog.jsx";
-import { HEALTH_NAME, HEALTH_FIX, healthSource, healthIgnored, healthRemovable, healthStale } from "../../lib/healthText.js";
+import { HEALTH_NAME, HEALTH_FIX, healthSource, healthIgnored, healthRemovable, healthStale, dropAiRows } from "../../lib/healthText.js";
 import { LoadErr, Switch, chk } from "./shared.jsx";
 
 // ---------- tình trạng mọi kết nối (bảng office_health: máy chạy, Zalo, FABI, Facebook, lưu GitHub…) ----------
@@ -112,7 +112,7 @@ export function StatusPanel({ off = new Set() }) {
   const { data, error: loadErr, reload: load } = useLoad(async () => {
     const [h, st] = await Promise.all([supabase.from("office_health").select("key,ok,detail,updated_at,alerted_at").order("key"), supabase.from("office_settings").select("prefs").maybeSingle()]);
     pruneIgnored(must(h), new Set(must(st)?.prefs?.conn_ignored || []));
-    return { rows: must(h).filter((r) => r.key !== "digest" && r.key !== "project-digest" && r.key !== "nudge"), ignored: new Set(must(st)?.prefs?.conn_ignored || []) };
+    return { rows: dropAiRows(must(h), must(st)?.prefs?.ai_off).filter((r) => r.key !== "digest" && r.key !== "project-digest" && r.key !== "nudge"), ignored: new Set(must(st)?.prefs?.conn_ignored || []) };
   }, { every: 60_000 });
   if (!data) return loadErr ? <LoadErr error={loadErr} retry={load} /> : <Skeleton rows={3} />;
   const skipped = data.rows.filter((r) => healthIgnored(r, data.ignored)), rows = data.rows.filter((r) => !skipped.includes(r));

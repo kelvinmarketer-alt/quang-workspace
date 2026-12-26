@@ -8,7 +8,7 @@ import { useBrandList, normVi } from "../lib/brands.js";
 import { SRC_KINDS } from "../lib/sources.js";
 import { humanErr } from "../lib/human.js";
 import { useLoad, must } from "../lib/useLoad.js";
-import { HEALTH_NAME, HEALTH_FIX, healthIssues, healthBad, healthMsg, systemFault } from "../lib/healthText.js";
+import { HEALTH_NAME, HEALTH_FIX, healthIssues, healthBad, healthMsg, systemFault, dropAiRows } from "../lib/healthText.js";
 import { Sheet, Skeleton } from "./ui.jsx";
 import { ask, toast, toastErr } from "./dialog.jsx";
 
@@ -53,7 +53,7 @@ async function loadAll() {
   for (const x of must(gp)) enabled[`${x.kind}|${x.prop_id}`] = x.enabled;
   for (const x of must(yt)) enabled[`yt|${x.channel_id}`] = x.enabled;
   pruneIgnored(must(h), new Set(st.data?.prefs?.conn_ignored || []));
-  return { brands: must(b), clients: must(c), sources: must(s), zalo: must(z), health: must(h), systems: must(sys), enabled, saEmail: g.data?.sa_email || "",
+  return { brands: must(b), clients: must(c), sources: must(s), zalo: must(z), health: dropAiRows(must(h), st.data?.prefs?.ai_off), systems: must(sys), enabled, saEmail: g.data?.sa_email || "",
     sourcesOff: new Set(st.data?.prefs?.sources_off || []), ignored: new Set(st.data?.prefs?.conn_ignored || []), avail: Object.fromEntries(SRC_KINDS.map(([k], i) => [k, lists[i]])) };
 }
 

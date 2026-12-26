@@ -12,6 +12,8 @@ const agoText = (t) => { const m = Math.round((Date.now() - new Date(t)) / 60000
 export const healthMsg = (r) => (r.ok && healthStale(r) ? `Không có tín hiệu mới trong ${agoText(r.updated_at)}. Số của nguồn này có thể đã cũ.` : r.detail?.msg || "Đang lỗi");
 // Dòng lỗi sếp đã bảo bỏ qua (bấm Bỏ qua, hoặc NV ghi "bỏ qua theo sếp"): không tính là lỗi ở mọi nơi. ignored = Set prefs.conn_ignored
 export const healthIgnored = (r, ignored) => healthBad(r) && (ignored?.has(`h:${r.key}`) || /bỏ qua/i.test(r.detail?.msg || ""));
+// Nhân viên AI đã tắt (prefs.ai_off) → dòng "Claude trên máy …" không còn ai cập nhật, lỗi cũ kẹt mãi (Mac báo mất đăng nhập từ 15/12) → không hiện
+export const dropAiRows = (rows, aiOff) => (aiOff ? rows.filter((r) => !r.key.startsWith("claude:")) : rows);
 // Kết nối cần sếp xử lý: dùng chung cho Trang chủ, Kết nối, để số trên Trang chủ khớp danh sách bấm vào. off = Set prefs.sources_off
 const NOT_AN_ISSUE = new Set(["digest", "project-digest", "nudge", "checklist", "meta_watch", "ads_quick", "gbp"]); // gbp: Google Maps đã tắt mặc định 11/11/2026 (sếp báo không dùng được)
 export const healthIssues = (rows, ignored, off) => {
