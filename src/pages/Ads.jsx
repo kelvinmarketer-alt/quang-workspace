@@ -213,7 +213,7 @@ export default function Ads() {
         </Card>
 
         <AdsTodo who={myEmail} diag={diag} onPick={setOpenAcc} />
-        {view === "rank" ? <AdsRank diag={diag} group={group} onPick={setOpenAcc} /> : <Scorecard diag={diag} onWeek={() => setPeriod(makePeriod("7d"))} />}
+        {view === "rank" ? <AdsRank diag={diag} accounts={accounts} group={group} onPick={setOpenAcc} /> : <Scorecard diag={diag} onWeek={() => setPeriod(makePeriod("7d"))} />}
 
         {loading && !data && <Card><div className="text-sm text-slate-400">Đang tải số liệu từ Meta…</div></Card>}
         {data && !data.accounts?.length && <Card><div className="text-sm text-slate-500">Chưa có tài khoản quảng cáo nào. Vào <b>Cài đặt → Quảng cáo — tài khoản Meta & Google</b> để dán token và chọn tài khoản.</div></Card>}

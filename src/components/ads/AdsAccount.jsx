@@ -9,6 +9,7 @@ import { GOALS, judgeGoal } from "../../lib/adsGoals.js";
 import { agoVI, openSettingsSection } from "../../lib/adsTokenHealth.js";
 import { kpiLabel, baselineOf, judge } from "../../lib/adsDiagnose.js";
 import { fmtNum, fmtShort } from "../../lib/format.js";
+import { budgetLeft, budgetText } from "../../lib/adsBudget.js";
 import { loadAccountAds, statusOf } from "../../lib/fbAds.js";
 import { useData } from "../../lib/store.jsx";
 import { dropReportCache } from "../../lib/reports.js";
@@ -212,12 +213,28 @@ export function AdsAnswer({ diag, tot, group, live }) {
   const desc = [bad.slice(0, 2).map((x) => `${x.name}${x.verdict.reason ? `: ${x.verdict.reason}` : ""}`).join(" · "), [good.length && `${good.length} tài khoản trong mốc`, mid.length && `${mid.length} hơi đắt`].filter(Boolean).join(", ")].filter(Boolean).join(" — ");
   return <AnswerCard eyebrow={`Quảng cáo · nhóm ${group === "conv" ? "Chuyển đổi" : "Thương hiệu"}`} title={title} desc={desc} live={live ? "Tự làm mới 5 phút/lần" : null} />;
 }
+// 26/12 (sếp: "tài khoản GG riêng - FB riêng… GG có tag gg, FB có tag fb mới dễ phân biệt")
+const PLATFORM = {
+  google: { tag: "GG", title: "Google Ads", cls: "bg-emerald-50 text-emerald-700" },
+  meta: { tag: "FB", title: "Facebook Ads", cls: "bg-sky-50 text-sky-700" },
+};
+export function PlatformTag({ platform }) {
+  const p = PLATFORM[platform === "google" ? "google" : "meta"];
+  return <span title={p.title} className={`inline-grid h-5 w-7 shrink-0 place-items-center rounded-md align-middle text-[10.5px] font-extrabold ${p.cls}`}>{p.tag}</span>;
+}
+// Tiền còn lại của tài khoản, đỏ = hết, vàng = sắp hết
+function BudgetChip({ a }) {
+  const x = budgetLeft(a);
+  const cls = x.low === "out" ? "bg-rose-50 text-rose-600" : x.low === "soon" ? "bg-amber-50 text-amber-700" : x.kind === "none" || x.kind === "owed" ? "text-slate-400" : "bg-slate-50 text-slate-600";
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11.5px] font-bold tabular-nums ${cls}`}>{budgetText(x, fmtShort, (n) => fmtNum(n, 1, 0))}</span>;
+}
+
 export function AdsTodo({ diag, onPick, who = "" }) {
   const items = [];
   for (const x of diag?.accounts || []) {
-    for (const c of x.cut || []) items.push({ w: (c.spend || 0) + 1e6, id: x.id, t: `${x.name}: giảm/tắt ${c.name}`, s: `${c.results ? vnd(c.cpr) + "/KQ" : "0 kết quả"} · đã tiêu ${vnd(c.spend)}`, tone: "bg-rose-50 text-rose-600" });
-    for (const c of x.scale || []) items.push({ w: c.spend || 0, id: x.id, t: `${x.name}: dồn ngân sách ${c.name}`, s: `${vnd(c.cpr)}/KQ · ${dec(c.results)} kết quả`, tone: "bg-emerald-50 text-emerald-700" });
-    if (["bad", "burn"].includes(x.verdict?.key) && !(x.cut || []).length) items.push({ w: x.spend, id: x.id, t: `${x.name}: xem lại`, s: x.verdict.reason || x.verdict.label, tone: "bg-amber-50 text-amber-700" });
+    for (const c of x.cut || []) items.push({ p: x.platform, w: (c.spend || 0) + 1e6, id: x.id, t: `${x.name}: giảm/tắt ${c.name}`, s: `${c.results ? vnd(c.cpr) + "/KQ" : "0 kết quả"} · đã tiêu ${vnd(c.spend)}`, tone: "bg-rose-50 text-rose-600" });
+    for (const c of x.scale || []) items.push({ p: x.platform, w: c.spend || 0, id: x.id, t: `${x.name}: dồn ngân sách ${c.name}`, s: `${vnd(c.cpr)}/KQ · ${dec(c.results)} kết quả`, tone: "bg-emerald-50 text-emerald-700" });
+    if (["bad", "burn"].includes(x.verdict?.key) && !(x.cut || []).length) items.push({ p: x.platform, w: x.spend, id: x.id, t: `${x.name}: xem lại`, s: x.verdict.reason || x.verdict.label, tone: "bg-amber-50 text-amber-700" });
   }
   const top = items.sort((a, b) => b.w - a.w).slice(0, 3);
   // 11/11: ghi lại để Tổng quan hiện chung trong "Việc của hôm nay" (không phải tải lại số Meta ở Tổng quan)
@@ -230,23 +247,38 @@ export function AdsTodo({ diag, onPick, who = "" }) {
       <div className="grid gap-2 md:grid-cols-3">{top.map((x, i) => (
         <button key={i} type="button" onClick={() => onPick(x.id)} className="flex gap-2.5 rounded-2xl bg-slate-50 p-3 text-left transition hover:bg-slate-100">
           <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[12px] font-extrabold ${x.tone}`}>{i + 1}</span>
-          <span className="min-w-0"><span className="block text-[13px] font-bold text-slate-800">{x.t}</span><span className="block break-words text-[11.5px] leading-snug text-slate-400">{x.s}</span></span>
+          <span className="min-w-0"><span className="block text-[13px] font-bold text-slate-800"><PlatformTag platform={x.p} /> {x.t}</span><span className="block break-words text-[11.5px] leading-snug text-slate-400">{x.s}</span></span>
         </button>))}</div>
     </Card>
   );
 }
-export function AdsRank({ diag, group, onPick }) {
+// Google và Facebook là 2 bảng riêng, mỗi bảng 1 thang đo (giá Google thường gấp nhiều lần Facebook, chung thang thì thanh FB bé tí).
+// Tài khoản không tiêu tiền trong kỳ vẫn liệt kê ở cuối để thấy còn bao nhiêu tiền.
+export function AdsRank({ diag, accounts = [], group, onPick }) {
   if (!diag) return <Leaderboard title="Giá / kết quả theo tài khoản" rows={[]} loading />;
-  const rows = (diag?.accounts || []).filter((x) => x.spend > 0);
   const conv = group === "conv";
   const val = (x) => (conv ? x.cpr : x.brand?.costPer1kReach) || 0;
-  const max = Math.max(...rows.map((x) => Math.max(val(x), conv ? x.baseline?.value || 0 : 0)), 1) * 1.05;
-  const list = rows.map((x) => ({ key: x.id, name: x.name, sub: [x.platform === "google" ? "Google" : "Meta", x.verdict?.label, conv ? `${dec(x.results)} KQ · chi ${fmtShort(x.spend)}` : `${int(x.brand?.reach)} tiếp cận`].filter(Boolean).join(" · "),
-    ...(x.currency && x.currency !== "VND" ? { name: `${x.name} (${x.currency})` } : {}),
-    value: val(x), text: val(x) ? fmtShort(val(x)) : "—", tone: V_TONE[x.verdict?.key] || "a", delta: conv ? x.deltas?.cpr : x.deltas?.cpm, deltaGood: (conv ? x.deltas?.cpr : x.deltas?.cpm) <= 0,
-    mark: conv && x.baseline?.value ? x.baseline.value / max : null, rank: V_RANK[x.verdict?.key] ?? 8 }))
-    .sort((a, b) => b.rank - a.rank || b.value - a.value);
-  return <Leaderboard title={conv ? "Giá / kết quả theo tài khoản" : "Giá / 1.000 người tiếp cận"} hint={conv ? "vạch dọc = mốc giá · xấu nhất lên đầu · bấm để xem chiến dịch" : "bấm để xem chiến dịch"} rows={list} max={max} onPick={(r) => onPick(r.key)} empty="Không tài khoản nào chạy trong kỳ" />;
+  const byId = Object.fromEntries(accounts.map((a) => [a.id, a]));
+  const tables = ["google", "meta"].map((pf) => ({ pf, items: (diag.accounts || []).filter((x) => x.platform === pf) })).filter((t) => t.items.length);
+  if (!tables.length) return <Leaderboard title={conv ? "Giá / kết quả theo tài khoản" : "Giá / 1.000 người tiếp cận"} rows={[]} empty="Không tài khoản nào chạy trong kỳ" />;
+  return (
+    <>
+      {tables.map(({ pf, items }, i) => {
+        const max = Math.max(...items.map((x) => Math.max(val(x), conv ? x.baseline?.value || 0 : 0)), 1) * 1.05;
+        const list = items.map((x) => {
+          const ran = x.spend > 0;
+          return { key: x.id, icon: <PlatformTag platform={x.platform} />, name: byId[x.id]?.currency && byId[x.id].currency !== "VND" ? `${x.name} (${byId[x.id].currency})` : x.name,
+            sub: ran ? [x.verdict?.label, conv ? `${dec(x.results)} KQ · chi ${fmtShort(x.spend)}` : `${int(x.brand?.reach)} tiếp cận`].filter(Boolean).join(" · ") : "Không chạy trong kỳ",
+            value: ran ? val(x) : 0, text: ran && val(x) ? fmtShort(val(x)) : "—", tone: ran ? V_TONE[x.verdict?.key] || "a" : "n",
+            delta: ran ? (conv ? x.deltas?.cpr : x.deltas?.cpm) : null, deltaGood: (conv ? x.deltas?.cpr : x.deltas?.cpm) <= 0,
+            mark: ran && conv && x.baseline?.value ? x.baseline.value / max : null, ran, rank: x.verdict?.key === "thin" ? 0 : V_RANK[x.verdict?.key] ?? 8, // "ít dữ liệu" không phải xấu → xếp sau tài khoản chấm được
+            extra: <BudgetChip a={byId[x.id]} /> };
+        }).sort((a, b) => b.ran - a.ran || b.rank - a.rank || b.value - a.value);
+        return <Leaderboard key={pf} title={`${PLATFORM[pf].title} · ${conv ? "giá / kết quả" : "giá / 1.000 người tiếp cận"}`}
+          hint={i ? null : conv ? "vạch dọc = mốc giá · xấu nhất lên đầu · bấm để xem chiến dịch" : "bấm để xem chiến dịch"} rows={list} max={max} onPick={(r) => onPick(r.key)} />;
+      })}
+    </>
+  );
 }
 
 export function sumGroup(list) {

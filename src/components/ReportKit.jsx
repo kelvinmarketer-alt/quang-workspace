@@ -31,7 +31,7 @@ export function DeltaChip({ d, good }) {
   return <span className={`inline-flex w-14 shrink-0 items-center justify-end gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-bold ${ok ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-600"}`}><I size={11} />{Math.abs(d) >= 999 ? "999+" : Math.round(Math.abs(d))}%</span>;
 }
 
-// rows: [{ key, name, sub, value, text, tone: g|w|b|a|n, delta, deltaGood, icon, mark (0..1 mốc) }]
+// rows: [{ key, name, sub, value, text, tone: g|w|b|a|n, delta, deltaGood, icon, mark (0..1 mốc), extra (cột riêng, vd ngân sách còn) }]
 export function Leaderboard({ title, hint, rows, onPick, empty = "Chưa có số trong kỳ này", loading, max: maxIn }) {
   const max = maxIn || Math.max(...rows.map((r) => r.value || 0), 1);
   return (
@@ -42,7 +42,7 @@ export function Leaderboard({ title, hint, rows, onPick, empty = "Chưa có số
         : (
         <div className="divide-y divide-slate-50">
           {rows.map((r, i) => (
-            <button key={r.key} type="button" onClick={() => onPick?.(r)} className="grid w-full grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-xl px-1.5 py-2 text-left transition hover:bg-slate-50 sm:grid-cols-[22px_minmax(0,1.1fr)_minmax(0,1.6fr)_auto]">
+            <button key={r.key} type="button" onClick={() => onPick?.(r)} className={`grid w-full grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-xl px-1.5 py-2 text-left transition hover:bg-slate-50 ${r.extra ? "sm:grid-cols-[22px_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,170px)_auto]" : "sm:grid-cols-[22px_minmax(0,1.1fr)_minmax(0,1.6fr)_auto]"}`}>
               <span className="text-[12px] font-bold tabular-nums text-slate-400">{i + 1}</span>
               <span className="flex min-w-0 items-center gap-2">
                 {r.icon}
@@ -52,7 +52,8 @@ export function Leaderboard({ title, hint, rows, onPick, empty = "Chưa có số
                 <span className={`bar-x absolute inset-y-0 left-0 rounded-full ${FILL[r.tone] || FILL.a}`} style={{ width: `${Math.max(2, ((r.value || 0) / max) * 100)}%` }} />
                 {r.mark != null && <span title="Mốc" className="absolute -inset-y-1 w-0.5 rounded bg-slate-500/60" style={{ left: `${Math.min(100, r.mark * 100)}%` }} />}
               </span>
-              <span className="flex items-center justify-end gap-2"><span className="text-[13px] font-extrabold tabular-nums text-slate-800">{r.text}</span><DeltaChip d={r.delta} good={r.deltaGood} /></span>
+              {r.extra && <span className="col-span-2 col-start-2 row-start-3 min-w-0 sm:col-span-1 sm:col-start-4 sm:row-start-1 sm:text-right">{r.extra}</span>}
+              <span className="flex items-center justify-end gap-2"><span className={`text-[13px] font-extrabold tabular-nums text-slate-800 ${r.extra ? "min-w-11 text-right" : ""}`}>{r.text}</span><DeltaChip d={r.delta} good={r.deltaGood} /></span>
             </button>
           ))}
         </div>
