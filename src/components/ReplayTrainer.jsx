@@ -3,12 +3,14 @@
 // Coin: nến Binance (tải thêm tự động khi gần hết). Forex: chỉ ~400 nến gần nhất mà cầu nối MT5 gửi lên.
 // Lõi tính toán ở lib/replay.js (có kiểm thử). Vẽ được trong lúc tua (dùng chung hình vẽ của mã).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Play, Pause, StepForward, FastForward, X, Shuffle, Save, Loader2, AlertTriangle, RotateCcw, Crosshair, Trash2 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Play, Pause, StepForward, FastForward, X, Shuffle, Save, Loader2, AlertTriangle, RotateCcw, Crosshair, Trash2, Pencil, ChevronUp, ChevronDown } from "lucide-react";
 import { CandleChart, precisionOf, px } from "./CoinCharts.jsx";
 import { CHART_TF as TF, fetchKlines, ema, atr } from "../lib/ta.js"; // đủ mọi khung biểu đồ: dùng bảng 5 khung của bot thì đang xem 30m / 2H mà bấm Backtest là sập trang
 import * as R from "../lib/replay.js";
 import { fmtNum } from "../lib/format.js";
 import { fxDigits } from "../lib/mt5Source.js";
+import { useShortLand } from "../lib/shortLand.js";
 
 const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* đầy bộ nhớ → bỏ qua */ } } };
 const CTX = 150; // số nến hiện sẵn trước điểm bắt đầu (để có bối cảnh + EMA)
@@ -20,7 +22,7 @@ const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const NONE = [];
 const LIVE = {}; // phiên đang tua theo chế độ (coin/forex) — giữ khi khung biểu đồ được dựng lại (vào/thoát toàn màn hình, đóng/mở lại chế độ tua)
 
-export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, onExit, onSave, saved = NONE, full }) {
+export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, onExit, onSave, saved = NONE, full, immersive = false, toolBar = null }) {
   const key = fx ? "qws_replay_fx" : "qws_replay";
   const tfMs = TF[tf].ms;
   const [s, setS0] = useState(() => { const x = LIVE[key]; return x && x.sym === sym && x.tf === tf ? x : null; }); // phiên đang chạy
@@ -30,6 +32,17 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
   const [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(500);
   const [tk, setTk] = useState({ side: 1, kind: "market", entry: "", sl: "", tp: "" });
   const sRef = useRef(s); sRef.current = s;
+  // Điện thoại đang tua: phủ cả màn hình; phiếu lệnh là tấm kéo từ đáy, công cụ vẽ bật khi cần
+  const [sheet, setSheet] = useState(false), [drawOpen, setDrawOpen] = useState(false);
+  const cover = immersive && !!s;
+  // Xoay ngang: nút chỉ báo / EMA lên hàng đầu (còn trống) để biểu đồ cao thêm; cầm dọc thì nằm dưới biểu đồ
+  const land = useShortLand();
+  const [toolsEl, setToolsEl] = useState(null);
+  useEffect(() => {
+    if (!cover) return undefined;
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [cover]);
   const [resume, setResume] = useState(() => { const r = ls.get(`${key}_cur`, null); return r && r.sym === sym && r.tf === tf && r.all?.length ? r : null; });
 
   // Lưu phiên dở trên máy (đổi tab / tải lại trang vẫn tiếp tục được)
@@ -141,7 +154,7 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
     const r = R.placeOrder(s, { kind: tk.kind, side: tk.side, entry: num(tk.entry), sl: num(tk.sl), tp: num(tk.tp) });
     if (r.err) { setErr(r.err); return; }
     setErr(""); setMsg(tk.kind === "market" ? `Đã vào lệnh ${tk.side === 1 ? "Mua" : "Bán"} ở ${px(r.s.pos.entry)}` : `Đã đặt lệnh chờ ${tk.side === 1 ? "Mua" : "Bán"} ở ${px(r.s.pending.entry)}`);
-    setS(r.s); setTk((t) => ({ ...t, entry: "", sl: "", tp: "" })); // phiếu trống cho lệnh sau (giá đã khác)
+    setS(r.s); setSheet(false); setTk((t) => ({ ...t, entry: "", sl: "", tp: "" })); // phiếu trống cho lệnh sau (giá đã khác)
   };
   const save = () => { if (!s || !onSave) return; onSave(R.summary(s)); setMsg("Đã lưu phiên lên cloud"); }; // 02/12: tài khoản phụ không lưu được → ẩn nút, không báo "đã lưu" giả
   const end = () => { setPlaying(false); ls.set(`${key}_cur`, null); setResume(null); setS(null); setMsg(""); setErr(""); };
@@ -174,37 +187,28 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
 
   // ---- Đang tua ----
   const pend = s.pending, pos = s.pos, atEnd = s.idx >= s.all.length - 1;
-  return (
-    <div className={full ? "mt-2 flex flex-col lg:min-h-0 lg:flex-1" : "mt-2"}>
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-2 py-1.5">
-        <span className="text-[11.5px] font-extrabold text-indigo-700">TUA LẠI</span>
-        <span className="font-mono text-[11.5px] font-bold tabular-nums text-slate-600">{day(cur.time)}</span>
-        <span className="text-[11px] text-slate-400">· nến {s.idx - s.start}</span>
-        <div className="ml-auto flex flex-wrap items-center gap-1">
+  const playback = (<>
           <button onClick={() => { setPlaying(false); next(1); }} disabled={atEnd && fx} title="Nến tiếp (phím →)" className={`${btn} bg-white text-slate-700 shadow-sm`}><StepForward size={14} /> Nến tiếp</button>
           <button onClick={() => { setPlaying(false); next(10); }} disabled={atEnd && fx} title="Tua 10 nến (dừng khi có lệnh đóng)" className={`${btn} bg-white text-slate-700 shadow-sm`}><FastForward size={14} /> 10</button>
           <button onClick={() => setPlaying((p) => !p)} disabled={atEnd && fx} title="Tự chạy / dừng (Space)" className={`${btn} ${playing ? "bg-amber-500 text-white" : "bg-indigo-600 text-white"}`}>{playing ? <Pause size={14} /> : <Play size={14} />}{playing ? "Dừng" : "Chạy"}</button>
-          <div className="flex rounded-lg bg-white p-0.5 shadow-sm">{SPEEDS.map(([ms, l]) => <button key={ms} onClick={() => setSpeed(ms)} aria-pressed={speed === ms} className={`rounded-md px-1.5 py-1 text-[11px] font-extrabold ${speed === ms ? "bg-indigo-100 text-indigo-700" : "text-slate-500"}`}>{l}</button>)}</div>
+  </>);
+  const speeds = (
+    <div className="flex rounded-lg bg-white p-0.5 shadow-sm">{SPEEDS.map(([ms, l]) => <button key={ms} onClick={() => setSpeed(ms)} aria-pressed={speed === ms} className={`rounded-md px-1.5 py-1 text-[11px] font-extrabold ${speed === ms ? "bg-indigo-100 text-indigo-700" : "text-slate-500"}`}>{l}</button>)}</div>
+  );
+  // Điện thoại: 1 nút bấm để đổi tốc độ (4 nút không vừa máy 360px)
+  const si = Math.max(0, SPEEDS.findIndex(([ms]) => ms === speed));
+  const speedOne = <button type="button" onClick={() => setSpeed(SPEEDS[(si + 1) % SPEEDS.length][0])} aria-label={`Tốc độ tua ${SPEEDS[si][1]}, bấm để đổi`} className={`${btn} bg-slate-100 text-indigo-700`}>{SPEEDS[si][1]}</button>;
+  const exits = (<>
           {onSave && <button onClick={save} disabled={!s.trades.length} title="Lưu kết quả phiên lên cloud" className={`${btn} bg-white text-slate-700 shadow-sm`}><Save size={14} /></button>}
           <button onClick={end} title="Kết thúc phiên (chọn ngày khác)" className={`${btn} bg-white text-slate-500 shadow-sm hover:text-rose-600`}><RotateCcw size={14} /></button>
           <button onClick={() => { setPlaying(false); onExit(); }} title="Thoát chế độ tua (phiên dở vẫn được giữ trên máy)" className={`${btn} bg-white text-slate-500 shadow-sm`}><X size={14} /></button>
-        </div>
-      </div>
-
-      <div className={full ? "mt-2 grid gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_300px]" : "mt-2 grid gap-2 lg:grid-cols-[1fr_300px]"}>
-        <div className={full ? "relative lg:flex lg:min-h-0 lg:flex-col" : "relative"}>
-          <CandleChart onEma={onEma} candles={vis} e20={ema2[0]} e50={ema2[1]} events={NONE} marks={marks} lines={lines} precision={prec} fitKey={`rp-${s.id}`} tags={tags} draw={draw} follow
-            className={full ? "h-[calc(100dvh-330px)] min-h-[300px] w-full lg:h-full lg:min-h-[300px]" : "h-[380px] w-full sm:h-[520px] land:h-[calc(100dvh-64px)]"} wrapClass={full ? "relative w-full lg:min-h-0 lg:flex-1" : undefined} />
-          {msg && <div role="status" className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-lg bg-slate-900/85 px-2.5 py-1 text-[11.5px] font-bold text-white shadow">{msg}</div>}
-        </div>
-
-        {/* Phiếu lệnh + kết quả */}
-        <div className="space-y-2 lg:overflow-y-auto">
+  </>);
+  const ticket = (
           <div className="rounded-xl border border-slate-200 p-2.5">
-            <div className="flex items-baseline justify-between">
+            {!cover && <div className="flex items-baseline justify-between">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Số dư</span>
               <span className="font-mono text-[15px] font-extrabold tabular-nums text-slate-800">{fmtNum(s.balance, 2, 2)}$</span>
-            </div>
+            </div>}
             {pos ? (
               <div className="mt-2 rounded-lg bg-violet-50 p-2 text-[12px]">
                 <div className="flex items-center justify-between font-bold"><span className={pos.side === 1 ? "text-emerald-700" : "text-rose-700"}>{pos.side === 1 ? "MUA" : "BÁN"} {px(pos.entry)}</span><span className={op.pnl >= 0 ? "text-emerald-700" : "text-rose-700"}>{sR(op.r)} · {usd(op.pnl)}</span></div>
@@ -220,10 +224,10 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
               </div>
             ) : (
               <div className="mt-2 space-y-1.5">
-                <div className="grid grid-cols-2 gap-1">
+                {!cover && <div className="grid grid-cols-2 gap-1">
                   <button onClick={() => prefill(1)} className={`${btn} ${tk.side === 1 ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700"}`}>Mua</button>
                   <button onClick={() => prefill(-1)} className={`${btn} ${tk.side === -1 ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-700"}`}>Bán</button>
-                </div>
+                </div>}
                 <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11.5px] font-bold">
                   {[["market", "Khớp ngay"], ["limit", "Lệnh chờ"]].map(([k, l]) => <button key={k} onClick={() => setTk({ ...tk, kind: k, entry: k === "limit" && !tk.entry && cur ? String(cur.close) : tk.entry })} className={`flex-1 rounded-md py-1 ${tk.kind === k ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{l}</button>)}
                 </div>
@@ -242,7 +246,8 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
             )}
             {err && <div className="mt-1.5 rounded-lg bg-rose-50 px-2 py-1 text-[11.5px] font-semibold text-rose-600">{err}</div>}
           </div>
-
+  );
+  const results = (
           <div className="rounded-xl border border-slate-200 p-2.5">
             <div className="grid grid-cols-3 gap-1.5 text-center">
               {[["Lệnh", st.n], ["Thắng", `${fmtNum(st.winRate, 0)}%`], ["Tổng R", sR(st.sumR, 1)], ["Lãi/lỗ", `${st.pnlPct >= 0 ? "+" : ""}${fmtNum(st.pnlPct, 1, 1)}%`], ["Hệ số LN", st.n ? (isFinite(st.pf) ? fmtNum(st.pf, 2, 2) : "∞") : "—"], ["Sụt vốn", `${fmtNum(st.maxDD, 1, 1)}%`]].map(([l, v]) => (
@@ -262,6 +267,79 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
               </ul>
             )}
           </div>
+  );
+  const chart = (cls, wrap, pan, bar = null) => (
+    <CandleChart onEma={onEma} candles={vis} e20={ema2[0]} e50={ema2[1]} events={NONE} marks={marks} lines={lines} precision={prec} fitKey={`rp-${s.id}`} tags={tags} draw={draw} follow panDefault={pan} className={cls} wrapClass={wrap} toolsEl={bar} />
+  );
+  const toast = msg && <div role="status" className="pointer-events-none absolute left-1/2 top-2 z-20 w-max max-w-[92%] -translate-x-1/2 rounded-lg bg-slate-900/85 px-2.5 py-1 text-center text-[11.5px] font-bold text-white shadow">{msg}</div>;
+
+  // ---- Điện thoại (dọc và xoay ngang): biểu đồ trọn màn, Nến tiếp và Mua/Bán ghim ở đáy ----
+  if (immersive) {
+    const big = "flex min-h-[44px] flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[13.5px] font-extrabold";
+    const openBtn = (label, cls) => <button type="button" onClick={() => setSheet((v) => !v)} aria-expanded={sheet} className={`${big} ${cls}`}>{label}{sheet ? <ChevronDown size={15} /> : <ChevronUp size={15} />}</button>;
+    return createPortal(
+      <div role="dialog" aria-label="Xem lại nến" className="card chart-full fixed inset-0 z-[90] flex min-w-0 flex-col !rounded-none pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] pt-[max(6px,env(safe-area-inset-top))]">
+        <div className="flex items-center gap-1 px-2 pb-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5">
+            <span className="whitespace-nowrap text-[13.5px] font-extrabold text-slate-800">{sym} · {TF[tf].label}</span>
+            <span className="whitespace-nowrap font-mono text-[11px] font-bold tabular-nums text-indigo-600">{day(cur.time)}</span>
+          </div>
+          {land && <span ref={setToolsEl} className="flex shrink-0 items-center" />}
+          {toolBar && <button type="button" onClick={() => setDrawOpen((v) => !v)} aria-pressed={drawOpen} aria-label="Công cụ vẽ" title="Công cụ vẽ" className={`${btn} ${drawOpen ? "bg-indigo-600 text-white" : "bg-white text-slate-600 shadow-sm"}`}><Pencil size={14} /></button>}
+          {exits}
+        </div>
+        {drawOpen && toolBar && <div className="px-2 pb-1">{toolBar}</div>}
+        <div className="flex min-h-0 flex-1 flex-col land:flex-row">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col px-1">
+          {chart("min-h-0 w-full flex-1", "relative flex min-h-0 w-full flex-1 flex-col", true, land ? toolsEl : null)}
+          {toast}
+        </div>
+        {/* phiếu nằm dưới biểu đồ (không đè) để vẫn thấy giá hiện tại và mức cắt lỗ / chốt lời */}
+        {sheet && <div className="max-h-[52%] shrink-0 space-y-2 overflow-y-auto overscroll-contain border-t border-slate-200 p-2 land:max-h-none land:w-[290px] land:border-l land:border-t-0">{ticket}{st.n > 0 && results}</div>}
+        </div>
+        <div className="flex flex-col gap-1.5 border-t border-slate-200 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 land:flex-row land:items-center">
+          <div className="flex items-center gap-1 [&>button]:min-h-[40px] [&>button]:flex-1 [&>button]:whitespace-nowrap land:[&>button]:flex-none [&_svg]:shrink-0">{playback}{speedOne}</div>
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {pos ? (<>
+              {openBtn(<span className="truncate">{pos.side === 1 ? "MUA" : "BÁN"} · {sR(op.r)} · {usd(op.pnl)}</span>, op.pnl >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}
+              <button type="button" onClick={() => { setS(R.closeNow(s)); setSheet(false); }} className={`${big} !flex-none bg-slate-800 !px-4 text-white`}>Đóng lệnh</button>
+            </>) : pend ? (<>
+              {openBtn(<span className="truncate">Chờ {pend.side === 1 ? "MUA" : "BÁN"} {px(pend.entry)}</span>, "bg-amber-50 text-amber-800")}
+              <button type="button" onClick={() => setS(R.cancelPending(s))} className={`${big} !flex-none border border-amber-300 !px-4 text-amber-800`}>Huỷ</button>
+            </>) : (<>
+              <button type="button" onClick={() => { prefill(1); setSheet(true); }} aria-pressed={sheet && tk.side === 1} className={`${big} bg-emerald-600 text-white ${sheet && tk.side !== 1 ? "opacity-40" : ""}`}>Mua</button>
+              <button type="button" onClick={() => { prefill(-1); setSheet(true); }} aria-pressed={sheet && tk.side === -1} className={`${big} bg-rose-600 text-white ${sheet && tk.side !== -1 ? "opacity-40" : ""}`}>Bán</button>
+              {openBtn(<span className="font-mono tabular-nums">{fmtNum(s.balance, 0, 0)}$</span>, "!flex-none bg-slate-100 !px-3 text-slate-700")}
+            </>)}
+          </div>
+        </div>
+      </div>,
+      document.body);
+  }
+
+  return (
+    <div className={full ? "mt-2 flex flex-col lg:min-h-0 lg:flex-1" : "mt-2"}>
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/60 px-2 py-1.5">
+        <span className="text-[11.5px] font-extrabold text-indigo-700">TUA LẠI</span>
+        <span className="font-mono text-[11.5px] font-bold tabular-nums text-slate-600">{day(cur.time)}</span>
+        <span className="text-[11px] text-slate-400">· nến {s.idx - s.start}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {playback}
+          {speeds}
+          {exits}
+        </div>
+      </div>
+
+      <div className={full ? "mt-2 grid gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_300px]" : "mt-2 grid gap-2 lg:grid-cols-[1fr_300px]"}>
+        <div className={full ? "relative lg:flex lg:min-h-0 lg:flex-col" : "relative"}>
+          {chart(full ? "h-[calc(100dvh-330px)] min-h-[300px] w-full lg:h-full lg:min-h-[300px]" : "h-[380px] w-full sm:h-[520px]", full ? "relative w-full lg:min-h-0 lg:flex-1" : undefined, undefined)}
+          {toast}
+        </div>
+
+        {/* Phiếu lệnh + kết quả */}
+        <div className="space-y-2 lg:overflow-y-auto">
+          {ticket}
+          {results}
         </div>
       </div>
     </div>

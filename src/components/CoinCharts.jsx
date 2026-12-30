@@ -671,14 +671,15 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
 
   // Nút của biểu đồ không bao giờ đè lên nến: nằm trên thanh của trang (toolsEl), không có thanh thì ở hàng ngay dưới biểu đồ
   const inBar = !!toolsEl;
-  const slimBar = lean && inBar && phone; // điện thoại, trang Thị trường: EMA + căn lại nằm trong nút "⋯" của trang
+  const slimBar = lean && inBar; // trang Thị trường khi thanh hẹp (điện thoại, cửa sổ dưới ~1400px): EMA + căn lại nằm trong nút "⋯" của trang
   const wide = inBar ? "hidden min-[1900px]:inline" : "hidden sm:inline";
   const tools = (
     <div className={inBar ? "flex items-center gap-1" : resizeKey || footer ? "flex shrink-0 items-center gap-1" : "flex items-center justify-end gap-1 pt-1 max-sm:px-3"}>
-      <button type="button" onClick={togglePan} disabled={panDefault} aria-pressed={pan} title={pan ? "Đang kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc (không cuộn trang). Bấm để tắt" : "Bật kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc như TradingView (đang tắt: vuốt dọc = cuộn trang)"} aria-label="Cuộn hay kéo tự do trên biểu đồ"
+      {/* đang phủ màn hình thì luôn kéo tự do → không bày nút bấm không tác dụng */}
+      {!panDefault && <button type="button" onClick={togglePan} aria-pressed={pan} title={pan ? "Đang kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc (không cuộn trang). Bấm để tắt" : "Bật kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc như TradingView (đang tắt: vuốt dọc = cuộn trang)"} aria-label="Cuộn hay kéo tự do trên biểu đồ"
         className={`flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-bold shadow-sm sm:hidden ${pan ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 bg-white/90 text-slate-500"}`}>
         <Hand size={12} />{!slimBar && (pan ? "Kéo" : "Cuộn")}
-      </button>
+      </button>}
       {onEma && !slimBar && (
         <button type="button" onClick={onEma} aria-pressed={!emaOff(tags)} title={emaOff(tags) ? "Đang ẩn 2 đường trung bình (EMA 20/50). Bấm để hiện" : "Bấm để ẩn 2 đường trung bình (EMA 20/50)"} aria-label="Ẩn hiện đường EMA"
           className={`flex items-center gap-1 rounded-md border px-1.5 py-1 text-[10.5px] font-bold shadow-sm ${emaOff(tags) ? "border-dashed border-slate-300 bg-white/90 text-slate-400 line-through" : "border-slate-200 bg-white/90 text-slate-600 hover:text-indigo-600"}`}>
