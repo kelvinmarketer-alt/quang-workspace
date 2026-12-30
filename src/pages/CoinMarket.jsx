@@ -2,7 +2,7 @@ import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, Refres
 import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
 import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, FIRST_BARS, keepHistory, htfContext, symbolExists } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
-import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow, useOlderHistory } from "../components/CoinCharts.jsx";
+import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow, useOlderHistory, usePhone } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
@@ -312,6 +312,12 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });  
+  // Máy tính: công cụ vẽ thành cột dọc bên trái, 3 nút của biểu đồ lên thanh trên (30/12, gọn kiểu TradingView)
+  const phone = usePhone();
+  const sideDraw = isOwner && !phone && !replay && !multi && !err;
+  const [toolsEl, setToolsEl] = useState(null);
+  const drawBar = (vertical) => <DrawBar vertical={vertical} tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={drawingsOf(sym)} onChange={(list) => saveDrawings(sym, list)} sym={sym} onUndo={() => undoDraw(sym)} canUndo={undoN >= 0 && !!undoRef.current[sym]?.length} scale={drawScale} />;
+  const btnText = embedded && !full ? "hidden 2xl:inline" : "hidden sm:inline";
   const drawFor = (c) => (isOwner ? { items: drawingsOf(c.sym), tool, setTool, sel: selDraw, setSel: setSelDraw, hidden: drawHidden, tf: c.tf, onChange: (list) => saveDrawings(c.sym, list), onAlert: (at, now) => addAlertAt(c.sym, at, now) } : undefined);
 
   // Gõ mã mới → kiểm tra có cặp X/USDT trên sàn đang chọn (không có → thử sàn kia) rồi mới chuyển + thêm vào danh sách theo dõi
@@ -521,7 +527,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         {/* Biểu đồ */}
         <FullPortal on={full}>
         <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : `!p-3 min-w-0 ${embedded ? "" : multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
-          <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 {full ? <SymPicker sym={sym} watch={watch} fx={fx} onPick={setSym} onSearch={pickSym} busy={qBusy} err={qErr} />
@@ -533,7 +539,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
                 {!fx && usedMkt !== mkt && <span className="text-[10.5px] font-semibold text-amber-600">chỉ có trên {MARKETS[usedMkt].label}</span>}
               </div>
               <div className="flex items-baseline gap-2">
-                <span className={`text-2xl font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
+                <span className={`${embedded ? "text-2xl sm:text-xl sm:leading-tight" : "text-2xl"} font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
                 {tick?.sym === sym && <span className={`text-[13px] font-bold ${tick.chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{sPct(tick.chg)} <span className="font-semibold text-slate-400">{fx ? "hôm nay" : "24h"}</span></span>}
               </div>
             </div>
@@ -541,20 +547,21 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               <LayoutPicker n={grid.n} setN={setLayout} />
               {!multi && (<>
                 <TfPicker tf={tf} setTf={setTf} fx={fx} />
+                {!replay && <span ref={setToolsEl} className="hidden items-center sm:flex" />}
                 <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại giá" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
               </>)}
               {full && isOwner && <AlertPop store={alertStore} pair={pairOf(sym)} market={usedMkt} price={price} fx={fx} />}
               <button onClick={() => setReplay((r) => !r)} aria-pressed={replay} title={replay ? "Thoát backtest, về biểu đồ thường" : "Backtest: tua lại nến tự trade, hoặc chạy luật tự động"}
                 className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${replay ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-                <Rewind size={14} /><span className="hidden sm:inline">Backtest</span>
+                <Rewind size={14} /><span className={btnText}>Backtest</span>
               </button>
               <button onClick={full ? exitFull : enterFull} title={full ? "Thoát toàn màn hình (Esc)" : "Biểu đồ toàn màn hình"} aria-label={full ? "Thoát toàn màn hình" : "Biểu đồ toàn màn hình"}
                 className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${full ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-                {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}<span className={full ? "" : "hidden sm:inline"}>{full ? "Thoát" : "Toàn màn hình"}</span>
+                {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}<span className={full ? "" : btnText}>{full ? "Thoát" : "Toàn màn hình"}</span>
               </button>
             </div>
           </div>
-          {isOwner && <div className="mt-2"><DrawBar tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={drawingsOf(sym)} onChange={(list) => saveDrawings(sym, list)} sym={sym} onUndo={() => undoDraw(sym)} canUndo={undoN >= 0 && !!undoRef.current[sym]?.length} scale={drawScale} /></div>}
+          {isOwner && !sideDraw && <div className="mt-2">{drawBar(false)}</div>}
           {replay && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <div role="tablist" className="flex rounded-lg bg-slate-100 p-0.5">
@@ -582,7 +589,12 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
           ) : (
             <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
-              <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} />
+              <div className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : "flex gap-1.5"}>
+                {sideDraw && drawBar(true)}
+                <div className={full ? "flex min-w-0 flex-1 flex-col sm:min-h-0" : "min-w-0 flex-1"}>
+                <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : embedded ? "h-[min(62dvh,520px)] w-full sm:h-[calc(100dvh-215px)] sm:min-h-[440px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsOut toolsEl={toolsEl} />
+                </div>
+              </div>
               <LayerFold legend={<>
                   {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
                   {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}

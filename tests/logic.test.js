@@ -91,11 +91,19 @@ describe("nhãn biểu đồ Coin (05/11)", async () => {
     expect(modeOf({ poc: "off" }, "poc", true)).toBe("off");
     expect(buildLines({ levels, tags: all, compact: true }).every((l) => l.axis === false)).toBe(true);
   });
+  it("chữ trên mũi tên (Tiếp diễn / Đảo chiều) mặc định ẩn; máy cũ ẩn 1 lần rồi theo người dùng", () => {
+    localStorage.clear();
+    localStorage.setItem("qws_mkt_tags", JSON.stringify({ smc: "full", poc: "full" }));
+    expect(loadTags().smc).toBe("line");
+    localStorage.setItem("qws_mkt_tags", JSON.stringify({ smc: "full", poc: "full" })); // người dùng bật lại
+    expect(loadTags().smc).toBe("full");
+    localStorage.clear();
+  });
   it("máy đã tắt nhóm cũ → chuyển đúng sang từng nhãn", () => {
     localStorage.removeItem("qws_mkt_tags");
     localStorage.setItem("qws_mkt_layers", JSON.stringify({ ema: false, levels: true }));
     const t = loadTags();
-    expect([t.ema20, t.ema50, t.protH, t.poc, t.smc]).toEqual(["off", "off", "full", "full", "full"]);
+    expect([t.ema20, t.ema50, t.protH, t.poc, t.smc]).toEqual(["off", "off", "full", "full", "line"]);
     localStorage.removeItem("qws_mkt_layers");
   });
 });
