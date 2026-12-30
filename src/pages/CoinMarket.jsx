@@ -733,8 +733,15 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               <ChartGrid fit={slim} full={full} extraFor={isOwner ? (c, t) => { const e = fx && eaOn ? eaOverlay(eaData, c, TF[t].ms / 1000) : null; return { marks: e?.marks || NONE, lines: [...(e?.lines || []), ...alertLines(c)] }; } : undefined} onEma={() => toggleEma(setTags)} grid={grid} setGrid={setGrid} mkt={fx ? "mt5" : mkt} watch={watch} tags={tags} active={active} aiFor={aiFor} drawFor={drawFor} onActive={onActiveCell} flowOn={flowOn} />
               </div>
               </div>
-              <TagBar tags={tags} setTags={setTags} compact={grid.n >= 4 && !grid.labels} extra={<GridOptions grid={grid} setGrid={applyPreset} sym={sym} tf={tf} forex={fx} />} />
-              {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} grid={grid.n >= 4} />}
+              {(() => {
+                const small = phone || land; // điện thoại: gộp vào 1 nút như biểu đồ 1 ô, nút chọn lưới nằm trên cùng
+                const layout = <GridOptions grid={grid} setGrid={applyPreset} sym={sym} tf={tf} forex={fx} />;
+                const rows = (<>
+                  <TagBar tags={tags} setTags={setTags} compact={grid.n >= 4 && !grid.labels} extra={small ? null : layout} />
+                  {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} grid={grid.n >= 4} />}
+                </>);
+                return small ? <LayerFold legend={layout}>{rows}</LayerFold> : rows;
+              })()}
             </div>
           ) : err ? (
             <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-rose-50 px-3 py-6 text-sm font-semibold text-rose-600"><AlertTriangle size={16} className="shrink-0" /> <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{err}</span>

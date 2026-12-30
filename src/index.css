@@ -709,3 +709,22 @@ html.theme-dark:not([data-skin="neon"]) .to-slate-900 { --tw-gradient-to: var(--
 .theme-dark .place-map .leaflet-control-attribution a { color: #93c5fd; }
 .place-map .leaflet-control-attribution { font-size: 10px; }
 .theme-dark .place-map .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9); }
+
+/* Tấm "Lớp trên biểu đồ" trên điện thoại: nút xếp 2 cột, đủ to để bấm (30/12) */
+.layer-sheet .lop-hang { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; font-size: 12.5px; }
+.layer-sheet .lop-hang > .lop-nhan, .layer-sheet .lop-hang > span:not(.lop-gach) { grid-column: 1 / -1; }
+.layer-sheet .lop-hang > .lop-gach, .layer-sheet .lop-hang > .lop-meo { display: none; }
+.layer-sheet .lop-hang > button { min-height: 36px; justify-content: flex-start; text-align: left; padding-inline: 10px; border-width: 1px; }
+/* đang bật = viền + nền xanh ngọc; đang tắt = chữ mờ, KHÔNG gạch ngang (cả tấm gạch ngang trông như bị khoá) */
+.layer-sheet .lop-hang > button[data-bat="true"] { border-color: rgba(20,184,166,.75); background: rgba(20,184,166,.14); }
+.layer-sheet .lop-hang > button[data-bat="false"] { text-decoration: none; border-style: solid; }
+/* xoay ngang: màn thấp → 4 cột cho khỏi phải cuộn */
+@media (orientation: landscape) and (max-height: 500px) {
+  .layer-sheet .lop-hang { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; gap: 5px; }
+  .layer-sheet .lop-hang > button { min-height: 34px; }
+}
+/* máy nhỏ (≤380px): chữ gọn hơn để nút không rớt 2 dòng */
+@media (max-width: 380px) {
+  .layer-sheet .lop-hang { font-size: 11.5px; }
+  .layer-sheet .lop-hang > button { padding-inline: 7px; white-space: nowrap; }
+}

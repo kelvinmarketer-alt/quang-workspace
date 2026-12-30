@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { BookOpen, X } from "lucide-react";
 import InfoTip from "./InfoTip.jsx";
 import { GLOSSARY } from "../lib/glossary.js";
@@ -25,8 +26,8 @@ export function GlossaryButton({ keys, label = "Giải thích ký hiệu", class
   const list = (keys || Object.keys(GLOSSARY)).filter((k) => GLOSSARY[k]);
   return (<>
     <button type="button" onClick={() => setOpen(true)} className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-bold text-indigo-500 hover:bg-indigo-50 ${className}`}><BookOpen size={11} />{label}</button>
-    {open && (
-      <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-900/40 p-3 sm:items-center" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+    {open && createPortal((
+      <div className="fixed inset-0 z-[110] flex items-end justify-center bg-slate-900/40 p-3 sm:items-center" onPointerDown={(e) => e.target === e.currentTarget && setOpen(false)}>
         <div role="dialog" aria-label="Từ điển ký hiệu" className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl">
           <div className="mb-2 flex items-center gap-2"><BookOpen size={16} className="text-indigo-500" /><b className="text-[15px] text-slate-800">Từ điển ký hiệu</b><button onClick={() => setOpen(false)} aria-label="Đóng" className="ml-auto rounded-md p-1 text-slate-400 hover:bg-slate-100"><X size={16} /></button></div>
           <div className="divide-y divide-slate-100">{list.map((k) => { const g = GLOSSARY[k]; return (
@@ -34,6 +35,6 @@ export function GlossaryButton({ keys, label = "Giải thích ký hiệu", class
           ); })}</div>
         </div>
       </div>
-    )}
+    ), document.body)}
   </>);
 }

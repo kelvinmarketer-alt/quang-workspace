@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers, PriceScaleMode } from "lightweight-charts";
-import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal, Magnet, ChevronsRight, Bell, X } from "lucide-react";
+import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, ChevronDown, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal, Magnet, ChevronsRight, Bell, X } from "lucide-react";
 import { DrawLayer, makeScale, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, getMagnet, setMagnet, MAGNETS, TOOLS, TOOL_GROUPS, HINT, COLORS, DASHES, NO_LINE, WIDTHS, MAX_PER_COIN } from "../lib/chartDraw.js";
 import { DrawIcon } from "./DrawIcons.jsx";
 import DrawFloatBar, { DashIcon } from "./DrawFloatBar.jsx";
@@ -84,12 +84,12 @@ export function TagBar({ tags, setTags, compact, extra }) {
   const upd = (fn) => setTags((t) => { const n = fn(t); saveTags(n); return n; }); // bấm nhanh 2 lần vẫn đúng
   const all = (m) => upd(() => Object.fromEntries(TAGS.map(([k]) => [k, m])));
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] font-semibold text-slate-400">
-      <span className="mr-0.5 font-bold text-slate-500">Hiện:</span>
+    <div className="lop-hang mt-1.5 flex flex-wrap items-center gap-1 text-[10.5px] font-semibold text-slate-400">
+      <span className="lop-nhan mr-0.5 font-bold text-slate-500">Hiện:</span>
       {TAGS.map(([k, label, color]) => {
         const m = modeOf(tags, k, compact);
         return (
-          <button key={k} onClick={() => upd((t) => ({ ...t, [k]: (k === "smc" ? NEXT_SMC : NEXT)[t[k] || "full"] }))} title={`${label}: ${MODE_TIP[m]}${compact && tags[k] === "full" ? " (ô nhỏ tự ẩn nhãn — bật “Nhãn trục” để hiện)" : ""}. Bấm để đổi.`} aria-label={`${label}: ${MODE_TIP[m]}`}
+          <button key={k} data-bat={m !== "off"} onClick={() => upd((t) => ({ ...t, [k]: (k === "smc" ? NEXT_SMC : NEXT)[t[k] || "full"] }))} title={`${label}: ${MODE_TIP[m]}${compact && tags[k] === "full" ? " (ô nhỏ tự ẩn nhãn — bật “Nhãn trục” để hiện)" : ""}. Bấm để đổi.`} aria-label={`${label}: ${MODE_TIP[m]}`}
             className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 transition ${m === "off" ? "border-dashed border-slate-200 text-slate-300 line-through" : m === "line" ? "border-slate-200 bg-white text-slate-500" : "border-slate-300 bg-white text-slate-700"}`}>
             <span style={{ color: m === "off" ? undefined : color }}>{k === "smc" ? "▲" : "━"}</span>{label}{m === "full" && <Tag size={9} className="text-slate-400" />}
           </button>
@@ -99,7 +99,7 @@ export function TagBar({ tags, setTags, compact, extra }) {
       <button onClick={() => all("line")} className="rounded-md px-1.5 py-0.5 text-indigo-500 hover:bg-indigo-50">Ẩn nhãn</button>
       <GlossaryButton keys={["ema20", "ema50", "smc", "protH", "protL", "kvUp", "kvDn", "poc", "ai", "tf"]} label="Giải thích" />
       {extra}
-      <span className="ml-auto hidden sm:inline">bấm nút: <Tag size={9} className="inline" /> có nhãn → chỉ đường → ẩn · giờ VN</span>
+      <span className="lop-meo ml-auto hidden sm:inline">bấm nút: <Tag size={9} className="inline" /> có nhãn → chỉ đường → ẩn · giờ VN</span>
     </div>
   );
 }
@@ -109,6 +109,33 @@ export function TagBar({ tags, setTags, compact, extra }) {
 export function LayerFold({ children, legend, k = "qws_mkt_layers" }) {
   const [open, setOpen] = useState(() => ls.get(k, false) === true);
   const flip = () => setOpen((o) => { ls.set(k, !o); return !o; });
+  // Điện thoại (30/12 sếp: "quá rối, gộp thành 1 nút, mặc định ẩn"): chỉ còn 1 nút, bấm mới hiện tấm chọn — không nhớ trạng thái mở
+  const narrow = usePhone(), land = useShortLand(), small = narrow || land;
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const esc = (e) => { if (e.key === "Escape") setSheet(false); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [sheet]);
+  if (small) return (
+    <div className="mt-1.5">
+      <button type="button" onClick={() => setSheet((v) => !v)} aria-haspopup="dialog" aria-expanded={sheet} className="flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-[12.5px] font-bold text-slate-600">
+        <SlidersHorizontal size={14} /> Lớp trên biểu đồ <ChevronDown size={14} className="text-slate-400" />
+      </button>
+      {sheet && createPortal(<>
+        <div className="fixed inset-0 z-[94] bg-slate-900/40" onPointerDown={() => setSheet(false)} aria-hidden="true" />
+        <div role="dialog" aria-label="Lớp trên biểu đồ" className="layer-sheet pop-solid fixed inset-x-2 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[95] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl land:max-h-[calc(100dvh-16px)]">
+          <div className="flex items-center justify-between">
+            <span className="text-[13.5px] font-extrabold text-slate-800">Lớp trên biểu đồ</span>
+            <button type="button" onClick={() => setSheet(false)} aria-label="Đóng" className="grid h-9 w-9 place-items-center rounded-lg text-slate-500"><X size={18} /></button>
+          </div>
+          {legend && <div className="lop-hang text-[11.5px] font-semibold text-slate-400">{legend}</div>}
+          {children}
+        </div>
+      </>, document.body)}
+    </div>
+  );
   return (
     <div className="mt-1.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-400">
@@ -135,16 +162,16 @@ export const loadFlows = () => { cleanOnce(); return { delta: false, cvd: false,
 export function FlowBar({ on, setOn, fut, w, grid }) {
   const flip = (k) => setOn((o) => { const n = { ...o, [k]: !o[k] }; ls.set("qws_mkt_flow", n); return n; });
   return (
-    <div className="mt-1 flex flex-wrap items-center gap-1 text-[10.5px] font-semibold text-slate-400">
-      <span className="mr-0.5 font-bold text-slate-500">Dòng tiền lớn:</span>
+    <div className="lop-hang mt-1 flex flex-wrap items-center gap-1 text-[10.5px] font-semibold text-slate-400">
+      <span className="lop-nhan mr-0.5 font-bold text-slate-500">Dòng tiền lớn:</span>
       {FLOWS.map(([k, label, color, tip]) => { const need = (k === "oi" || k === "liq" || k === "badge") && !fut; return (
-        <button key={k} onClick={() => flip(k)} disabled={need} title={need ? `${label}: chỉ có ở Futures` : `${tip}. Bấm để ${on[k] ? "tắt" : "bật"}.`} aria-pressed={!!on[k]}
+        <button key={k} data-bat={!!on[k] && !need} onClick={() => flip(k)} disabled={need} title={need ? `${label}: chỉ có ở Futures` : `${tip}. Bấm để ${on[k] ? "tắt" : "bật"}.`} aria-pressed={!!on[k]}
           className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 transition disabled:opacity-40 ${on[k] && !need ? "border-slate-300 bg-white text-slate-700" : "border-dashed border-slate-200 text-slate-300 line-through"}`}>
           <span style={{ color: on[k] && !need ? color : undefined }}>{k === "big" ? "●" : k === "liq" ? "■" : "━"}</span>{label}
         </button>
       ); })}
       <GlossaryButton keys={["delta", "cvd", "oi", "big", "liq", "funding", "topLS"]} label="Giải thích" />
-      <span className="ml-auto hidden sm:inline">{on.big || on.liq ? `lệnh lớn ≥ ${usdK(w.min)}$ · đã ghi ${w.big.length} lệnh lớn${fut ? `, ${w.liq.length} lần cháy TK` : ""} từ lúc mở · ` : ""}{grid ? "CVD/OI hiện khi phóng to ô · " : ""}chỉ để tham khảo</span>
+      <span className="lop-meo ml-auto hidden sm:inline">{on.big || on.liq ? `lệnh lớn ≥ ${usdK(w.min)}$ · đã ghi ${w.big.length} lệnh lớn${fut ? `, ${w.liq.length} lần cháy TK` : ""} từ lúc mở · ` : ""}{grid ? "CVD/OI hiện khi phóng to ô · " : ""}chỉ để tham khảo</span>
     </div>
   );
 }
@@ -1160,7 +1187,7 @@ export function GridOptions({ grid, setGrid, sym, tf, forex = false }) {
   };
   const btn = "flex items-center gap-1 rounded-md border px-1.5 py-0.5";
   return (<>
-    <span className="mx-1 h-3 w-px bg-slate-200" />
+    <span className="lop-gach mx-1 h-3 w-px bg-slate-200" />
     <button onClick={() => preset("tf")} className={`${btn} border-slate-200 bg-white text-slate-600 hover:border-indigo-300`}>{sym} · 4 khung</button>
     <button onClick={() => preset("coin")} className={`${btn} border-slate-200 bg-white text-slate-600 hover:border-indigo-300`}>{forex ? "4 mã" : "4 coin"} · {TF[tf]?.label}</button>
     <button onClick={() => setGrid({ ...grid, link: !grid.link })} aria-pressed={grid.link} title="Đổi mã ở 1 ô thì mọi ô đổi theo" className={`${btn} ${grid.link ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 bg-white text-slate-500"}`}><Link2 size={10} /> Cùng coin</button>
