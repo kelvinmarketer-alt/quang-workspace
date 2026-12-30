@@ -324,9 +324,10 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     const fit = () => chartBox.style.setProperty("--chart-top", `${Math.round(chartBox.getBoundingClientRect().top + window.scrollY)}px`);
     fit();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(fit);
-    ro.observe(document.body); ro.observe(chartBox.parentElement.parentElement);
-    return () => ro.disconnect();
+    // body cao cố định 100% nên không báo gì: theo dõi từng khung bao ngoài (dải sự kiện được chèn vào sau, thanh trên xuống hàng)
+    const ro = new ResizeObserver(fit), mo = new MutationObserver(fit);
+    for (let el = chartBox.parentElement; el && el !== document.body; el = el.parentElement) { ro.observe(el); mo.observe(el, { childList: true }); }
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, [chartBox]);
   const drawBar = (vertical) => <DrawBar vertical={vertical} tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={drawingsOf(sym)} onChange={(list) => saveDrawings(sym, list)} sym={sym} onUndo={() => undoDraw(sym)} canUndo={undoN >= 0 && !!undoRef.current[sym]?.length} scale={drawScale} />;
   const btnText = embedded && !full ? "hidden min-[1900px]:inline" : "hidden sm:inline";
