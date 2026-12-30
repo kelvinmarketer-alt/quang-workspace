@@ -139,7 +139,7 @@ export function volProfile(candles, ta, tb, rows = 24) {
 // ---- lớp vẽ ----
 export class DrawLayer {
   constructor() {
-    this.items = []; this.sel = null; this.preview = null; this.scale = makeScale([]); this.candles = [];
+    this.items = []; this.sel = null; this.preview = null; this.alerted = new Set(); this.scale = makeScale([]); this.candles = [];
     this.chart = null; this.series = null; this.req = null; this.box = {};
     const self = this;
     this._pane = { zOrder: () => "top", renderer: () => ({ draw: (target) => target.useMediaCoordinateSpace(({ context, mediaSize }) => self.paint(context, mediaSize)) }) };
@@ -281,6 +281,24 @@ export class DrawLayer {
     ctx.globalAlpha = 0.92; ctx.fillStyle = bg;
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(left, y - h, w, h, 4); else ctx.rect(left, y - h, w, h); ctx.fill();
     ctx.globalAlpha = 1; ctx.fillStyle = fg; ctx.fillText(text, left + 5, y - 5);
+  }
+  // Đường đang có cảnh báo: chuông ở mép phải đúng chỗ máy chủ canh. Đường xu hướng (đoạn thẳng) vẽ thêm nét đứt kéo dài.
+  bells(ctx, d, width, col) {
+    const [x1, y1] = this.xy(d.p1), [x2, y2] = this.xy(d.p2), X = width - 14;
+    const at = (x) => (x2 === x1 ? y1 : y1 + ((y2 - y1) * (x - x1)) / (x2 - x1));
+    let ys = [];
+    if (d.type === "hline") ys = [this.y(d.price)];
+    else if (d.type === "hray") ys = [y1];
+    else if (d.type === "rect") ys = [Math.min(y1, y2), Math.max(y1, y2)];
+    else if ([x1, y1, x2, y2].some((v) => v == null)) return;
+    else if (d.type === "channel") { const c = this.chan(d); if (c) ys = [at(X), at(X) + c.dy]; }
+    else ys = [at(X)];
+    if (d.type === "trend" && x1 != null && x2 != null && X > Math.max(x1, x2)) {
+      const [ax, ay] = x2 > x1 ? [x2, y2] : [x1, y1];
+      ctx.save(); ctx.setLineDash([3, 5]); ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(X, at(X)); ctx.stroke(); ctx.restore();
+    }
+    ctx.setLineDash([]);
+    for (const y of ys) if (y != null && isFinite(y)) this.label(ctx, "🔔", X, y + 8, col, "#0b0c0f");
   }
   paint(ctx, size) {
     if (!this.chart || !this.series) return;
@@ -453,6 +471,8 @@ export class DrawLayer {
       ctx.setLineDash([]);
       if (sel) { ctx.lineWidth = 1.5; ctx.strokeStyle = col; for (const [, X, Y] of this.handles(d)) if (X != null && Y != null) { ctx.beginPath(); ctx.arc(X, Y, 4.5, 0, Math.PI * 2); ctx.fillStyle = d.lock ? col : "#0b0c0f"; ctx.fill(); ctx.stroke(); } }
     }
+    ctx.globalAlpha = 1;
+    for (const d of this.all()) if (this.alerted.has(d.id)) { const col = d.color || DEF_COLOR[d.type]; ctx.strokeStyle = col; this.bells(ctx, d, size.width, col); }
     ctx.restore();
   }
 }

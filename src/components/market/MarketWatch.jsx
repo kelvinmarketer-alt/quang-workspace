@@ -13,7 +13,7 @@ const fmtP = (v, digits) => (v == null || !isFinite(v) ? "—" : digits != null 
 const sign = (v) => (v > 0 ? "+" : "");
 const tone = (v) => (v == null ? "text-slate-400" : v > 0 ? "text-emerald-600" : v < 0 ? "text-rose-600" : "text-slate-500");
 const Badge = ({ v }) => <span className={`shrink-0 rounded px-1 py-px text-[9.5px] font-extrabold ${v === "forex" ? "bg-indigo-50 text-indigo-600" : "bg-amber-50 text-amber-600"}`}>{v === "forex" ? "FOREX" : "COIN"}</span>;
-const Mark = ({ v, sym }) => <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${v === "forex" ? "bg-indigo-100 text-indigo-700" : "bg-amber-100 text-amber-700"}`}>{sym.slice(0, v === "forex" ? 2 : 1)}</span>;
+const Mark = ({ v, sym, small }) => <span className={`flex ${small ? "h-5 w-5 text-[9px]" : "h-6 w-6 text-[10px]"} shrink-0 items-center justify-center rounded-full font-extrabold ${v === "forex" ? "bg-indigo-100 text-indigo-700" : "bg-amber-100 text-amber-700"}`}>{sym.slice(0, v === "forex" ? 2 : 1)}</span>;
 
 // inline = dùng trong hộp tìm nhanh (gõ phím bất kỳ): danh sách nằm ngay dưới ô, chọn xong / Esc thì đóng hộp
 export function SymSearch({ coins, fxList, watched, onChoose, canFx, initial = "", inline = false, onClose }) {
@@ -90,8 +90,8 @@ function Row({ v, sym, q, on, onPick, onRemove }) {
   return (
     <div className={`group relative flex items-center rounded-lg ${on ? "bg-amber-50 ring-1 ring-amber-300" : "hover:bg-slate-50"}`}>
       <button type="button" onClick={() => onPick(v, sym)} aria-current={on ? "true" : undefined}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-1.5 px-2 py-1.5 text-left text-[12.5px] tabular-nums">
-        <span className="flex min-w-0 items-center gap-1.5"><Mark v={v} sym={sym} /><b className="truncate text-slate-800">{sym}</b></span>
+        className="grid min-w-0 flex-1 grid-cols-[minmax(84px,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(84px,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-1 px-1.5 py-1.5 text-left text-[12.5px] tabular-nums">
+        <span className="flex min-w-0 items-center gap-1"><Mark v={v} sym={sym} small /><b className="truncate text-slate-800" title={sym}>{sym}</b></span>
         <span className="truncate text-right font-semibold text-slate-700">{fmtP(q?.price, d)}</span>
         <span className={`truncate text-right xl:hidden ${tone(q?.chg)}`}>{q?.chg == null ? "—" : `${sign(q.chg)}${fmtP(q.chg, d)}`}</span>
         <span className={`truncate text-right font-bold ${tone(q?.pct)}`}>{q?.pct == null ? "—" : `${sign(q.pct)}${fmtNum(q.pct, 2, 2)}%`}</span>
@@ -161,7 +161,7 @@ export default function MarketWatch({ sel, onPick, coinWatch, fxWatch, coinExtra
         <button type="button" onClick={() => setFull((x) => !x)} aria-expanded={full} className="mt-1 w-full rounded-lg py-1.5 text-[12px] font-bold text-indigo-600">{full ? "Thu gọn bảng giá" : "Xem bảng giá đầy đủ"}</button>
       </div>
       <div className={full ? "" : "hidden sm:block"}>
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-1.5 border-b border-slate-100 px-2 pb-1 text-[10.5px] font-bold text-slate-400">
+        <div className="grid grid-cols-[minmax(84px,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(84px,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-1 border-b border-slate-100 px-1.5 pb-1 text-[10.5px] font-bold text-slate-400">
           <span>Mã</span><span className="text-right">Giá</span><span className="text-right xl:hidden">Th.đổi</span><span className="text-right">%</span>
         </div>
         <div className="sm:max-h-[28vh] sm:overflow-y-auto sm:overscroll-contain xl:max-h-[46vh]">

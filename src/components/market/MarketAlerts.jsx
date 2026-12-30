@@ -9,6 +9,7 @@ const PriceAlerts = lazy(() => import("./PriceAlerts.jsx"));
 
 export function usePriceAlerts(active) {
   const [alerts, setAlerts] = useState(null);
+  const [lines, setLines] = useState([]); // 30/12: cảnh báo theo đường vẽ (command.lineAlerts)
   const [err, setErr] = useState(""), [missing, setMissing] = useState(false), [busy, setBusy] = useState(false);
   const alive = useRef(true); // màn đã đóng → bỏ kết quả tải về sau
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -18,26 +19,28 @@ export function usePriceAlerts(active) {
     if (alive.current) setMissing(false);
     return data?.data || {};
   };
-  const load = async () => { try { const d = await readCmd(); if (!alive.current) return; setAlerts(Array.isArray(d.priceAlerts) ? d.priceAlerts : []); setErr(""); } catch (e) { if (alive.current) setErr(e.message || String(e)); } };
+  const load = async () => { try { const d = await readCmd(); if (!alive.current) return; setAlerts(Array.isArray(d.priceAlerts) ? d.priceAlerts : []); setLines(Array.isArray(d.lineAlerts) ? d.lineAlerts : []); setErr(""); } catch (e) { if (alive.current) setErr(e.message || String(e)); } };
   useEffect(() => {
     if (!active) return undefined;
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 120000); // xem cảnh báo nào máy chủ vừa báo
     return () => clearInterval(t);
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
-  const write = async (fn) => {
+  const save = async (key, set, fn) => {
     setBusy(true); setErr("");
     try {
-      let priceAlerts = [];
-      const { error } = await mergeCmd((cur) => { priceAlerts = fn(Array.isArray(cur.priceAlerts) ? cur.priceAlerts : []); return { priceAlerts }; }, null, { stamp: false });
+      let next = [];
+      const { error } = await mergeCmd((cur) => { next = fn(Array.isArray(cur[key]) ? cur[key] : []); return { [key]: next }; }, null, { stamp: false });
       if (error) throw error;
-      setAlerts(priceAlerts);
+      set(next);
       return true;
     } catch (e) { setErr(e.message || String(e)); return false; }
     finally { setBusy(false); }
   };
+  const write = (fn) => save("priceAlerts", setAlerts, fn);
+  const writeLines = (fn) => save("lineAlerts", setLines, fn);
   const add = ({ symbol, market, op, price, note = "" }) => write((list) => [...list, { id: `pa_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, symbol, market, op, price, note: String(note).trim().slice(0, 120), createdAt: Date.now(), firedAt: null }]);
-  return { alerts, err, setErr, missing, busy, load, write, add };
+  return { alerts, lines, err, setErr, missing, busy, load, write, writeLines, add };
 }
 
 // Dải trạng thái nguồn giá MT5 (chỉ ở thị trường Forex): cầu nối trên máy bàn còn gửi giá không
@@ -73,7 +76,7 @@ export function AlertPop({ store, pair, market, price, fx }) {
     document.addEventListener("pointerdown", off);
     return () => document.removeEventListener("pointerdown", off);
   }, [open]);
-  const n = (store.alerts || []).filter((a) => a && !a.firedAt && (a.market === "mt5") === fx).length;
+  const n = [...(store.alerts || []), ...(store.lines || [])].filter((a) => a && !a.firedAt && (a.market === "mt5") === fx).length;
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Cảnh báo giá" aria-label="Cảnh báo giá"

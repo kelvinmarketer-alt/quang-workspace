@@ -5,13 +5,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers, PriceScaleMode } from "lightweight-charts";
-import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal, Magnet, ChevronsRight } from "lucide-react";
+import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal, Magnet, ChevronsRight, Bell, X } from "lucide-react";
 import { DrawLayer, makeScale, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, getMagnet, setMagnet, MAGNETS, TOOLS, TOOL_GROUPS, HINT, COLORS, MAX_PER_COIN } from "../lib/chartDraw.js";
 import { DrawIcon } from "./DrawIcons.jsx";
 import { ask } from "./ConfirmDialog.jsx";
 import { CHART_TF as TF, fetchKlines, fetchOlder, keepHistory, prependOlder, FIRST_BARS, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
 import TfPicker from "./TfPicker.jsx";
 import { useChartPrefs, savePrefs, heikinAshi, cleanOnce, STYLES } from "../lib/chartPrefs.js";
+import { ALERTABLE, weekendGap } from "../lib/lineAlerts.js";
+import { alignTo } from "../lib/compare.js";
 import { IND, indLabel } from "../lib/indicators.js";
 import { addIndicatorSeries, feedIndicators, priceFormat, removeIndicatorSeries } from "../lib/chartIndicators.js";
 import IndicatorPicker from "./IndicatorPicker.jsx";
@@ -163,6 +165,8 @@ export function useFlow(sym, tf, market, candles, on) {
 
 // ---- Đồng bộ vạch giá giữa các ô (cùng coin) ----
 const HOVER = new Set();
+const NO_SET = new Set();
+export const COMPARE_COLOR = "#38bdf8";
 const emitHover = (msg) => HOVER.forEach((f) => f(msg));
 
 // Biểu đồ nến: nến + EMA20/50 + khối lượng + mốc BOS/CHoCH + mốc thêm (lệnh bot) + đường giá ngang
@@ -185,7 +189,7 @@ export function usePhone() {
   useEffect(() => { const m = window.matchMedia?.(q); if (!m) return undefined; const f = () => setOn(m.matches); m.addEventListener?.("change", f); return () => m.removeEventListener?.("change", f); }, []);
   return on;
 }
-export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, precision, fitKey, tags, compact, syncKey, draw, flow, className = "h-[300px] w-full sm:h-[420px]", wrapClass = "relative w-full", follow = false, resizeKey, panDefault = false, onOlder, toolsEl = null, hideTools = false, tight = false, apiRef = null, keys = false, footer = null, title = "", lean = false }) {
+export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, precision, fitKey, tags, compact, syncKey, draw, flow, className = "h-[300px] w-full sm:h-[420px]", wrapClass = "relative w-full", follow = false, resizeKey, panDefault = false, onOlder, toolsEl = null, hideTools = false, tight = false, apiRef = null, keys = false, footer = null, title = "", lean = false, compare = null }) {
   const box = useRef(null), api = useRef(null), fitted = useRef("");
   const [menu, setMenu] = useState(null); // menu chuột phải { x, y, price, hit }
   const latest = useRef(null), keysRef = useRef(keys); keysRef.current = keys;
@@ -485,15 +489,26 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     link.href = out.toDataURL("image/png"); link.download = `${title.replace(/[^\w]+/g, "-") || "bieu-do"}.png`;
     link.click(); setNote({ text: "Đã lưu ảnh biểu đồ", ok: true });
   };
+  // Đặt / tắt cảnh báo theo đường: dùng chung cho menu chuột phải và nút nổi trên điện thoại
+  const toggleLine = (d) => {
+    if (draw.alerted?.has(d.id)) { draw.onLineAlert(d, null); return; }
+    setNote({ text: "Đang đặt cảnh báo theo đường…", ok: null });
+    Promise.resolve(draw.onLineAlert(d, { price: candles[candles.length - 1]?.close, wk: weekendGap(candles), log: prefs.log && !compare }))
+      .then((ok) => setNote({ text: ok ? "Đã đặt — chạm đường sẽ báo về máy" : "Chưa đặt được cảnh báo cho đường này", ok: !!ok }));
+  };
+  // Điện thoại: thanh sửa hình nằm dưới biểu đồ → đang chọn đường thì hiện nút chuông ngay trên biểu đồ
+  const selLine = phone && draw?.onLineAlert && !draw.hidden ? draw.items?.find((x) => x.id === draw.sel && ALERTABLE[x.type]) : null;
+  const selAlerted = !!selLine && !!draw.alerted?.has(selLine.id);
   const menuItems = () => {
     const D = draw, C = candles, price = menu.price, fmtP = price == null ? "" : api.current?.layer.fmt(price);
     const hit = menu.hit && D?.items.find((x) => x.id === menu.hit);
     if (hit) return [
+      D.onLineAlert && ALERTABLE[hit.type] && [D.alerted?.has(hit.id) ? "Tắt cảnh báo đường này" : "Cảnh báo khi giá chạm đường này", () => toggleLine(hit)],
       ["Nhân bản hình", () => { const c = cloneDrawing(hit, makeScale(C)); D.onChange([...D.items, c]); D.setSel(c.id); }],
       [hit.lock ? "Mở khoá hình" : "Khoá hình", () => D.onChange(D.items.map((x) => (x.id === hit.id ? { ...x, lock: !x.lock } : x)))],
       ["Đưa lên trên cùng", () => D.onChange([...D.items.filter((x) => x.id !== hit.id), hit])],
       ["Xoá hình", () => { D.onChange(D.items.filter((x) => x.id !== hit.id)); D.setSel(null); }],
-    ];
+    ].filter(Boolean);
     const now = C[C.length - 1]?.close, op = price < now ? "≤" : "≥";
     return [
       D?.onAlert && price > 0 && [`Cảnh báo khi giá ${op} ${fmtP}`, () => { setNote({ text: `Đang đặt cảnh báo ${op} ${fmtP}…`, ok: null }); Promise.resolve(D.onAlert(price, now)).then((ok) => setNote({ text: ok ? `Đã đặt cảnh báo ${op} ${fmtP}` : `Chưa đặt được cảnh báo ${op} ${fmtP}`, ok: !!ok })); }],
@@ -508,11 +523,11 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
   };
 
   // Hình vẽ của coin này → lớp vẽ; đang chọn công cụ → khoá kéo nến cho khỏi lệch khi bấm
-  const dItems = draw?.items, dSel = draw?.sel, dHidden = !!draw?.hidden, dTool = draw?.tool || "cursor";
+  const dItems = draw?.items, dSel = draw?.sel, dHidden = !!draw?.hidden, dTool = draw?.tool || "cursor", dAlerted = draw?.alerted;
   useEffect(() => {
     const a = api.current; if (!a?.layer) return;
-    a.layer.sel = dSel; a.layer.set(dHidden ? [] : dItems || [], candles);
-  }, [dItems, dSel, dHidden, candles]);
+    a.layer.sel = dSel; a.layer.alerted = dAlerted || NO_SET; a.layer.set(dHidden ? [] : dItems || [], candles);
+  }, [dItems, dSel, dHidden, candles, dAlerted]);
   useEffect(() => {
     const a = api.current; if (!a?.lock) return;
     a.lock(dTool !== "cursor" && !dHidden);
@@ -577,7 +592,15 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
       if (r && r.to < candles.length + 2 && r.to > candles.length - 12) ts.setVisibleLogicalRange({ from: r.from + (candles.length + 6 - r.to), to: candles.length + 6 });
     }
   }, [candles, e20, e50, events, marks, precision, fitKey, m20, m50, mSmc, compact, flow?.marks, flow?.delta, follow, prefs.style, phone, paintLegend]);
-  useEffect(() => { api.current?.chart.priceScale("right").applyOptions({ mode: prefs.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal }); }, [prefs.log]);
+  // So sánh mã: trục giá đổi sang % (tính từ nến đầu đang thấy); bỏ so sánh thì trả lại thang thường / log
+  const comparing = !!compare;
+  useEffect(() => { api.current?.chart.priceScale("right").applyOptions({ mode: comparing ? PriceScaleMode.Percentage : prefs.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal }); }, [prefs.log, comparing]);
+  useEffect(() => {
+    const a = api.current; if (!a) return;
+    if (!compare?.candles?.length || !candles.length) { if (a.cmp) { a.chart.removeSeries(a.cmp); a.cmp = null; } return; }
+    if (!a.cmp) a.cmp = a.chart.addSeries(LineSeries, { color: COMPARE_COLOR, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: true });
+    feed.current(a.cmp, alignTo(candles, compare.candles).map((p) => ({ ...p, time: p.time + VN })));
+  }, [comparing, compare?.candles, candles]);
 
   // Tầng phụ dòng tiền: CVD (tầng 2) + OI (tầng 3) — dựng lại khi bật/tắt, cập nhật dữ liệu khi có nến mới
   // 28/11: + RSI, MACD (bật ở nút "Chỉ báo"); kéo vạch giữa 2 tầng để đổi cao
@@ -696,12 +719,26 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
         </div>
       )}
       {menu && <ChartMenu at={menu} host={box} items={menuItems()} onClose={() => setMenu(null)} />}
-      {note && <div role="status" className={`pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-lg px-2.5 py-1 text-[11.5px] font-bold shadow ${note.ok === false ? "bg-rose-600 text-white" : "bg-amber-500 text-white"}`}>{note.text}</div>}
+      {note && <div role="status" className={`pointer-events-none absolute left-1/2 z-20 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-lg px-2.5 py-1 text-center text-[11.5px] font-bold shadow ${selLine ? "top-14" : "top-2"} ${note.ok === false ? "bg-rose-600 text-white" : "bg-amber-500 text-white"}`}>{note.text}</div>}
       <div className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-start gap-1 text-[10.5px] font-bold tabular-nums max-sm:max-w-[calc(100%-5.75rem)] sm:max-w-[calc(100%-6rem)]">
         <div ref={legend} hidden data-testid="ohlc" style={{ contain: "content" }} className="flex flex-wrap gap-x-2 rounded bg-white/85 px-1.5 py-0.5 text-slate-500">
           {[["o", "Mở"], ["h", "Cao"], ["l", "Thấp"], ["c", "Đóng"]].map(([k, l]) => <span key={k}>{l} <span data-k={k} /></span>)}
           <span data-k="p" />
         </div>
+        {compare && (
+          <div data-testid="compare-chip" className="pointer-events-auto flex items-center gap-1.5 rounded bg-white/85 py-0.5 pl-1.5 pr-0.5 text-slate-600">
+            <span className="h-2 w-2 rounded-full" style={{ background: COMPARE_COLOR }} />
+            {compare.err ? <span className="text-rose-600">{compare.sym}: {compare.err}</span> : <span>So với {compare.sym}{compare.candles.length ? "" : " · đang tải…"}</span>}
+            <button type="button" onClick={compare.onClose} aria-label={`Bỏ so sánh ${compare.sym}`} title="Bỏ so sánh" className="grid h-5 w-5 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-rose-600"><X size={12} /></button>
+          </div>
+        )}
+        {selLine && (
+          <button type="button" data-testid="line-alert-btn" onClick={() => toggleLine(selLine)} aria-pressed={selAlerted}
+            aria-label={selAlerted ? "Tắt cảnh báo đường này" : "Cảnh báo khi giá chạm đường này"}
+            className={`pointer-events-auto flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12px] shadow ${selAlerted ? "bg-amber-500 text-white" : "bg-white text-slate-600"}`}>
+            <Bell size={14} />{selAlerted ? "Đang báo đường này" : "Báo khi chạm đường"}
+          </button>
+        )}
         {!compact && inds.length > 0 && <IndLegend boxRef={indBox} inds={inds} phone={phone} onOpen={() => setPrefOpen(true)} />}
         {flow?.badge && <div className="flex flex-wrap gap-1">{flow.badge}</div>}
       </div>
@@ -821,7 +858,7 @@ const NO_LINE = new Set(["text", "callout", "long", "short", "measure", "vrp", "
 const FAVS = ["cursor", "trend", "hline", "rect", "fib", "alert"]; // điện thoại: 6 công cụ hay dùng + nút mở đủ bộ
 const TOOL = Object.fromEntries(TOOLS.map((t) => [t[0], t]));
 const MAG_NEXT = { off: "weak", weak: "strong", strong: "off" };
-export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, onChange, sym, onUndo, canUndo, scale, vertical = false }) {
+export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, onChange, sym, onUndo, canUndo, scale, vertical = false, alerted = NO_SET, onLineAlert }) {
   const d = items.find((x) => x.id === sel);
   const patch = (o) => onChange(items.map((x) => (x.id === sel ? { ...x, ...o } : x)));
   const phone = usePhone();
@@ -880,6 +917,7 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
           </>)}
           <span className="mx-0.5 h-4 w-px bg-slate-300" />
           <button onClick={() => patch({ lock: !d.lock })} title={d.lock ? "Đang khoá (không kéo lệch được). Bấm để mở khoá" : "Khoá hình (tránh kéo lệch)"} aria-label={d.lock ? "Mở khoá" : "Khoá"} aria-pressed={!!d.lock} className={`${btn} h-6 w-6 ${d.lock ? "text-amber-600" : "text-slate-500"} hover:text-slate-800`}>{d.lock ? <Lock size={13} /> : <Unlock size={13} />}</button>
+          {onLineAlert && ALERTABLE[d.type] && <button onClick={() => onLineAlert(d)} title={alerted.has(d.id) ? "Đang cảnh báo theo đường này. Bấm để tắt" : "Cảnh báo khi giá chạm đường này"} aria-label={alerted.has(d.id) ? "Tắt cảnh báo đường này" : "Cảnh báo khi giá chạm đường này"} aria-pressed={alerted.has(d.id)} className={`${btn} h-6 w-6 ${alerted.has(d.id) ? "bg-amber-500 text-white" : "text-slate-500 hover:text-amber-600"}`}><Bell size={13} /></button>}
           <button onClick={() => { const c = cloneDrawing(d, scale); onChange([...items, c]); setSel(c.id); }} title="Nhân bản" aria-label="Nhân bản" className={`${btn} h-6 w-6 text-slate-500 hover:text-slate-800`}><Copy size={13} /></button>
           <button onClick={() => { onChange(items.filter((x) => x.id !== sel)); setSel(null); }} title="Xoá hình đang chọn (phím Delete)" aria-label="Xoá hình đang chọn" className={`${btn} h-6 w-6 text-slate-500 hover:text-rose-600`}><Trash2 size={13} /></button>
         </div>

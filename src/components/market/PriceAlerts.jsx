@@ -6,10 +6,11 @@ import { ask } from "../ConfirmDialog.jsx";
 import { dt, parseNum, pct, sPct } from "./marketUtil.jsx";
 import { isSubscribed } from "../../lib/push.js";
 import { px } from "../CoinCharts.jsx";
+import { lineName } from "../../lib/lineAlerts.js";
 import { useEffect, useRef, useState } from "react";
 
 export default function PriceAlerts({ store, pair, market, price, fx = false, className = "!p-3" }) {
-  const { alerts, err, setErr, missing, busy, write } = store;
+  const { alerts, lines, err, setErr, missing, busy, write, writeLines } = store;
   const [op, setOp] = useState(">="), [opTouched, setOpTouched] = useState(false), [val, setVal] = useState(""), [note, setNote] = useState("");
   const [push, setPush] = useState(null);
   const prefilled = useRef("");
@@ -28,11 +29,12 @@ export default function PriceAlerts({ store, pair, market, price, fx = false, cl
     if (await store.add({ symbol: pair, market, op, price: num, note })) setNote("");
   };
   const del = async (a) => {
-    if (await ask(`Xoá cảnh báo ${a.symbol} ${a.op === ">=" ? "≥" : "≤"} ${px(a.price)}?`, { ok: "Xoá", danger: true })) write((list) => list.filter((x) => x.id !== a.id));
+    const what = a.line ? `chạm ${lineName(a)}` : `${a.op === ">=" ? "≥" : "≤"} ${px(a.price)}`;
+    if (await ask(`Xoá cảnh báo ${a.symbol} ${what}?`, { ok: "Xoá", danger: true })) (a.line ? writeLines : write)((list) => list.filter((x) => x.id !== a.id));
   };
   const same = num > 0 && price && Math.abs(num - price) < 1e-9;
   const already = num > 0 && price && !same && (op === ">=" ? price >= num : price <= num);
-  const sorted = (alerts || []).filter((a) => a && (a.market === "mt5") === fx).sort((a, b) => (!a.firedAt === !b.firedAt ? (b.createdAt || 0) - (a.createdAt || 0) : a.firedAt ? 1 : -1));
+  const sorted = [...(alerts || []), ...(lines || [])].filter((a) => a && (a.market === "mt5") === fx).sort((a, b) => (!a.firedAt === !b.firedAt ? (b.createdAt || 0) - (a.createdAt || 0) : a.firedAt ? 1 : -1));
   const nActive = sorted.filter((a) => !a.firedAt).length;
   return (
     <Card className={className}>
@@ -60,7 +62,7 @@ export default function PriceAlerts({ store, pair, market, price, fx = false, cl
             {sorted.map((a) => (
               <li key={a.id} className={`flex items-center gap-2 py-1.5 ${a.firedAt ? "opacity-60" : ""}`}>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-extrabold text-slate-800">{(a.symbol || "").replace(/USDT$/, "")} <span className={a.op === ">=" ? "text-emerald-600" : "text-rose-600"}>{a.op === ">=" ? "≥" : "≤"}</span> <span className="font-mono">{px(a.price)}</span> <span className="text-[10.5px] font-semibold text-slate-400">{MARKETS[a.market]?.label}</span></div>
+                  <div className="text-[12.5px] font-extrabold text-slate-800">{(a.symbol || "").replace(/USDT$/, "")} {a.line ? <span className="text-amber-600">chạm {lineName(a)}</span> : <><span className={a.op === ">=" ? "text-emerald-600" : "text-rose-600"}>{a.op === ">=" ? "≥" : "≤"}</span> <span className="font-mono">{px(a.price)}</span></>} <span className="text-[10.5px] font-semibold text-slate-400">{MARKETS[a.market]?.label}</span></div>
                   {a.note && <div className="truncate text-[11px] text-slate-500">{a.note}</div>}
                 </div>
                 <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${a.firedAt ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{a.firedAt ? `Đã báo ${dt(a.firedAt)}` : "Đang chờ"}</span>
