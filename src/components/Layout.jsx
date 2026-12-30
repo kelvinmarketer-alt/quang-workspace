@@ -573,7 +573,7 @@ function useDemoWarm() {
 
 // Điện thoại / máy tính bảng: thanh 4 mục chính + "Thêm" (mở menu đầy đủ) dưới đáy
 const BAR = ["/", "/bao-cao", "/khach-hang", "/ke-toan"];
-function BottomBar({ items, onMenu }) {
+function BottomBar({ items, onMenu, className = "" }) {
   const merged = useMemo(() => mergeHubs(items), [items]);
   // 03/12: thành viên thiếu quyền vài mục chính (Báo cáo/Kế toán…) → lấp chỗ trống bằng mục được phép kế tiếp (trước thanh chỉ còn 1–2 nút)
   const list = useMemo(() => {
@@ -618,7 +618,7 @@ function BottomBar({ items, onMenu }) {
     return () => { cancelAnimationFrame(raf); clearTimeout(t2); vv.removeEventListener("resize", kick); vv.removeEventListener("scroll", kick); window.removeEventListener("scroll", kick); el.style.transform = ""; };
   }, [typing]);
   return (
-    <nav ref={navRef} aria-label="Menu nhanh" className={`no-print fixed inset-x-0 bottom-0 z-30 ${typing ? "hidden" : "flex"} justify-around rounded-t-3xl bg-slate-900 px-2 pt-1.5 lg:hidden`} style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))" }}>
+    <nav ref={navRef} aria-label="Menu nhanh" className={`no-print fixed inset-x-0 bottom-0 z-30 ${typing ? "hidden" : "flex"} justify-around rounded-t-3xl bg-slate-900 px-2 pt-1.5 lg:hidden ${className}`} style={{ paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {list.map((n) => (
         <NavLink key={navKey(n)} to={n.to} end={n.end} className={({ isActive }) => `flex min-w-[64px] flex-col items-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-semibold ${isActive || n.match?.some((t) => inPath(loc.pathname, t)) ? "rail-active bg-indigo-400/25 text-white" : "text-slate-400"}`}>
           <n.icon size={20} />{short[navKey(n)] || n.label}
@@ -722,13 +722,15 @@ export default function Layout({ children }) {
       )}
 
       {/* Main */}
-      <div className={`pb-20 transition-[padding] duration-200 lg:pb-0 ${mini ? (headSlot ? "lg:pl-[84px]" : "lg:pl-[92px]") : "lg:pl-64"}`}>
+      <div className={`pb-20 transition-[padding] duration-200 lg:pb-0 ${headSlot ? "land:pb-0" : ""} ${mini ? (headSlot ? "lg:pl-[84px]" : "lg:pl-[92px]") : "lg:pl-64"}`}>
         {headSlot ? createPortal(<>
           <UpdatePill />
           <SyncBadge />
           <SearchButton compact onOpen={() => setPaletteOpen(true)} />
-          <span className="max-sm:hidden"><ThemeButton /></span>
+          <span className="max-sm:hidden land:hidden"><ThemeButton /></span>
           <Notifications />
+          {/* Xoay ngang: thanh menu dưới ẩn để biểu đồ được trọn chiều cao → mở menu bằng nút này */}
+          <button type="button" onClick={() => setOpen(true)} aria-label="Mở menu" className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 land:grid"><Menu size={16} /></button>
           <div title={me || undefined} aria-label={me ? `Đang đăng nhập: ${me}` : undefined} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-600 text-sm font-bold uppercase text-white max-xl:hidden">
             {(me || "Q").charAt(0)}
           </div>
@@ -755,7 +757,7 @@ export default function Layout({ children }) {
           <main className="qws-full w-full"><PushPrompt /><Suspense fallback={null}><OpenElsewhere /></Suspense><HubTabs items={navItems} />{children}</main>
         </HeadSlotContext.Provider>
       </div>
-      <BottomBar items={navItems} onMenu={() => setOpen(true)} />
+      <BottomBar items={navItems} onMenu={() => setOpen(true)} className={headSlot ? "land:hidden" : ""} />
       <Suspense fallback={null}><PomodoroPill /><CommandPalette open={paletteOpen} setOpen={setPaletteOpen} navItems={navItems} menuItems={paletteMenu} hubLabel={paletteHub} /><IcalSync /></Suspense>
     </div>
   );

@@ -194,7 +194,7 @@ export default function ReplayTrainer({ sym, tf, market, fx, draw, tags, onEma, 
       <div className={full ? "mt-2 grid gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-[1fr_300px]" : "mt-2 grid gap-2 lg:grid-cols-[1fr_300px]"}>
         <div className={full ? "relative lg:flex lg:min-h-0 lg:flex-col" : "relative"}>
           <CandleChart onEma={onEma} candles={vis} e20={ema2[0]} e50={ema2[1]} events={NONE} marks={marks} lines={lines} precision={prec} fitKey={`rp-${s.id}`} tags={tags} draw={draw} follow
-            className={full ? "h-[calc(100dvh-330px)] min-h-[300px] w-full lg:h-full lg:min-h-[300px]" : "h-[380px] w-full sm:h-[520px]"} wrapClass={full ? "relative w-full lg:min-h-0 lg:flex-1" : undefined} />
+            className={full ? "h-[calc(100dvh-330px)] min-h-[300px] w-full lg:h-full lg:min-h-[300px]" : "h-[380px] w-full sm:h-[520px] land:h-[calc(100dvh-64px)]"} wrapClass={full ? "relative w-full lg:min-h-0 lg:flex-1" : undefined} />
           {msg && <div role="status" className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-lg bg-slate-900/85 px-2.5 py-1 text-[11.5px] font-bold text-white shadow">{msg}</div>}
         </div>
 

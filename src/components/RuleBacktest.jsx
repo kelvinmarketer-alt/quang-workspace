@@ -221,7 +221,7 @@ function Result({ res, view, setView, fx, tags, onEma }) {
       {view && c.length > 0 && (
         <div className="rounded-xl border border-slate-200 p-2">
           <div className="px-1 text-[12px] font-extrabold text-slate-700">{view} · {ts.length} lệnh <span className="font-normal text-slate-400">— ▲▼ điểm vào, ● điểm thoát kèm R</span></div>
-          <CandleChart onEma={onEma} candles={c} e20={e[0]} e50={e[1]} events={NONE} marks={marks} lines={NONE} precision={prec} fitKey={`bt-${view}-${res.at}`} tags={tags} className="h-[340px] w-full sm:h-[420px]" />
+          <CandleChart onEma={onEma} candles={c} e20={e[0]} e50={e[1]} events={NONE} marks={marks} lines={NONE} precision={prec} fitKey={`bt-${view}-${res.at}`} tags={tags} className="h-[340px] w-full sm:h-[420px] land:h-[calc(100dvh-64px)]" />
           <div className="mt-1 max-h-56 overflow-auto"><table className="w-full min-w-[560px] text-[11.5px] tabular-nums">
             <thead><tr className="text-left text-slate-400">{["Vào lúc", "Hướng", "Giá vào", "Giá thoát", "Lý do", "Nến", "R"].map((h) => <th key={h} className="py-1 pr-2 font-bold">{h}</th>)}</tr></thead>
             <tbody>{[...ts].reverse().slice(0, 200).map((t, i) => (

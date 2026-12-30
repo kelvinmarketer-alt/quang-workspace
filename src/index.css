@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Điện thoại xoay ngang (`land:`) — cùng điều kiện với SHORT_LAND trong lib/shortLand.js */
+@custom-variant land (@media (orientation: landscape) and (max-height: 500px) and (min-width: 540px) and (max-width: 1023px));
+
 /* 28/11: phông dự phòng chỉnh đúng kích thước Be Vietnam Pro (đo bằng fontTools: rộng TB 0,520em so với Arial 0,474em)
    → lúc phông thật chưa tải xong, chữ chiếm đúng chỗ, phông về không làm trang nhảy (CLS) */
 @font-face {

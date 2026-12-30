@@ -24,6 +24,7 @@ import { mergeBar, useLiveKline } from "../lib/liveKline.js";
 import { onResume } from "../lib/wsStream.js";
 import { demoFromCache, demoResult, demoRunning, isPhone } from "../lib/coinShared.js";
 import { useData } from "../lib/store.jsx";
+import { useShortLand } from "../lib/shortLand.js";
 import { AVAIL, DEFAULT_WATCH, MAX_WATCH_EXTRA, ls, otherMkt, sPct, sR } from "../components/market/marketUtil.jsx";
 import { Group, NOFLOW, NONE, Row, TradeTicket } from "../components/market/MarketPanels.jsx";
 import { AlertPop, FullPortal, Mt5FeedBar, SymPicker, usePriceAlerts } from "../components/market/MarketAlerts.jsx";
@@ -78,7 +79,7 @@ function FxSrc({ sym }) {
 
 // 01/12: dùng trong trang Thị trường (/thi-truong, kiểu TradingView): embedded = ẩn thanh tìm/chips (danh sách theo dõi nằm khung phải),
 // pick = mã chọn từ khung phải, onSym = báo mã đang xem, extra/onExtra = danh sách theo dõi dùng chung, aiSlot = chỗ đặt khung AI (khung phải)
-export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null, tfPick = null, onSearch = null, headEnd = null }) {
+export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null, tfPick = null, onSearch = null, headEnd = null, onReplay = null }) {
   const fx = venue === "forex"; // 09/11: cùng trang, nguồn nến = MT5 (Forex/CFD) thay Binance — mọi khoá lưu trên máy tách riêng (qws_fx_*)
   const K = fx ? { sym: "qws_fx_sym", tf: "qws_fx_tf", ai: "qws_fx_ai", watch: "qws_fx_watch" } : { sym: "qws_mkt_sym", tf: "qws_mkt_tf", ai: "qws_mkt_ai", watch: "qws_mkt_watch" };
   const [symFirst] = useState(() => ls.get(K.sym, fx ? "XAUUSD" : "BTC"));
@@ -367,7 +368,12 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   });  
   // Máy tính: công cụ vẽ thành cột dọc bên trái, 3 nút của biểu đồ lên thanh trên (30/12, gọn kiểu TradingView)
   const phone = usePhone();
+  const land = useShortLand();
   const sideDraw = isOwner && !phone && !replay && (multi ? embedded && !full : !err);
+  // Xoay ngang: bản thường đã trọn màn, lớp "toàn màn hình" lại chồng chữ lên trục thời gian → tự thoát
+  useEffect(() => { if (land && full) exitFull(); }, [land, full]);
+  // Đang xem lại quá khứ → trang ngoài giấu giá hôm nay của mã này (cột giá, chi tiết mã)
+  useEffect(() => { onReplay?.(replay); }, [replay]); // eslint-disable-line react-hooks/exhaustive-deps
   const [toolsEl, setToolsEl] = useState(null);
   // Chart cao vừa tới đáy màn hình dù thanh trên xuống 1 hay 2 hàng, có dải sự kiện hay không: đo vị trí thật, không trừ số cố định
   const [chartBox, setChartBox] = useState(null);
@@ -575,8 +581,9 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       {COIN_MARKETS.map((m) => <button key={m} onClick={() => setMkt(m)} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${mkt === m ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{MARKETS[m].label}</button>)}
     </div>);
   const otherSrc = !fx && usedMkt !== mkt && <span className="text-[10.5px] font-semibold text-amber-600">chỉ có trên {MARKETS[usedMkt].label}</span>;
-  const priceEl = <span className={`${!embedded ? "text-2xl" : slim ? "text-[17px]" : "text-2xl sm:text-xl sm:leading-tight"} font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>;
-  const chgEl = tick?.sym === sym && <span className={`whitespace-nowrap ${slim ? "text-[12px]" : "text-[13px]"} font-bold ${tick.chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{sPct(tick.chg)} <span className={`font-semibold text-slate-400 ${slim ? "max-sm:hidden" : ""}`}>{fx ? "hôm nay" : "24h"}</span></span>;
+  // Xem lại quá khứ: không hiện giá hôm nay (biết trước giá thì tập vào lệnh mất ý nghĩa)
+  const priceEl = replay ? <span className="whitespace-nowrap text-[12px] font-bold text-slate-400">Đang xem lại</span> : <span className={`${!embedded ? "text-2xl" : slim ? "text-[17px]" : "text-2xl sm:text-xl sm:leading-tight"} font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>;
+  const chgEl = !replay && tick?.sym === sym && <span className={`whitespace-nowrap ${slim ? "text-[12px]" : "text-[13px]"} font-bold ${tick.chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{sPct(tick.chg)} <span className={`font-semibold text-slate-400 ${slim ? "max-sm:hidden land:hidden" : ""}`}>{fx ? "hôm nay" : "24h"}</span></span>;
   const layoutEl = <LayoutPicker n={grid.n} setN={setLayout} />;
   const tfEl = <TfPicker tf={tf} setTf={(k) => { setTf(k); setRange(null); }} fx={fx} />;
   const toolsSpan = !replay && <span ref={setToolsEl} className={slim ? "flex shrink-0 items-center" : "hidden items-center sm:flex"} />;
@@ -597,20 +604,30 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12.5px] font-bold text-slate-600">Số ô {layoutEl}</div>
     <MoreRow icon={RefreshCw} label="Tải lại giá" onClick={() => load(false)} disabled={loading} />
   </>);
-  const headBar = slim ? (phone ? (<>
+  // Nút "⋯" của điện thoại (cầm dọc và xoay ngang): nút ít dùng gom vào đây
+  const smallMore = slim && (phone || land) && (
+    <ChartMore>
+      <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12.5px] font-bold text-slate-600">Nguồn giá {srcEl}</div>
+      {moreRows}
+      {!multi && !replay && <MoreRow icon={GitCompareArrows} label={cmpOn ? `Đang so với ${cmpPick.sym}` : "So sánh mã"} onClick={() => setCmpAt(null)} />}
+      {!multi && <MoreRow icon={Spline} label={emaOff(tags) ? "Hiện 2 đường EMA" : "Ẩn 2 đường EMA"} onClick={() => toggleEma(setTags)} />}
+      {!multi && <MoreRow icon={Focus} label="Căn lại biểu đồ" onClick={() => chartApi.current?.refit()} />}
+      <MoreRow icon={Rewind} label={replay ? "Thoát backtest" : "Backtest"} onClick={() => setReplay((r) => !r)} />
+      {!land && <MoreRow icon={Maximize2} label="Toàn màn hình" onClick={enterFull} />}
+    </ChartMore>);
+  const headBar = slim ? (land ? (
+    // Xoay ngang: chỉ 1 hàng, chừa chiều cao cho biểu đồ
+    <div className="flex items-center gap-1.5">
+      {symEl}{priceEl}{chgEl}
+      <div className="flex min-w-0 flex-1 items-center justify-end [&>div]:min-w-0">{!multi && tfEl}</div>
+      {toolsSpan}{!multi && bellEl}{smallMore}{headEnd}
+    </div>
+  ) : phone ? (<>
     <div className="flex items-center gap-1.5">
       {symEl}{priceEl}{chgEl}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
         {headEnd}
-        <ChartMore>
-          <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12.5px] font-bold text-slate-600">Nguồn giá {srcEl}</div>
-          {moreRows}
-          {!multi && !replay && <MoreRow icon={GitCompareArrows} label={cmpOn ? `Đang so với ${cmpPick.sym}` : "So sánh mã"} onClick={() => setCmpAt(null)} />}
-          {!multi && <MoreRow icon={Spline} label={emaOff(tags) ? "Hiện 2 đường EMA" : "Ẩn 2 đường EMA"} onClick={() => toggleEma(setTags)} />}
-          {!multi && <MoreRow icon={Focus} label="Căn lại biểu đồ" onClick={() => chartApi.current?.refit()} />}
-          <MoreRow icon={Rewind} label={replay ? "Thoát backtest" : "Backtest"} onClick={() => setReplay((r) => !r)} />
-          <MoreRow icon={Maximize2} label="Toàn màn hình" onClick={enterFull} />
-        </ChartMore>
+        {smallMore}
       </span>
     </div>
     {!multi && (
@@ -714,7 +731,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               <div ref={setChartBox} className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : slim ? "flex gap-0.5" : "flex gap-1.5"}>
                 {sideDraw && drawBar(true)}
                 <div className={full ? "flex min-w-0 flex-1 flex-col sm:min-h-0" : "min-w-0 flex-1"}>
-                <CandleChart compare={cmpProp} onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "min-h-[calc(100dvh-250px)] w-full flex-1 sm:min-h-[260px]" : embedded ? "h-[calc(100dvh-var(--chart-top,150px)-92px-env(safe-area-inset-bottom,0px))] min-h-[320px] w-full sm:h-[calc(100dvh-var(--chart-top,215px)-33px)] sm:min-h-[420px] sm:max-lg:h-[calc(100dvh-var(--chart-top,215px)-110px)]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative flex w-full flex-col sm:min-h-0 sm:flex-1" : embedded ? "relative w-full" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} lean={slim} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsEl={toolsEl} apiRef={chartApi} keys title={`${fx ? sym : `${sym}/USDT`} · ${TF[tf].label}`} footer={<RangeBar fx={fx} on={range?.label} onRange={goRange} onDate={goDate} />} />
+                <CandleChart compare={cmpProp} onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "min-h-[calc(100dvh-250px)] w-full flex-1 sm:min-h-[260px]" : slim && land ? "h-[calc(100dvh-var(--chart-top,60px)-36px-env(safe-area-inset-bottom,0px))] min-h-[200px] w-full" : embedded ?"h-[calc(100dvh-var(--chart-top,150px)-92px-env(safe-area-inset-bottom,0px))] min-h-[320px] w-full sm:h-[calc(100dvh-var(--chart-top,215px)-33px)] sm:min-h-[420px] sm:max-lg:h-[calc(100dvh-var(--chart-top,215px)-110px)]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative flex w-full flex-col sm:min-h-0 sm:flex-1" : embedded ? "relative w-full" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} lean={slim} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsEl={toolsEl} apiRef={chartApi} keys title={`${fx ? sym : `${sym}/USDT`} · ${TF[tf].label}`} footer={<RangeBar fx={fx} on={range?.label} onRange={goRange} onDate={goDate} />} />
                 </div>
               </div>
               {slim && phone && isOwner && <div className="mt-2">{drawBar(false)}</div>}
@@ -760,12 +777,13 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
         </Card>
         </FullPortal>
 
-        {aiSlot ? createPortal(aiCard, aiSlot) : aiCard}
+        {/* Khung AI + các tab dưới đều nói về giá hôm nay → ẩn (không gỡ, giữ kết quả) khi đang xem lại */}
+        {aiSlot ? createPortal(<div className={replay ? "hidden" : ""}>{aiCard}</div>, aiSlot) : <div className={replay ? "hidden" : "min-w-0"}>{aiCard}</div>}
       </div>
 
       {embedded ? (
         // 09/12 (sếp: "nâng lên 10/10"): dưới biểu đồ trước là 5 khối xếp chồng (~2 màn) → 1 thanh tab, mỗi lúc 1 khối
-        <div className="space-y-2">
+        <div className={replay ? "hidden" : "space-y-2"}>
           <div role="tablist" aria-label="Phân tích dưới biểu đồ" className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
             {TABS.map(([k, l]) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTabK(k)}

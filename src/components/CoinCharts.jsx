@@ -23,6 +23,7 @@ import { useWhale, cvdOf, flowMarks, bigMin, usdK } from "../lib/whale.js";
 import { useLiveKline, mergeBar } from "../lib/liveKline.js";
 import { onResume } from "../lib/wsStream.js";
 import { fxDigits } from "../lib/mt5Source.js";
+import { useShortLand } from "../lib/shortLand.js";
 import { termVi } from "../lib/glossary.js";
 import { makeFeeder } from "../lib/chartFeed.js";
 import { barCountdown, CountdownLabel } from "../lib/barClock.js";
@@ -195,8 +196,8 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
   const [menu, setMenu] = useState(null); // menu chuột phải { x, y, price, hit }
   const latest = useRef(null), keysRef = useRef(keys); keysRef.current = keys;
   const olderRef = useRef(onOlder); olderRef.current = onOlder;
-  const phone = usePhone();
-  const hKey = resizeKey ? `qws_chart_h_${resizeKey}_${phone ? "m" : "d"}` : null;
+  const narrow = usePhone(), land = useShortLand(), phone = narrow || land; // xoay ngang cũng là điện thoại (chạm, màn thấp)
+  const hKey = resizeKey && !land ? `qws_chart_h_${resizeKey}_${phone ? "m" : "d"}` : null; // xoay ngang: luôn cao vừa màn, không dùng chiều cao đã kéo
   const [hUser, setHUser] = useState(() => (hKey ? lsNum(hKey) : null));
   useEffect(() => {
     setHUser(hKey ? lsNum(hKey) : null);
@@ -712,7 +713,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
           {resizeKey && (
             <div role="separator" aria-orientation="horizontal" aria-label="Kéo để đổi chiều cao biểu đồ" title="Kéo lên / xuống để đổi chiều cao biểu đồ · bấm đúp về mặc định"
               onPointerDown={startResize} onDoubleClick={resetH}
-              className={`group flex h-6 cursor-ns-resize touch-none select-none items-center justify-center gap-1.5 text-slate-300 hover:text-indigo-500 ${footer ? "w-9 shrink-0 max-sm:hidden" : "flex-1"}`}>
+              className={`group flex h-6 cursor-ns-resize touch-none select-none items-center justify-center gap-1.5 text-slate-300 hover:text-indigo-500 ${footer ? "w-9 shrink-0 max-sm:hidden land:hidden" : "flex-1"}`}>
               <GripHorizontal size={16} />{!footer && <span className="text-[10px] font-bold opacity-0 group-hover:opacity-100 max-sm:opacity-100">{hUser ? `${hUser}px · bấm đúp về mặc định` : "kéo để đổi chiều cao"}</span>}
             </div>
           )}
@@ -853,7 +854,7 @@ const MAG_NEXT = { off: "weak", weak: "strong", strong: "off" };
 export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, onChange, sym, onUndo, canUndo, scale, vertical = false, alerted = NO_SET, onLineAlert }) {
   const d = items.find((x) => x.id === sel);
   const patch = (o) => onChange(items.map((x) => (x.id === sel ? { ...x, ...o } : x)));
-  const phone = usePhone();
+  const narrow = usePhone(), land = useShortLand(), phone = narrow || land;
   const [open, setOpen] = useState(null); // nhóm đang mở: { key, top } (cột dọc) hoặc "all" (điện thoại)
   const [last, setLast] = useState(() => ls.get("qws_draw_last", {})); // công cụ dùng gần nhất của mỗi nhóm
   const [mag, setMag] = useState(getMagnet);
@@ -943,7 +944,7 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
           <button onClick={() => setHidden(!hidden)} aria-pressed={hidden} title={eyeTitle} aria-label={eyeTitle} className={`${btn} h-[28px] w-7 text-slate-500 hover:text-slate-800`}>{hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
           {items.length > 0 && <button onClick={clearAll} aria-label={`Xoá hết hình vẽ ${sym}`} title={`Xoá hết hình vẽ ${sym}`} className={`${btn} h-[28px] w-7 text-slate-400 hover:text-rose-600`}><Trash2 size={14} /></button>}
         </div>
-        {group && <div data-toolmenu role="menu" aria-label={group[1]} className={`${menuBox} absolute left-full ml-1.5 w-64`} style={{ top: open.top }}>{group[2].map(row)}</div>}
+        {group && <div data-toolmenu role="menu" aria-label={group[1]} className={`${menuBox} absolute left-full ml-1.5 w-64 land:!top-0 land:max-h-full land:overflow-y-auto`} style={{ top: open.top }}>{group[2].map(row)}</div>}
         {!group && (editor || hintText) && (
           <div className="absolute left-full top-12 z-20 ml-1.5 flex w-max max-w-[540px] flex-col items-start gap-1">
             {editor}
@@ -965,7 +966,7 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
       {editor}
       <button onClick={() => setHidden(!hidden)} aria-pressed={hidden} title={hidden ? "Hiện hình vẽ" : "Ẩn hình vẽ"} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-slate-500 hover:text-slate-700">{hidden ? <EyeOff size={13} /> : <Eye size={13} />}<span className="hidden sm:inline">{items.length} hình</span></button>
       {items.length > 0 && <button onClick={clearAll} aria-label={`Xoá hết hình vẽ ${sym}`} title={`Xoá hết hình vẽ ${sym}`} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-slate-400 hover:text-rose-600"><Trash2 size={13} className="sm:hidden" /><span className="hidden sm:inline">Xoá hết {sym}</span></button>}
-      <span className={`ml-auto text-[10.5px] font-semibold text-slate-400 ${hintText ? "max-md:ml-0 max-md:w-full" : "hidden md:inline"}`}>
+      <span className={`ml-auto text-[10.5px] font-semibold text-slate-400 ${hintText ? "max-md:ml-0 max-md:w-full" : "hidden md:inline land:hidden"}`}>
         {hintText || <><Pencil size={10} className="inline" /> bấm hình để chọn, kéo để dời · bấm đúp sửa chữ · Delete xoá · Ctrl+Z hoàn tác</>}
       </span>
       {phone && open && createPortal(

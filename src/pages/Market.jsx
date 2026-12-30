@@ -82,13 +82,18 @@ export default function Market() {
   const head = !wide ? <div ref={setHead} className="flex shrink-0 items-center gap-1.5" /> : null; // màn hẹp: nút nằm cùng hàng mã
   const watched = useMemo(() => new Set([...coinWatch.map((s) => `coin:${s}`), ...fxWatch.map((s) => `forex:${s}`)]), [coinWatch, fxWatch]);
   const q = cur.v === "forex" ? fxQ[cur.sym] : coinQ[cur.sym];
+  // Đang xem lại quá khứ → giấu giá hôm nay của đúng mã đó ở cột giá và khung chi tiết
+  const [blind, setBlind] = useState({});
+  const noPrice = (x) => ({ digits: x?.digits, src: x?.src });
+  const masked = (map, v) => (blind[v] && cur.v === v && map[cur.sym] ? { ...map, [cur.sym]: noPrice(map[cur.sym]) } : map);
   const fb = <div className="flex items-center justify-center gap-2 py-24 text-sm text-slate-400"><Loader2 size={16} className="animate-spin" /> Đang mở biểu đồ…</div>;
   const chart = (pv) => (
     <div key={pv} className={cur.v === pv ? "" : "hidden"}>
       <Suspense fallback={fb}>
         <CoinMarket embedded venue={pv} active={cur.v === pv} pick={picks[pv]} onSym={cur.v === pv ? onSym(pv) : null}
           extra={pv === "forex" ? fxExtra : coinExtra} onExtra={(list) => (pv === "forex" ? setFxExtra : setCoinExtra)(list)}
-          aiSlot={wide && side && cur.v === pv ? slot : null} headEnd={cur.v === pv ? head : null} tfPick={cur.v === pv ? tfPick : null} onSearch={() => setQuick({ kind: "sym", text: "" })} />
+          aiSlot={wide && side && cur.v === pv ? slot : null} headEnd={cur.v === pv ? head : null} tfPick={cur.v === pv ? tfPick : null} onSearch={() => setQuick({ kind: "sym", text: "" })}
+          onReplay={(on) => setBlind((b) => (!!b[pv] === on ? b : { ...b, [pv]: on }))} />
       </Suspense>
     </div>
   );
@@ -115,10 +120,10 @@ export default function Market() {
           {open && (<>
             <Card className="!p-2">
               <MarketWatch sel={cur} onPick={pick} onChoose={choose} onRemove={remove} coinWatch={coinWatch} fxWatch={fxWatch} coinExtra={coinExtra} fxExtra={fxExtra}
-                coinQ={coinQ} fxQ={fxQ} universe={universe} fxList={fxList} canFx={canFx} feedOnline={feed.online} />
+                coinQ={masked(coinQ, "coin")} fxQ={masked(fxQ, "forex")} universe={universe} fxList={fxList} canFx={canFx} feedOnline={feed.online} />
             </Card>
             {!pending && <NextEvent v={cur.v} sym={cur.sym} />}
-            <Card className="!p-3 max-xl:hidden"><Detail sel={cur} q={q} feedOnline={feed.online} /></Card>
+            <Card className="!p-3 max-xl:hidden"><Detail sel={cur} q={blind[cur.v] ? noPrice(q) : q} feedOnline={feed.online} /></Card>
             {wide && <div ref={setSlot} className="min-w-0" />}
             <Card className="!p-3 min-w-0"><MarketNews v={cur.v} sym={cur.sym} /></Card>
           </>)}
