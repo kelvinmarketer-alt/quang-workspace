@@ -91,20 +91,21 @@ describe("nhãn biểu đồ Coin (05/11)", async () => {
     expect(modeOf({ poc: "off" }, "poc", true)).toBe("off");
     expect(buildLines({ levels, tags: all, compact: true }).every((l) => l.axis === false)).toBe(true);
   });
-  it("chữ trên mũi tên (Tiếp diễn / Đảo chiều) mặc định ẩn; máy cũ ẩn 1 lần rồi theo người dùng", () => {
+  it("mặc định mọi lớp tắt (30/12) — biểu đồ trống như TradingView", async () => {
+    const { loadFlows } = await import("../src/components/CoinCharts.jsx");
+    localStorage.clear();
+    expect(Object.values(loadTags()).every((m) => m === "off")).toBe(true);
+    expect(Object.values(loadFlows()).every((v) => v === false)).toBe(true);
+  });
+  it("máy đã lưu lựa chọn cũ → dọn đúng 1 lần, sau đó theo người dùng", () => {
     localStorage.clear();
     localStorage.setItem("qws_mkt_tags", JSON.stringify({ smc: "full", poc: "full" }));
-    expect(loadTags().smc).toBe("line");
-    localStorage.setItem("qws_mkt_tags", JSON.stringify({ smc: "full", poc: "full" })); // người dùng bật lại
-    expect(loadTags().smc).toBe("full");
+    localStorage.setItem("qws_chart_prefs", JSON.stringify({ rsi: true, macd: true, style: "ha" }));
+    expect(loadTags().poc).toBe("off");
+    expect(JSON.parse(localStorage.getItem("qws_chart_prefs"))).toEqual({ rsi: false, macd: false, style: "ha" });
+    localStorage.setItem("qws_mkt_tags", JSON.stringify({ poc: "full" })); // người dùng bật lại
+    expect(loadTags().poc).toBe("full");
     localStorage.clear();
-  });
-  it("máy đã tắt nhóm cũ → chuyển đúng sang từng nhãn", () => {
-    localStorage.removeItem("qws_mkt_tags");
-    localStorage.setItem("qws_mkt_layers", JSON.stringify({ ema: false, levels: true }));
-    const t = loadTags();
-    expect([t.ema20, t.ema50, t.protH, t.poc, t.smc]).toEqual(["off", "off", "full", "full", "line"]);
-    localStorage.removeItem("qws_mkt_layers");
   });
 });
 

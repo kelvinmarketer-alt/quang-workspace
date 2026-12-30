@@ -2,7 +2,7 @@ import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, Refres
 import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
 import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, FIRST_BARS, keepHistory, htfContext, symbolExists } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
-import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, toggleEma, useFlow, useOlderHistory, usePhone } from "../components/CoinCharts.jsx";
+import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, saveTags, toggleEma, useFlow, useOlderHistory, usePhone } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
@@ -10,6 +10,7 @@ import InfoTip from "../components/InfoTip.jsx";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TOOL_KEYS, makeScale } from "../lib/chartDraw.js";
+import { cleanOnce } from "../lib/chartPrefs.js";
 import { Term } from "../components/Term.jsx";
 import { aiMarketAnalysis } from "../lib/ai.js";
 import { cfgOf, isSW3 } from "../lib/paperBot.js";
@@ -165,7 +166,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const session = isOwner && !fx ? settings.paperBot || null : null;
   const sessKey = sessKeyOf(session);
   const botEligible = !!session && cfgOf(session).coins.includes(sym) && (tf === "5m" || tf === "15m"); // cặp bot đang chạy (user tự thêm/sửa/xoá)
-  const [botOn, setBotOn] = useState(() => ls.get("qws_mkt_bot", true) !== false);
+  const [botOn, setBotOn] = useState(() => { cleanOnce(); return ls.get("qws_mkt_bot", false) === true; });
   const [bot, setBot] = useState(() => ({ key: BOT.key, trades: BOT.trades, busy: false, err: "" }));
   const botShow = botEligible && botOn && !!session;
   useEffect(() => {
@@ -213,7 +214,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const [tags, setTags] = useState(loadTags);
   // Đường Key Volume / Protected / POC + Entry/SL/TP của AI + lệnh bot demo đang mở vẽ lên biểu đồ
   // Lệnh EA MT5 (chỉ ở thị trường Forex, chỉ chủ): vị thế/lệnh chờ/lịch sử của EA QWS_Gop vẽ lên chart — dữ liệu cùng bảng qws_mt5_bot
-  const [eaOn, setEaOn] = useState(() => ls.get("qws_fx_ea", true) !== false);
+  const [eaOn, setEaOn] = useState(() => { cleanOnce(); return ls.get("qws_fx_ea", false) === true; });
   const eaData = useEaTrades(fx && isOwner && active && eaOn);
   const eaView = useMemo(() => (fx && isOwner && eaOn ? eaOverlay(eaData, sym, TF[tf].ms / 1000) : null), [fx, isOwner, eaOn, eaData, sym, tf]);
   // Cảnh báo giá (27/11): kho chung + đường cảnh báo đang chờ trên biểu đồ (mọi ô cùng mã)
@@ -353,6 +354,8 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     const prev = Array.isArray(settingsRef.current?.coinAnalyses) ? settingsRef.current.coinAnalyses : [];
     setSettings({ coinAnalyses: [rec, ...prev.filter((x) => x.id !== rec.id)].sort((a, b) => b.at - a.at).slice(0, 60) });
   };
+  // Lớp AI tắt sẵn như mọi lớp; người dùng chủ động phân tích / mở lại bản cũ thì bật để thấy vùng vào–cắt lỗ
+  const showAiLayer = () => setTags((t) => { if (t.ai !== "off") return t; const n = { ...t, ai: "full" }; saveTags(n); return n; });
   const runAI = async () => {
     if (!s || stale) return; // chưa tải xong coin mới → không gửi dữ liệu coin cũ cho AI
     setAiBusy(true); setAiErr("");
@@ -363,6 +366,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       const trimmed = Object.fromEntries(keys.map((k) => [k, next[k]]));
       setCache(trimmed); ls.set(K.ai, trimmed);
       saveAnalysis(r);
+      showAiLayer();
     } catch (e) { setAiErr(e.message || String(e)); }
     setAiBusy(false);
   };
@@ -370,6 +374,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const openAnalysis = (r) => {
     const base = (r.symbol || "").replace(/USDT$/, "");
     if (!base) return;
+    showAiLayer();
     if (!watch.includes(base)) { const nw = [...extraWatch, base].slice(-MAX_WATCH_EXTRA); setExtraWatch(nw); ls.set(K.watch, nw); }
     setSym(base); if (TF[r.tf]) setTf(r.tf); if (!fx && COIN_MARKETS.includes(r.market)) setMkt(r.market);
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* bỏ qua */ }

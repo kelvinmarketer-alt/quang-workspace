@@ -11,7 +11,7 @@ import { DrawIcon } from "./DrawIcons.jsx";
 import { ask } from "./ConfirmDialog.jsx";
 import { CHART_TF as TF, fetchKlines, fetchOlder, keepHistory, FIRST_BARS, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
 import TfPicker from "./TfPicker.jsx";
-import { useChartPrefs, savePrefs, heikinAshi, STYLES } from "../lib/chartPrefs.js";
+import { useChartPrefs, savePrefs, heikinAshi, cleanOnce, STYLES } from "../lib/chartPrefs.js";
 import { fmtNum } from "../lib/format.js";
 import { useWhale, cvdOf, flowMarks, bigMin, usdK } from "../lib/whale.js";
 import { useLiveKline, mergeBar } from "../lib/liveKline.js";
@@ -37,26 +37,15 @@ export const TAGS = [ // nhãn tiếng Việt lấy từ lib/glossary.js (08/11)
 ];
 const LEVEL_TAG = { "KeyVol↑": "kvUp", "KeyVol↓": "kvDn", "Protected H": "protH", "Protected L": "protL", POC: "poc" };
 const NEXT = { full: "line", line: "off", off: "full" };
+const NEXT_SMC = { off: "line", line: "full", full: "off" }; // bật mũi tên trước, chữ "Tiếp diễn / Đảo chiều" là bấm thêm
 export const MODE_TIP = { full: "đang hiện đường + nhãn trục giá", line: "đang hiện đường, ẩn nhãn", off: "đang ẩn" };
 
-// Đọc lựa chọn nhãn; máy đã có lựa chọn cũ theo nhóm (qws_mkt_layers) → chuyển sang từng nhãn
-// 30/12 (sếp: biểu đồ rối so với TradingView): chữ "Tiếp diễn / Đảo chiều" mặc định ẩn, chỉ còn mũi tên — bấm nút nhãn để hiện lại
+// Mặc định mọi lớp tắt (30/12) — biểu đồ chỉ có nến, khối lượng, giá; bấm nút nhãn để bật, máy nhớ
 export function loadTags() {
+  cleanOnce();
   const saved = ls.get("qws_mkt_tags", null);
-  const def = { ...Object.fromEntries(TAGS.map(([k]) => [k, "full"])), ema20: "line", ema50: "line", smc: "line" }; // EMA mặc định không thêm nhãn trục (giống trước)
-  if (saved && typeof saved === "object") {
-    const t = { ...def, ...saved };
-    if (!ls.get("qws_mkt_tags_v2", false)) { // máy đã lưu lựa chọn cũ → ẩn chữ 1 lần, sau đó theo người dùng
-      ls.set("qws_mkt_tags_v2", true);
-      if (t.smc === "full") { t.smc = "line"; ls.set("qws_mkt_tags", t); }
-    }
-    return t;
-  }
-  ls.set("qws_mkt_tags_v2", true);
-  const old = ls.get("qws_mkt_layers", {}) || {};
-  const m = (on) => (on === false ? "off" : "full");
-  const e = old.ema === false ? "off" : "line";
-  return { ...def, ema20: e, ema50: e, smc: old.smc === false ? "off" : "line", protH: m(old.levels), protL: m(old.levels), kvUp: m(old.levels), kvDn: m(old.levels), poc: m(old.levels), ai: m(old.ai) };
+  const def = Object.fromEntries(TAGS.map(([k]) => [k, "off"]));
+  return saved && typeof saved === "object" ? { ...def, ...saved } : def;
 }
 export const saveTags = (t) => ls.set("qws_mkt_tags", t);
 // Nút ẩn/hiện CẢ HAI đường EMA 20 + 50 (không phải xoay 3 mức)
@@ -92,7 +81,7 @@ export function TagBar({ tags, setTags, compact, extra }) {
       {TAGS.map(([k, label, color]) => {
         const m = modeOf(tags, k, compact);
         return (
-          <button key={k} onClick={() => upd((t) => ({ ...t, [k]: NEXT[t[k] || "full"] }))} title={`${label}: ${MODE_TIP[m]}${compact && tags[k] === "full" ? " (ô nhỏ tự ẩn nhãn — bật “Nhãn trục” để hiện)" : ""}. Bấm để đổi.`} aria-label={`${label}: ${MODE_TIP[m]}`}
+          <button key={k} onClick={() => upd((t) => ({ ...t, [k]: (k === "smc" ? NEXT_SMC : NEXT)[t[k] || "full"] }))} title={`${label}: ${MODE_TIP[m]}${compact && tags[k] === "full" ? " (ô nhỏ tự ẩn nhãn — bật “Nhãn trục” để hiện)" : ""}. Bấm để đổi.`} aria-label={`${label}: ${MODE_TIP[m]}`}
             className={`flex items-center gap-1 rounded-md border px-1.5 py-0.5 transition ${m === "off" ? "border-dashed border-slate-200 text-slate-300 line-through" : m === "line" ? "border-slate-200 bg-white text-slate-500" : "border-slate-300 bg-white text-slate-700"}`}>
             <span style={{ color: m === "off" ? undefined : color }}>{k === "smc" ? "▲" : "━"}</span>{label}{m === "full" && <Tag size={9} className="text-slate-400" />}
           </button>
@@ -134,7 +123,7 @@ export const FLOWS = [
   ["liq", termVi("liq"), "#f97316", "Ô vuông: lệnh bị thanh lý gộp theo nến — cam dưới nến = LONG bị thanh lý, xanh trên nến = SHORT bị thanh lý. Chỉ có từ lúc mở biểu đồ"],
   ["badge", "Phí giữ lệnh · TK lớn", "#64748b", "Nhãn góc trái: funding hiện tại, OI 24h, tỉ lệ Long/Short của tài khoản lớn (top trader)"],
 ];
-export const loadFlows = () => ({ delta: false, cvd: true, oi: false, big: true, liq: true, badge: true, ...(ls.get("qws_mkt_flow", {}) || {}) });
+export const loadFlows = () => { cleanOnce(); return { delta: false, cvd: false, oi: false, big: false, liq: false, badge: false, ...(ls.get("qws_mkt_flow", {}) || {}) }; };
 export function FlowBar({ on, setOn, fut, w, grid }) {
   const flip = (k) => setOn((o) => { const n = { ...o, [k]: !o[k] }; ls.set("qws_mkt_flow", n); return n; });
   return (
@@ -564,7 +553,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
         </div>
       )}
       {note && <div role="status" className={`pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-lg px-2.5 py-1 text-[11.5px] font-bold shadow ${note.ok === false ? "bg-rose-600 text-white" : "bg-amber-500 text-white"}`}>{note.text}</div>}
-      <div className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex max-w-[calc(100%-6rem)] flex-col items-start gap-1 text-[10.5px] font-bold tabular-nums">
+      <div className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-start gap-1 text-[10.5px] font-bold tabular-nums sm:max-w-[calc(100%-6rem)]">
         <div ref={legend} hidden data-testid="ohlc" className="flex flex-wrap gap-x-2 rounded bg-white/85 px-1.5 py-0.5 text-slate-500">
           {[["o", "Mở"], ["h", "Cao"], ["l", "Thấp"], ["c", "Đóng"]].map(([k, l]) => <span key={k}>{l} <span data-k={k} /></span>)}
           <span data-k="p" />

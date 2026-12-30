@@ -6,6 +6,18 @@ const KEY = "qws_chart_prefs", EV = "qws-chart-prefs";
 export const PREF_DEF = { rsi: false, rsiN: 14, macd: false, log: false, style: "candle" };
 export const STYLES = [["candle", "Nến"], ["ha", "Heikin Ashi"], ["line", "Đường"]];
 
+// 30/12 (sếp: "mặc định phải là biểu đồ trống trơn như TradingView"): mọi lớp tắt sẵn, muốn gì tự bật.
+// Máy đã lưu lựa chọn cũ → dọn đúng 1 lần, sau đó lại theo người dùng (hình vẽ, cảnh báo giá, kiểu nến giữ nguyên).
+export function cleanOnce() {
+  try {
+    if (localStorage.getItem("qws_chart_clean_v1")) return;
+    localStorage.setItem("qws_chart_clean_v1", "1");
+    for (const k of ["qws_mkt_tags", "qws_mkt_flow", "qws_mkt_bot", "qws_fx_ea"]) localStorage.removeItem(k);
+    const v = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (v && typeof v === "object") localStorage.setItem(KEY, JSON.stringify({ ...v, rsi: false, macd: false }));
+  } catch { /* bỏ qua */ }
+}
+
 export function loadPrefs() {
   try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); return { ...PREF_DEF, ...(v && typeof v === "object" ? v : {}) }; } catch { return { ...PREF_DEF }; }
 }

@@ -116,7 +116,7 @@ describe("Coin · nhiều biểu đồ (05/11)", () => {
     await safely(() => fireEvent.click(screen.getByRole("button", { name: /^Giá GD nhiều nhất:/ })));
     await safely(() => fireEvent.click(screen.getByRole("button", { name: "1 ô" })));
     expect(screen.queryAllByRole("combobox", { name: /Coin ô/ }).length).toBe(0);
-    expect(JSON.parse(localStorage.getItem("qws_mkt_tags")).poc).toBe("line");
+    expect(JSON.parse(localStorage.getItem("qws_mkt_tags")).poc).toBe("full"); // lớp tắt sẵn → bấm 1 lần là bật
     // jsdom không có canvas thật → thư viện biểu đồ báo "Value is null" khi đo trục giá (máy thật không có); lỗi khác vẫn chặn
     expect(errors.filter((m) => m !== "Value is null")).toEqual([]);
     vi.unstubAllGlobals();
@@ -277,7 +277,7 @@ describe("Thị trường Forex · lệnh EA MT5 trên biểu đồ (09/11)", ()
     const q = { ts: Date.now(), live: true, ok: ["XAUUSD"], missing: [], q: { XAUUSD: { bid: 2650.12, ask: 2650.4, digits: 2, f: { "4h": [bars[319].time, 1, 2, 0.5, 1.5, 9], "1d": [T0, 2600, 2660, 2590, 2650, 1] } } } };
     const ea = { loaded: true, hist: { trades: [{ id: 1, sym: "XAUUSD", side: 1, t_in: (T0 + 200 * 3600) * 1000, t_out: (T0 + 210 * 3600) * 1000, pnl: 15, risk: 10, R: 1.5, closed: true }, { id: 2, sym: "XAUUSD", side: -1, t_in: (T0 + 250 * 3600) * 1000, t_out: (T0 + 260 * 3600) * 1000, pnl: -10, risk: 10, R: -1, closed: true }] }, st: { positions: [{ ticket: 3, sym: "XAUUSD", side: 1, open: 2640, sl: 2600, tp: null, t: (T0 + 300 * 3600) * 1000 }], orders: [] } };
     vi.doMock("../src/lib/mt5Source.js", async (orig) => ({ ...(await orig()), mt5Klines: async () => bars, mt5Ticker: async () => ({ price: 2650.12, chg: 1.9, vol: 0 }), subscribeQuotes: (cb) => { cb(q); return () => {}; }, useMt5Feed: () => ({ q, err: null, loaded: true, ts: q.ts, online: true, ok: q.ok, missing: [] }), useMt5Live: () => {}, useEaTrades: () => ea }));
-    localStorage.removeItem("qws_fx_ea"); localStorage.removeItem("qws_fx_grid"); localStorage.setItem("qws_fx_sym", JSON.stringify("XAUUSD"));
+    localStorage.setItem("qws_chart_clean_v1", "1"); localStorage.setItem("qws_fx_ea", "true"); localStorage.removeItem("qws_fx_grid"); localStorage.setItem("qws_fx_sym", JSON.stringify("XAUUSD"));
     const M = (await import("../src/pages/CoinMarket.jsx")).default;
     const { errors, container } = await mount(<M venue="forex" />, "/coin");
     await act(async () => { await vi.waitFor(() => expect(container.textContent).toMatch(/lệnh EA L\/S/), { timeout: 5000, interval: 50 }); });
