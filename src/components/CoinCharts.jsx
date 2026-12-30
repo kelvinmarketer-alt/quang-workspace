@@ -514,7 +514,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
 
   // 3 nút của biểu đồ. toolsOut = đưa ra khỏi biểu đồ (lên thanh trên nếu có chỗ, điện thoại: hàng dưới) để không đè nến / trục thời gian
   const inBar = toolsOut && !!toolsEl && !phone;
-  const wide = inBar ? "hidden 2xl:inline" : "hidden sm:inline";
+  const wide = inBar ? "hidden min-[1900px]:inline" : "hidden sm:inline";
   const tools = (
     <div className={toolsOut ? (inBar ? "flex items-center gap-1" : "flex items-center justify-end gap-1 pt-1 max-sm:px-3") : `absolute ${resizeKey ? "bottom-9" : "bottom-7"} right-16 z-10 flex items-center gap-1`}>
       <button type="button" onClick={togglePan} disabled={panDefault} aria-pressed={pan} title={pan ? "Đang kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc (không cuộn trang). Bấm để tắt" : "Bật kéo tự do: 1 ngón kéo chart cả ngang lẫn dọc như TradingView (đang tắt: vuốt dọc = cuộn trang)"} aria-label="Cuộn hay kéo tự do trên biểu đồ"

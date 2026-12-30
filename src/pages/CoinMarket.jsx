@@ -7,7 +7,7 @@ import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
 import InfoTip from "../components/InfoTip.jsx";
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { TOOL_KEYS, makeScale } from "../lib/chartDraw.js";
 import { cleanOnce } from "../lib/chartPrefs.js";
@@ -317,8 +317,19 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   const phone = usePhone();
   const sideDraw = isOwner && !phone && !replay && !multi && !err;
   const [toolsEl, setToolsEl] = useState(null);
+  // Chart cao vừa tới đáy màn hình dù thanh trên xuống 1 hay 2 hàng, có dải sự kiện hay không: đo vị trí thật, không trừ số cố định
+  const [chartBox, setChartBox] = useState(null);
+  useLayoutEffect(() => {
+    if (!chartBox) return;
+    const fit = () => chartBox.style.setProperty("--chart-top", `${Math.round(chartBox.getBoundingClientRect().top + window.scrollY)}px`);
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(document.body); ro.observe(chartBox.parentElement.parentElement);
+    return () => ro.disconnect();
+  }, [chartBox]);
   const drawBar = (vertical) => <DrawBar vertical={vertical} tool={tool} setTool={setTool} sel={selDraw} setSel={setSelDraw} hidden={drawHidden} setHidden={setHidden} items={drawingsOf(sym)} onChange={(list) => saveDrawings(sym, list)} sym={sym} onUndo={() => undoDraw(sym)} canUndo={undoN >= 0 && !!undoRef.current[sym]?.length} scale={drawScale} />;
-  const btnText = embedded && !full ? "hidden 2xl:inline" : "hidden sm:inline";
+  const btnText = embedded && !full ? "hidden min-[1900px]:inline" : "hidden sm:inline";
   const drawFor = (c) => (isOwner ? { items: drawingsOf(c.sym), tool, setTool, sel: selDraw, setSel: setSelDraw, hidden: drawHidden, tf: c.tf, onChange: (list) => saveDrawings(c.sym, list), onAlert: (at, now) => addAlertAt(c.sym, at, now) } : undefined);
 
   // Gõ mã mới → kiểm tra có cặp X/USDT trên sàn đang chọn (không có → thử sàn kia) rồi mới chuyển + thêm vào danh sách theo dõi
@@ -594,10 +605,10 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
           ) : (
             <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
-              <div className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : "flex gap-1.5"}>
+              <div ref={setChartBox} className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : "flex gap-1.5"}>
                 {sideDraw && drawBar(true)}
                 <div className={full ? "flex min-w-0 flex-1 flex-col sm:min-h-0" : "min-w-0 flex-1"}>
-                <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : embedded ? "h-[min(62dvh,520px)] w-full sm:h-[calc(100dvh-215px)] sm:min-h-[440px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsOut toolsEl={toolsEl} />
+                <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : embedded ? "h-[min(62dvh,520px)] w-full sm:h-[calc(100dvh-var(--chart-top,215px)-6px)] sm:min-h-[440px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsOut toolsEl={toolsEl} />
                 </div>
               </div>
               <LayerFold legend={<>
