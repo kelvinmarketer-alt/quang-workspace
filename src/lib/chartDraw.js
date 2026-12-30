@@ -41,6 +41,10 @@ export const HINT = {
   long: "bấm điểm vào lệnh rồi bấm mức cắt lỗ (chốt lời tự đặt 2R, kéo để chỉnh)", short: "bấm điểm vào lệnh rồi bấm mức cắt lỗ (chốt lời tự đặt 2R, kéo để chỉnh)",
 };
 export const COLORS = ["#f59e0b", "#38bdf8", "#a78bfa", "#34d399", "#fb7185", "#facc15", "#e2e8f0", "#64748b"];
+export const WIDTHS = [1, 2, 3];
+export const DASHES = [["solid", "Nét liền"], ["dash", "Nét đứt"], ["dot", "Nét chấm"]];
+// Loại hình không chỉnh được độ dày / kiểu nét
+export const NO_LINE = new Set(["text", "callout", "long", "short", "measure", "vrp", "prange", "drange", "plabel", "up", "down", "highlight"]);
 const DEF_COLOR = {
   hline: "#f59e0b", hray: "#f59e0b", vline: "#94a3b8", trend: "#38bdf8", ray: "#38bdf8", xline: "#38bdf8", channel: "#38bdf8",
   path: "#a78bfa", brush: "#fb7185", rect: "#a78bfa", fib: "#94a3b8", text: "#e2e8f0", callout: "#38bdf8", measure: "#3b82f6",

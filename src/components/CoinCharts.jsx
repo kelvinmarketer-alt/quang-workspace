@@ -6,8 +6,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { createChart, CandlestickSeries, HistogramSeries, LineSeries, createSeriesMarkers, PriceScaleMode } from "lightweight-charts";
 import { Loader2, AlertTriangle, Maximize2, Minimize2, Tag, Link2, ChevronLeft, ChevronRight, Trash2, Eye, EyeOff, Pencil, Focus, Spline, Lock, Unlock, Copy, Undo2, Hand, GripHorizontal, SlidersHorizontal, Magnet, ChevronsRight, Bell, X } from "lucide-react";
-import { DrawLayer, makeScale, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, getMagnet, setMagnet, MAGNETS, TOOLS, TOOL_GROUPS, HINT, COLORS, MAX_PER_COIN } from "../lib/chartDraw.js";
+import { DrawLayer, makeScale, makeDrawing, moveDrawing, stagePoint, setPoint, cloneDrawing, clicksOf, getMagnet, setMagnet, MAGNETS, TOOLS, TOOL_GROUPS, HINT, COLORS, DASHES, NO_LINE, WIDTHS, MAX_PER_COIN } from "../lib/chartDraw.js";
 import { DrawIcon } from "./DrawIcons.jsx";
+import DrawFloatBar, { DashIcon } from "./DrawFloatBar.jsx";
 import { ask } from "./ConfirmDialog.jsx";
 import { CHART_TF as TF, fetchKlines, fetchOlder, keepHistory, prependOlder, FIRST_BARS, analyze, rsi as rsiOf, macd as macdOf } from "../lib/ta.js";
 import TfPicker from "./TfPicker.jsx";
@@ -496,9 +497,8 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
     Promise.resolve(draw.onLineAlert(d, { price: candles[candles.length - 1]?.close, wk: weekendGap(candles), log: prefs.log && !compare }))
       .then((ok) => setNote({ text: ok ? "Đã đặt — chạm đường sẽ báo về máy" : "Chưa đặt được cảnh báo cho đường này", ok: !!ok }));
   };
-  // Điện thoại: thanh sửa hình nằm dưới biểu đồ → đang chọn đường thì hiện nút chuông ngay trên biểu đồ
-  const selLine = phone && draw?.onLineAlert && !draw.hidden ? draw.items?.find((x) => x.id === draw.sel && ALERTABLE[x.type]) : null;
-  const selAlerted = !!selLine && !!draw.alerted?.has(selLine.id);
+  // Điện thoại: đang chọn hình → thanh sửa nổi ngay trên biểu đồ
+  const selD = phone && draw?.onChange && !draw.hidden ? draw.items?.find((x) => x.id === draw.sel) : null;
   const menuItems = () => {
     const D = draw, C = candles, price = menu.price, fmtP = price == null ? "" : api.current?.layer.fmt(price);
     const hit = menu.hit && D?.items.find((x) => x.id === menu.hit);
@@ -719,7 +719,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
         </div>
       )}
       {menu && <ChartMenu at={menu} host={box} items={menuItems()} onClose={() => setMenu(null)} />}
-      {note && <div role="status" className={`pointer-events-none absolute left-1/2 z-20 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-lg px-2.5 py-1 text-center text-[11.5px] font-bold shadow ${selLine ? "top-14" : "top-2"} ${note.ok === false ? "bg-rose-600 text-white" : "bg-amber-500 text-white"}`}>{note.text}</div>}
+      {note && <div role="status" className={`pointer-events-none absolute left-1/2 z-20 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-lg px-2.5 py-1 text-center text-[11.5px] font-bold shadow ${selD ? "bottom-16" : "top-2"} ${note.ok === false ? "bg-rose-600 text-white" : "bg-amber-500 text-white"}`}>{note.text}</div>}
       <div className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex flex-col items-start gap-1 text-[10.5px] font-bold tabular-nums max-sm:max-w-[calc(100%-5.75rem)] sm:max-w-[calc(100%-6rem)]">
         <div ref={legend} hidden data-testid="ohlc" style={{ contain: "content" }} className="flex flex-wrap gap-x-2 rounded bg-white/85 px-1.5 py-0.5 text-slate-500">
           {[["o", "Mở"], ["h", "Cao"], ["l", "Thấp"], ["c", "Đóng"]].map(([k, l]) => <span key={k}>{l} <span data-k={k} /></span>)}
@@ -732,13 +732,7 @@ export function CandleChart({ onEma, candles, e20, e50, events, marks, lines, pr
             <button type="button" onClick={compare.onClose} aria-label={`Bỏ so sánh ${compare.sym}`} title="Bỏ so sánh" className="grid h-5 w-5 place-items-center rounded text-slate-400 hover:bg-slate-100 hover:text-rose-600"><X size={12} /></button>
           </div>
         )}
-        {selLine && (
-          <button type="button" data-testid="line-alert-btn" onClick={() => toggleLine(selLine)} aria-pressed={selAlerted}
-            aria-label={selAlerted ? "Tắt cảnh báo đường này" : "Cảnh báo khi giá chạm đường này"}
-            className={`pointer-events-auto flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12px] shadow ${selAlerted ? "bg-amber-500 text-white" : "bg-white text-slate-600"}`}>
-            <Bell size={14} />{selAlerted ? "Đang báo đường này" : "Báo khi chạm đường"}
-          </button>
-        )}
+        {selD && <DrawFloatBar key={selD.id} d={selD} draw={draw} candles={candles} onLine={toggleLine} />}
         {!compact && inds.length > 0 && <IndLegend boxRef={indBox} inds={inds} phone={phone} onOpen={() => setPrefOpen(true)} />}
         {flow?.badge && <div className="flex flex-wrap gap-1">{flow.badge}</div>}
       </div>
@@ -853,8 +847,6 @@ function IndLegend({ boxRef, inds, phone, onOpen }) {
 
 // Thanh công cụ vẽ (chỉ chủ): chọn công cụ (18 loại, kiểu TradingView), chỉnh hình đang chọn (màu, độ dày, nét, khoá, nhân bản, xoá),
 // hoàn tác, ẩn tất cả, xoá hết của mã. 27/11: thêm 13 công cụ + chỉnh kiểu nét.
-const WIDTHS = [1, 2, 3], DASHES = [["solid", "Nét liền"], ["dash", "Nét đứt"], ["dot", "Nét chấm"]];
-const NO_LINE = new Set(["text", "callout", "long", "short", "measure", "vrp", "prange", "drange", "plabel", "up", "down", "highlight"]);
 const FAVS = ["cursor", "trend", "hline", "rect", "fib", "alert"]; // điện thoại: 6 công cụ hay dùng + nút mở đủ bộ
 const TOOL = Object.fromEntries(TOOLS.map((t) => [t[0], t]));
 const MAG_NEXT = { off: "weak", weak: "strong", strong: "off" };
@@ -907,13 +899,13 @@ export function DrawBar({ tool, setTool, sel, setSel, hidden, setHidden, items, 
       <Magnet size={14} />{mag === "strong" && <span className="absolute bottom-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-indigo-600" />}
     </button>
   );
-  const editor = d && (
+  const editor = d && !phone && (
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 px-1.5 py-0.5">
           {COLORS.map((c) => <button key={c} onClick={() => patch({ color: c })} aria-label={`Màu ${c}`} className={`h-3.5 w-3.5 rounded-full ring-offset-1 ${d.color === c ? "ring-2 ring-indigo-400" : ""}`} style={{ background: c }} />)}
           {!NO_LINE.has(d.type) && (<>
             <span className="mx-0.5 h-4 w-px bg-slate-300" />
             {WIDTHS.map((w) => <button key={w} onClick={() => patch({ w })} title={`Độ dày ${w}`} aria-label={`Độ dày ${w}`} aria-pressed={(d.w || 1) === w} className={`${btn} h-6 w-6 ${(d.w || 1) === w ? "bg-white shadow" : ""}`}><span className="block w-3.5 rounded-full bg-slate-600" style={{ height: w + 0.5 }} /></button>)}
-            {DASHES.map(([k, label]) => <button key={k} onClick={() => patch({ dash: k })} title={label} aria-label={label} aria-pressed={(d.dash || "solid") === k} className={`${btn} h-6 w-6 ${(d.dash || "solid") === k ? "bg-white shadow" : ""}`}><svg width="16" height="4" aria-hidden="true"><line x1="1" y1="2" x2="15" y2="2" stroke="currentColor" strokeWidth="2" strokeDasharray={k === "dash" ? "4 3" : k === "dot" ? "1.5 2.5" : undefined} strokeLinecap="round" className="text-slate-600" /></svg></button>)}
+            {DASHES.map(([k, label]) => <button key={k} onClick={() => patch({ dash: k })} title={label} aria-label={label} aria-pressed={(d.dash || "solid") === k} className={`${btn} h-6 w-6 text-slate-600 ${(d.dash || "solid") === k ? "bg-white shadow" : ""}`}><DashIcon kind={k} /></button>)}
           </>)}
           <span className="mx-0.5 h-4 w-px bg-slate-300" />
           <button onClick={() => patch({ lock: !d.lock })} title={d.lock ? "Đang khoá (không kéo lệch được). Bấm để mở khoá" : "Khoá hình (tránh kéo lệch)"} aria-label={d.lock ? "Mở khoá" : "Khoá"} aria-pressed={!!d.lock} className={`${btn} h-6 w-6 ${d.lock ? "text-amber-600" : "text-slate-500"} hover:text-slate-800`}>{d.lock ? <Lock size={13} /> : <Unlock size={13} />}</button>
