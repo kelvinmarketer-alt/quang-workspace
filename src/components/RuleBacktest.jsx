@@ -50,7 +50,7 @@ export default function RuleBacktest({ sym, tf: tf0, market, fx, watch = NONE, t
   const saved = ls.get(key, {});
   const [rules, setRules0] = useState(() => ({ ...DEF_RULES, ...(saved.rules || {}) }));
   const [syms, setSyms] = useState(() => (Array.isArray(saved.syms) && saved.syms.length ? saved.syms : [sym]));
-  const [tf, setTf] = useState(() => (TF[saved.tf] ? saved.tf : tf0));
+  const [tf, setTf] = useState(() => (TF[saved.tf] ? saved.tf : TF[tf0] ? tf0 : "1h")); // biểu đồ đang ở khung luật không chạy (30m, 2H…) → 1H, không thì sập trang
   const [bars, setBars] = useState(() => saved.bars || (fx ? 400 : 2000));
   const [risk, setRisk] = useState(() => saved.risk || 1);
   const [busy, setBusy] = useState(""), [err, setErr] = useState("");

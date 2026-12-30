@@ -27,6 +27,7 @@ const storeOf = (pair) => { let s = STORE.get(pair); if (!s) STORE.set(pair, (s 
 
 // Kết nối WebSocket chung: key = sàn|mã → { subs, close }; ô cuối cùng rời đi thì đóng
 const WS = new Map();
+const AGG = /"e":"aggTrade".*?"p":"([\d.]+)","q":"([\d.]+)"/;
 function wsJoin(pair, fut, min, cb) {
   const key = `${fut ? "f" : "s"}|${pair}`;
   let c = WS.get(key);
@@ -38,6 +39,9 @@ function wsJoin(pair, fut, min, cb) {
     const ping = () => subs.forEach((f) => f());
     // 02/12: ẩn tab tạm ngắt, rớt mạng nối lại chờ tăng dần tối đa ~60s (wsStream.js)
     c.close = openStream(url, (ev) => {
+      // BTC khớp hàng nghìn lệnh mỗi phút: lọc lệnh nhỏ ngay trên chuỗi, khỏi giải mã từng tin lúc đang kéo biểu đồ
+      const t = AGG.exec(ev.data);
+      if (t && t[1] * t[2] < min) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
       const d = m.data || m;
       if (d.e === "aggTrade") {

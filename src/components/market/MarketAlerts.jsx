@@ -1,5 +1,5 @@
 // Tách từ pages/CoinMarket.jsx (28/11/2026) — chỉ di chuyển mã, logic giữ nguyên.
-import { AlertTriangle, Bell, ChevronDown, Loader2, Search } from "lucide-react";
+import { AlarmClock, AlertTriangle, ChevronDown, Loader2, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 import { mergeCmd } from "../../lib/coinShared.js";
 import { supabase } from "../../lib/supabase.js";
@@ -78,7 +78,7 @@ export function AlertPop({ store, pair, market, price, fx }) {
     <div ref={box} className="relative">
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title="Cảnh báo giá" aria-label="Cảnh báo giá"
         className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${open ? "border-amber-300 bg-amber-50 text-amber-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-        <Bell size={14} />{n > 0 && <span className="tabular-nums">{n}</span>}
+        <AlarmClock size={14} />{n > 0 && <span className="tabular-nums">{n}</span>}
       </button>
       {open && <div className="absolute right-0 top-full z-[95] mt-1 max-h-[75dvh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl shadow-2xl"><Suspense fallback={<div className="rounded-xl bg-white p-4 text-center text-[12px] text-slate-400">Đang mở…</div>}><PriceAlerts store={store} pair={pair} market={market} price={price} fx={fx} className="pop-solid !p-3" /></Suspense></div>}
     </div>

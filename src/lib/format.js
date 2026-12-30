@@ -22,9 +22,21 @@ export function formatShort(n) {
 }
 
 // Số thập phân kiểu Việt (dấu phẩy): fmtNum(2.5, 2) → "2,50" · fmtNum(2.5, 2, 0) → "2,5"
+// Số kiểu Việt, dùng lại bộ định dạng đã tạo: toLocaleString tạo bộ mới MỖI LẦN gọi, riêng trục giá biểu đồ gọi hàng trăm lần
+// mỗi khung hình → kéo biểu đồ bị khựng (đo 30/12: chiếm hơn nửa thời gian vẽ).
+const NF = new Map(), DONE = new Map(); // DONE: chữ đã định dạng — trục giá vẽ lại đúng những số đó ở khung sau
+export function vnNum(v, opt) {
+  const k = `${opt.minimumFractionDigits ?? ""}|${opt.maximumFractionDigits ?? ""}|${opt.maximumSignificantDigits ?? ""}`;
+  let f = NF.get(k);
+  if (!f) NF.set(k, (f = new Intl.NumberFormat("vi-VN", opt)));
+  const n = Number(v), id = `${k}|${n}`;
+  let s = DONE.get(id);
+  if (s === undefined) { if (DONE.size >= 4000) DONE.clear(); DONE.set(id, (s = f.format(n))); }
+  return s;
+}
 export function fmtNum(v, digits = 0, minDigits = digits) {
   if (v == null || v === "" || !isFinite(Number(v))) return "—";
-  return Number(v).toLocaleString("vi-VN", { minimumFractionDigits: minDigits, maximumFractionDigits: digits });
+  return vnNum(v, { minimumFractionDigits: minDigits, maximumFractionDigits: digits });
 }
 export const fmtPct = (v, digits = 1) => (v == null || v === "" || !isFinite(Number(v)) ? "—" : fmtNum(v, digits) + "%");
 // formatShort nhưng dấu phẩy thập phân ("1,5 tr")
@@ -84,7 +96,7 @@ export function parsePayDate(str, year) {
 // "$1.234,56" (âm: "-$1.234,56") · giá coin tự chọn số lẻ theo độ lớn: 82.799,7 · 2.454,61 · 0,2235
 export const fmtUsd = (v, d = 2) => (v == null || !isFinite(Number(v)) ? "—" : `${Number(v) < 0 ? "-" : ""}$${Math.abs(Number(v)).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 export const fmtUsdSigned = (v, d = 2) => (v == null || !isFinite(Number(v)) ? "—" : `${Math.abs(Number(v)) < 0.5 / 10 ** d ? "" : Number(v) >= 0 ? "+" : "-"}$${Math.abs(Number(v)).toLocaleString("vi-VN", { minimumFractionDigits: d, maximumFractionDigits: d })}`);
-export const fmtPx = (v) => { if (v == null || !isFinite(Number(v))) return "—"; const n = Number(v), a = Math.abs(n); return n.toLocaleString("vi-VN", { maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 4 : 6 }); };
+export const fmtPx = (v) => { if (v == null || !isFinite(Number(v))) return "—"; const n = Number(v), a = Math.abs(n); return vnNum(n, { maximumFractionDigits: a >= 1000 ? 1 : a >= 10 ? 2 : a >= 1 ? 4 : 6 }); };
 // Số lượng coin trên điện thoại: đủ dùng để đọc, không dài tới mức đè cột tiền (2.844,64 · 1,30807 · 0,0119381)
 export const fmtQtyShort = (v) => { const n = Number(v), a = Math.abs(n); return v == null || !isFinite(n) ? "—" : a >= 1000 ? n.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) : n.toLocaleString("vi-VN", { maximumSignificantDigits: 6 }); };
 export const fmtQty = (v) => (v == null || !isFinite(Number(v)) ? "—" : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: 8 }));

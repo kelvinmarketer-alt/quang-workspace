@@ -1,8 +1,10 @@
-import { AlertTriangle, Bot, Loader2, Maximize2, Minimize2, Minus, Radar, RefreshCw, Rewind, Search, Settings as SettingsIcon, ShieldAlert, Sparkles, Target, TrendingDown, TrendingUp, X } from "lucide-react";
+import { AlertTriangle, Bot, Focus, Loader2, Maximize2, Minimize2, Minus, Radar, RefreshCw, Rewind, Search, Settings as SettingsIcon, ShieldAlert, Sparkles, Spline, Target, TrendingDown, TrendingUp, X } from "lucide-react";
 import { sw3Brief, useSw3Now } from "../components/BotView.jsx";
-import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, FIRST_BARS, keepHistory, htfContext, symbolExists } from "../lib/ta.js";
+import { COIN_MARKETS, MARKETS, CHART_TF as TF, barOpenSec, analyze, compactCandles, fetchKlines, fetchTicker24, FIRST_BARS, keepHistory, htfContext, symbolExists, prependOlder } from "../lib/ta.js";
 import TfPicker, { validTf } from "../components/TfPicker.jsx";
-import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, saveTags, toggleEma, useFlow, useOlderHistory, usePhone } from "../components/CoinCharts.jsx";
+import RangeBar, { fitTf } from "../components/market/RangeBar.jsx";
+import ChartMore, { MoreRow } from "../components/market/ChartMore.jsx";
+import { CandleChart, ChartGrid, DrawBar, FlowBar, GridOptions, LayerFold, LayoutPicker, TagBar, buildLines, emaOff, loadFlows, loadGrid, loadTags, precisionOf, px, saveGrid, saveTags, toggleEma, useFlow, useOlderHistory, usePhone } from "../components/CoinCharts.jsx";
 import { Card } from "../components/ui.jsx";
 import { EA_SYMS, FX_DEFAULT, eaOverlay, fxDigits, useEaTrades, useMt5Feed } from "../lib/mt5Source.js";
 import { fxPub, fxSourcePref, needsMt5, setFxSourcePref, srcName } from "../lib/fxPublic.js";
@@ -73,7 +75,7 @@ function FxSrc({ sym }) {
 
 // 01/12: dùng trong trang Thị trường (/thi-truong, kiểu TradingView): embedded = ẩn thanh tìm/chips (danh sách theo dõi nằm khung phải),
 // pick = mã chọn từ khung phải, onSym = báo mã đang xem, extra/onExtra = danh sách theo dõi dùng chung, aiSlot = chỗ đặt khung AI (khung phải)
-export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null }) {
+export default function CoinMarket({ active = true, venue = "coin", embedded = false, pick = null, onSym = null, extra: extraProp, onExtra, aiSlot = null, tfPick = null, onSearch = null, headEnd = null }) {
   const fx = venue === "forex"; // 09/11: cùng trang, nguồn nến = MT5 (Forex/CFD) thay Binance — mọi khoá lưu trên máy tách riêng (qws_fx_*)
   const K = fx ? { sym: "qws_fx_sym", tf: "qws_fx_tf", ai: "qws_fx_ai", watch: "qws_fx_watch" } : { sym: "qws_mkt_sym", tf: "qws_mkt_tf", ai: "qws_mkt_ai", watch: "qws_mkt_watch" };
   const [symFirst] = useState(() => ls.get(K.sym, fx ? "XAUUSD" : "BTC"));
@@ -107,6 +109,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => { if (pick?.sym) setSym(pick.sym); }, [pick]);
+  useEffect(() => { if (tfPick?.tf && validTf(tfPick.tf, fx, "")) { setTf(tfPick.tf); setRange(null); } }, [tfPick]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setFeedSym(sym); }, [sym]);
   useEffect(() => { onSym?.(sym); }, [sym]); // eslint-disable-line react-hooks/exhaustive-deps
   const watch = useMemo(() => (fx ? [...new Set([...FX_DEFAULT, ...extraWatch])] : [...new Set([...DEFAULT_WATCH, ...coins.map((c) => (c.symbol || "").toUpperCase()), ...extraWatch].filter((s) => s && s !== "USDT"))]), [coins, extraWatch, fx]);
@@ -151,10 +154,29 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   });
   // 02/12: phân tích (EMA, cấu trúc, tín hiệu…) chỉ chạy lại khi ĐÓNG/MỞ nến mới hoặc tải REST mới — không chạy theo từng nhịp giá WebSocket (~1 lần/giây)
   const ltfRef = useRef(data.ltf); ltfRef.current = data.ltf;
-  const loadOlder = useOlderHistory(data.key, sym, TF[tf].api, data.key === key ? data.market : "", data.ltf, (o, k) => setData((d) => (d.key === k ? { ...d, ltf: [...o, ...d.ltf] } : d)));
+  const loadOlder = useOlderHistory(data.key, sym, TF[tf].api, data.key === key ? data.market : "", data.ltf, (o, k) => setData((d) => (d.key === k ? { ...d, ltf: prependOlder(o, d.ltf) } : d)));
   const lastBarT = data.ltf.length ? data.ltf[data.ltf.length - 1].time : 0;
   const taKey = `${data.key}|${data.rev || 0}|${data.ltf.length}|${lastBarT}`;
   const ta = useMemo(() => (ltfRef.current.length > 30 ? analyze(ltfRef.current) : null), [taKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Khoảng thời gian xem nhanh / chọn ngày: đổi khung → tải thêm nến cũ cho tới khi phủ mốc → đặt vùng nhìn
+  const chartApi = useRef(null);
+  const [range, setRange] = useState(null); // { label, tf, from, at? } — at = đang chờ áp dụng
+  const goRange = (r) => { setRange({ ...r, wait: true }); if (r.tf !== tf) setTf(r.tf); };
+  const goDate = (t) => goRange({ label: "", tf: fitTf(tf, t, fx), from: t, date: true });
+  useEffect(() => {
+    if (!range?.wait || range.tf !== tf || data.key !== key || !data.ltf.length) return undefined;
+    let off = false;
+    const step = TF[tf].ms / 1000;
+    const apply = () => {
+      if (off) return;
+      // chờ biểu đồ đổ nến mới xong rồi mới đặt vùng nhìn
+      setTimeout(() => { chartApi.current?.show(range.date ? range.from - 60 * step : range.from, range.date ? range.from + 60 * step : range.to ?? null); }, 60);
+      setRange((r) => (r ? { ...r, wait: false } : r));
+    };
+    if (data.ltf[0].time <= range.from - (range.date ? 60 * step : 0)) apply();
+    else loadOlder().then((added) => { if (added === 0) apply(); });
+    return () => { off = true; };
+  }, [range, tf, data.key, data.ltf.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = ta?.summary;
   const stale = data.key !== key; // đang hiện nến/giá của coin/khung cũ → làm mờ + hiện đang tải
   const usedMkt = fx ? "mt5" : data.key === key && data.market ? data.market : AVAIL.get(`${mkt}|${sym}`) === false ? otherMkt(mkt) : mkt;
@@ -315,7 +337,7 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   });  
   // Máy tính: công cụ vẽ thành cột dọc bên trái, 3 nút của biểu đồ lên thanh trên (30/12, gọn kiểu TradingView)
   const phone = usePhone();
-  const sideDraw = isOwner && !phone && !replay && !multi && !err;
+  const sideDraw = isOwner && !phone && !replay && (multi ? embedded && !full : !err);
   const [toolsEl, setToolsEl] = useState(null);
   // Chart cao vừa tới đáy màn hình dù thanh trên xuống 1 hay 2 hàng, có dải sự kiện hay không: đo vị trí thật, không trừ số cố định
   const [chartBox, setChartBox] = useState(null);
@@ -411,9 +433,9 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
   // Khung AI kết luận + phiếu lệnh: cột phải (nhiều ô → xuống dưới lưới); trang Thị trường mới đặt vào khung phải (aiSlot)
   const aiCard = (
         <Card className={`!p-3 ${multi && !aiSlot ? "xl:col-span-3" : ""}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-slate-800"><Sparkles size={15} className="text-indigo-500" /> AI · {sym} {TF[tf].label}</div>
-            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-[14px] font-extrabold text-slate-800"><Sparkles size={15} className="text-indigo-500" /> AI · {sym} {TF[tf].label}</div>
+            <button onClick={runAI} disabled={aiBusy || !hasKey || !s || stale} className="ml-auto flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-1.5 text-[12px] font-bold text-white shadow disabled:opacity-40">
               {aiBusy ? <><Loader2 size={13} className="animate-spin" /> Đang phân tích…</> : <><Sparkles size={13} /> {ai ? "Phân tích lại" : "Phân tích"}</>}
             </button>
           </div>
@@ -513,6 +535,83 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
     {/* 09/12 (đợt 2): bỏ thẻ "Bot demo đánh giá" — tab Demo đã gỡ 09/12, thẻ chỉ còn số cũ. Dữ liệu SW3 vẫn đưa vào AI phân tích. */}
   </>);
 
+  // Đầu khung biểu đồ. Trang Thị trường (slim): máy tính 1 hàng, điện thoại 2 hàng, nút ít dùng vào "⋯" để biểu đồ được trọn màn hình.
+  const slim = embedded && !full;
+  const symEl = full ? <SymPicker sym={sym} watch={watch} fx={fx} onPick={setSym} onSearch={pickSym} busy={qBusy} err={qErr} />
+    : onSearch ? <button type="button" onClick={onSearch} aria-label={`Đổi mã, đang xem ${sym}`} title="Đổi mã (hoặc gõ tên mã trên bàn phím)" className={`flex shrink-0 items-center gap-1 rounded font-extrabold hover:text-indigo-600 ${slim ? "text-[14px] text-slate-800" : "text-[12px] text-slate-500"}`}>{fx ? sym : `${sym}/USDT`}{multi && !phone ? ` · ${TF[tf].label} (ô đang chọn)` : ""}<Search size={11} /></button>
+    : <span className="text-[12px] font-extrabold text-slate-400">{fx ? sym : `${sym}/USDT`}{multi ? ` · ${TF[tf].label} (ô đang chọn)` : ""}</span>;
+  const srcEl = fx ? <FxSrc sym={sym} /> : (
+    <div className="flex rounded-md bg-slate-100 p-0.5" title="Nguồn giá Binance (bot giao dịch trên Futures)">
+      {COIN_MARKETS.map((m) => <button key={m} onClick={() => setMkt(m)} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${mkt === m ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{MARKETS[m].label}</button>)}
+    </div>);
+  const otherSrc = !fx && usedMkt !== mkt && <span className="text-[10.5px] font-semibold text-amber-600">chỉ có trên {MARKETS[usedMkt].label}</span>;
+  const priceEl = <span className={`${!embedded ? "text-2xl" : slim ? "text-[17px]" : "text-2xl sm:text-xl sm:leading-tight"} font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>;
+  const chgEl = tick?.sym === sym && <span className={`whitespace-nowrap ${slim ? "text-[12px]" : "text-[13px]"} font-bold ${tick.chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{sPct(tick.chg)} <span className={`font-semibold text-slate-400 ${slim ? "max-sm:hidden" : ""}`}>{fx ? "hôm nay" : "24h"}</span></span>;
+  const layoutEl = <LayoutPicker n={grid.n} setN={setLayout} />;
+  const tfEl = <TfPicker tf={tf} setTf={(k) => { setTf(k); setRange(null); }} fx={fx} />;
+  const toolsSpan = !replay && <span ref={setToolsEl} className={slim ? "flex shrink-0 items-center" : "hidden items-center sm:flex"} />;
+  const reloadEl = <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại giá" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>;
+  const bellEl = isOwner && <AlertPop store={alertStore} pair={pairOf(sym)} market={usedMkt} price={price} fx={fx} />;
+  const btEl = (
+    <button onClick={() => setReplay((r) => !r)} aria-pressed={replay} title={replay ? "Thoát backtest, về biểu đồ thường" : "Backtest: tua lại nến tự trade, hoặc chạy luật tự động"}
+      className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${replay ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
+      <Rewind size={14} /><span className={btnText}>Backtest</span>
+    </button>);
+  const fullEl = (
+    <button onClick={full ? exitFull : enterFull} title={full ? "Thoát toàn màn hình (Esc)" : "Biểu đồ toàn màn hình"} aria-label={full ? "Thoát toàn màn hình" : "Biểu đồ toàn màn hình"}
+      className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${full ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
+      {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}<span className={full ? "" : btnText}>{full ? "Thoát" : "Toàn màn hình"}</span>
+    </button>);
+  const moreRows = (<>
+    <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12.5px] font-bold text-slate-600">Số ô {layoutEl}</div>
+    <MoreRow icon={RefreshCw} label="Tải lại giá" onClick={() => load(false)} disabled={loading} />
+  </>);
+  const headBar = slim ? (phone ? (<>
+    <div className="flex items-center gap-1.5">
+      {symEl}{priceEl}{chgEl}
+      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        {headEnd}
+        <ChartMore>
+          <div className="flex items-center justify-between gap-2 px-2 py-1 text-[12.5px] font-bold text-slate-600">Nguồn giá {srcEl}</div>
+          {moreRows}
+          {!multi && <MoreRow icon={Spline} label={emaOff(tags) ? "Hiện 2 đường EMA" : "Ẩn 2 đường EMA"} onClick={() => toggleEma(setTags)} />}
+          {!multi && <MoreRow icon={Focus} label="Căn lại biểu đồ" onClick={() => chartApi.current?.refit()} />}
+          <MoreRow icon={Rewind} label={replay ? "Thoát backtest" : "Backtest"} onClick={() => setReplay((r) => !r)} />
+          <MoreRow icon={Maximize2} label="Toàn màn hình" onClick={enterFull} />
+        </ChartMore>
+      </span>
+    </div>
+    {!multi && (
+      <div className="mt-1 flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-1 items-center [&>div]:min-w-0">{tfEl}</div>
+        {toolsSpan}
+        {bellEl}
+      </div>)}
+  </>) : (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      {symEl}{srcEl}{otherSrc}{priceEl}{chgEl}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        {multi ? layoutEl : <>{tfEl}{toolsSpan}</>}
+        {bellEl}{btEl}{fullEl}
+        {!multi && <ChartMore>{moreRows}</ChartMore>}
+        {headEnd}
+      </div>
+    </div>
+  )) : (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      {full && phone && <span className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-10">{fullEl}</span>}
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">{symEl}{srcEl}{otherSrc}</div>
+        <div className="flex items-baseline gap-2">{priceEl}{chgEl}</div>
+      </div>
+      <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:overscroll-x-contain max-sm:px-3 sm:flex-wrap [&>*]:shrink-0">
+        {layoutEl}
+        {!multi && <>{tfEl}{toolsSpan}{reloadEl}</>}
+        {full && bellEl}
+        {btEl}{!(full && phone) && fullEl}
+      </div>
+    </div>
+  );
   return (
     <div className="space-y-3">
       {/* Thanh chọn coin: tìm + danh sách theo dõi (1 dòng, cuộn ngang) — trang Thị trường mới: nằm ở khung phải */}
@@ -543,42 +642,9 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
       <div className={embedded ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 gap-3 xl:grid-cols-3"}>
         {/* Biểu đồ */}
         <FullPortal on={full}>
-        <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : `!p-3 min-w-0 ${embedded ? "" : multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {full ? <SymPicker sym={sym} watch={watch} fx={fx} onPick={setSym} onSearch={pickSym} busy={qBusy} err={qErr} />
-                  : <span className="text-[12px] font-extrabold text-slate-400">{fx ? sym : `${sym}/USDT`}{multi ? ` · ${TF[tf].label} (ô đang chọn)` : ""}</span>}
-                {fx ? <FxSrc sym={sym} /> : (
-                <div className="flex rounded-md bg-slate-100 p-0.5" title="Nguồn giá Binance (bot giao dịch trên Futures)">
-                  {COIN_MARKETS.map((m) => <button key={m} onClick={() => setMkt(m)} className={`rounded px-1.5 py-px text-[10.5px] font-extrabold ${mkt === m ? "bg-white text-indigo-600 shadow" : "text-slate-500"}`}>{MARKETS[m].label}</button>)}
-                </div>)}
-                {!fx && usedMkt !== mkt && <span className="text-[10.5px] font-semibold text-amber-600">chỉ có trên {MARKETS[usedMkt].label}</span>}
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className={`${embedded ? "text-2xl sm:text-xl sm:leading-tight" : "text-2xl"} font-extrabold tabular-nums text-slate-900 transition-opacity ${stale ? "opacity-30" : ""}`}>{px(price)}</span>
-                {tick?.sym === sym && <span className={`text-[13px] font-bold ${tick.chg >= 0 ? "text-emerald-600" : "text-rose-600"}`}>{sPct(tick.chg)} <span className="font-semibold text-slate-400">{fx ? "hôm nay" : "24h"}</span></span>}
-              </div>
-            </div>
-            <div className="no-scrollbar flex items-center gap-1.5 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:overscroll-x-contain max-sm:px-3 sm:flex-wrap [&>*]:shrink-0">
-              <LayoutPicker n={grid.n} setN={setLayout} />
-              {!multi && (<>
-                <TfPicker tf={tf} setTf={setTf} fx={fx} />
-                {!replay && <span ref={setToolsEl} className="hidden items-center sm:flex" />}
-                <button onClick={() => load(false)} disabled={loading} aria-label="Tải lại giá" className="rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? "animate-spin" : ""} /></button>
-              </>)}
-              {full && isOwner && <AlertPop store={alertStore} pair={pairOf(sym)} market={usedMkt} price={price} fx={fx} />}
-              <button onClick={() => setReplay((r) => !r)} aria-pressed={replay} title={replay ? "Thoát backtest, về biểu đồ thường" : "Backtest: tua lại nến tự trade, hoặc chạy luật tự động"}
-                className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${replay ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-                <Rewind size={14} /><span className={btnText}>Backtest</span>
-              </button>
-              <button onClick={full ? exitFull : enterFull} title={full ? "Thoát toàn màn hình (Esc)" : "Biểu đồ toàn màn hình"} aria-label={full ? "Thoát toàn màn hình" : "Biểu đồ toàn màn hình"}
-                className={`flex items-center gap-1 rounded-lg border p-1.5 text-[12px] font-bold ${full ? "border-indigo-300 bg-indigo-50 text-indigo-600" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
-                {full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}<span className={full ? "" : btnText}>{full ? "Thoát" : "Toàn màn hình"}</span>
-              </button>
-            </div>
-          </div>
-          {isOwner && !sideDraw && <div className="mt-2">{drawBar(false)}</div>}
+        <Card className={full ? "chart-full !p-3 fixed inset-0 z-[90] flex min-w-0 flex-col overflow-y-auto !rounded-none pt-[max(0.75rem,env(safe-area-inset-top))]" : embedded ? "min-w-0 !rounded-lg !p-0.5" : `!p-3 min-w-0 ${multi ? "xl:col-span-3" : "xl:col-span-2"}`}>
+          {headBar}
+          {isOwner && !sideDraw && !(slim && phone && !replay && !multi) && <div className="mt-2">{drawBar(false)}</div>}
           {replay && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <div role="tablist" className="flex rounded-lg bg-slate-100 p-0.5">
@@ -594,8 +660,13 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
           ) : replay ? (
             <Suspense fallback={<BtLoading />}><ReplayTrainer key={`${sym}-${tf}-${usedMkt}`} sym={sym} tf={tf} market={usedMkt} fx={fx} draw={drawFor({ sym, tf })} tags={tags} onEma={() => toggleEma(setTags)} onExit={() => setReplay(false)} onSave={isOwner ? saveReplay : undefined} saved={replaySaved} full={full} /></Suspense>
           ) : multi ? (
-            <div className="mt-2">
-              <ChartGrid full={full} extraFor={isOwner ? (c, t) => { const e = fx && eaOn ? eaOverlay(eaData, c, TF[t].ms / 1000) : null; return { marks: e?.marks || NONE, lines: [...(e?.lines || []), ...alertLines(c)] }; } : undefined} onEma={() => toggleEma(setTags)} grid={grid} setGrid={setGrid} mkt={fx ? "mt5" : mkt} watch={watch} tags={tags} active={active} aiFor={aiFor} drawFor={drawFor} onActive={onActiveCell} flowOn={flowOn} />
+            <div className={slim ? "mt-1" : "mt-2"}>
+              <div className={sideDraw ? "flex gap-0.5" : ""}>
+              {sideDraw && drawBar(true)}
+              <div className={sideDraw ? "min-w-0 flex-1" : ""}>
+              <ChartGrid fit={slim} full={full} extraFor={isOwner ? (c, t) => { const e = fx && eaOn ? eaOverlay(eaData, c, TF[t].ms / 1000) : null; return { marks: e?.marks || NONE, lines: [...(e?.lines || []), ...alertLines(c)] }; } : undefined} onEma={() => toggleEma(setTags)} grid={grid} setGrid={setGrid} mkt={fx ? "mt5" : mkt} watch={watch} tags={tags} active={active} aiFor={aiFor} drawFor={drawFor} onActive={onActiveCell} flowOn={flowOn} />
+              </div>
+              </div>
               <TagBar tags={tags} setTags={setTags} compact={grid.n >= 4 && !grid.labels} extra={<GridOptions grid={grid} setGrid={applyPreset} sym={sym} tf={tf} forex={fx} />} />
               {!fx && <FlowBar on={flowOn} setOn={setFlowOn} fut={flowFut} w={whale} grid={grid.n >= 4} />}
             </div>
@@ -604,14 +675,15 @@ export default function CoinMarket({ active = true, venue = "coin", embedded = f
               {/* 03/12: lỗi tải nến (mất mạng / Binance chặn) trước chỉ báo chữ đỏ, phải đổi mã rồi quay lại mới tải lại */}
               <button onClick={() => load(false)} disabled={loading} className="flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg bg-white px-3 text-[12.5px] font-bold text-rose-700 ring-1 ring-rose-200 disabled:opacity-50"><RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Thử lại</button></div>
           ) : (
-            <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : "relative mt-2"}>
+            <div className={full ? "relative mt-2 flex flex-col sm:min-h-0 sm:flex-1" : slim ? "relative mt-1" : "relative mt-2"}>
               {stale && loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-xl bg-white/70 text-[13px] font-bold text-slate-500 backdrop-blur-[1px]"><Loader2 size={16} className="animate-spin" /> Đang tải {sym} {TF[tf].label}…</div>}
-              <div ref={setChartBox} className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : "flex gap-1.5"}>
+              <div ref={setChartBox} className={full ? "flex gap-1.5 sm:min-h-0 sm:flex-1" : slim ? "flex gap-0.5" : "flex gap-1.5"}>
                 {sideDraw && drawBar(true)}
                 <div className={full ? "flex min-w-0 flex-1 flex-col sm:min-h-0" : "min-w-0 flex-1"}>
-                <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "h-full min-h-[calc(100dvh-250px)] w-full sm:min-h-[260px]" : embedded ? "h-[min(62dvh,520px)] w-full sm:h-[calc(100dvh-var(--chart-top,215px)-6px)] sm:min-h-[440px]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative w-full sm:min-h-0 sm:flex-1" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsOut toolsEl={toolsEl} />
+                <CandleChart onEma={() => toggleEma(setTags)} candles={data.ltf} e20={ta?.series.e20 || NONE} e50={ta?.series.e50 || NONE} events={ta?.series.events || NONE} marks={fx ? eaView?.marks || NONE : botMarks} lines={lines} precision={prec} fitKey={data.key} tags={tags} draw={drawFor({ sym, tf })} flow={flow} className={full ? "min-h-[calc(100dvh-250px)] w-full flex-1 sm:min-h-[260px]" : embedded ? "h-[calc(100dvh-var(--chart-top,150px)-92px-env(safe-area-inset-bottom,0px))] min-h-[320px] w-full sm:h-[calc(100dvh-var(--chart-top,215px)-33px)] sm:min-h-[420px] sm:max-lg:h-[calc(100dvh-var(--chart-top,215px)-110px)]" : "h-[min(62dvh,520px)] w-full sm:h-[560px]"} wrapClass={full ? "relative flex w-full flex-col sm:min-h-0 sm:flex-1" : embedded ? "relative w-full" : "relative -mx-3 w-[calc(100%+1.5rem)] sm:mx-0 sm:w-full"} lean={slim} resizeKey={full ? undefined : "main"} panDefault={full} onOlder={loadOlder} toolsEl={toolsEl} apiRef={chartApi} keys title={`${fx ? sym : `${sym}/USDT`} · ${TF[tf].label}`} footer={<RangeBar fx={fx} on={range?.label} onRange={goRange} onDate={goDate} />} />
                 </div>
               </div>
+              {slim && phone && isOwner && <div className="mt-2">{drawBar(false)}</div>}
               <LayerFold legend={<>
                   {eaView && eaView.marks.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh EA L/S · ● thoát ±R{eaView.stat.open > 0 && <> · <span className="text-indigo-500">━</span> EA đang mở</>}</span>}
                   {botList.length > 0 && <span><span className="text-emerald-500">▲</span><span className="text-rose-500">▼</span> lệnh bot L/S · ● thoát ±R{botStat.open > 0 && <> · <span className="text-indigo-500">━</span> Bot vào</>}</span>}

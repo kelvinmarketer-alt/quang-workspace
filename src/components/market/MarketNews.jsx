@@ -31,7 +31,7 @@ function useNow(ms = 30e3) {
 }
 
 // Dải nhỏ trên biểu đồ: sự kiện ảnh hưởng CAO kế tiếp (trong 24 giờ) của đồng tiền liên quan mã đang xem
-export function NextEvent({ v, sym }) {
+export function NextEvent({ v, sym }) { // nằm trong cột phải hẹp nên chữ được xuống dòng
   const { data } = useFeed("lich");
   const now = useNow();
   const cur = symCurrencies(v, sym);
@@ -39,12 +39,11 @@ export function NextEvent({ v, sym }) {
   if (!e) return null;
   const live = e.at <= now;
   return (
-    <div title="Giá thường giật mạnh lúc ra tin — nới cắt lỗ hoặc đứng ngoài" className={`mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl px-3 py-1.5 text-[12.5px] sm:mb-1.5 sm:flex-nowrap sm:py-1 sm:text-[12px] ${live ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`} role="status">
+    <div title="Giá thường giật mạnh lúc ra tin — nới cắt lỗ hoặc đứng ngoài" className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl px-3 py-1.5 text-[12px] ${live ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`} role="status">
       <CalendarClock size={14} className="shrink-0" />
       <b>{live ? "Đang ra tin:" : "Sắp tới:"}</b>
-      <span className="min-w-0 sm:truncate">{e.t} <span className="opacity-70">({e.cur}{CUR_VI[e.cur] ? ` · ${CUR_VI[e.cur]}` : ""})</span></span>
+      <span className="min-w-0">{e.t} <span className="opacity-70">({e.cur}{CUR_VI[e.cur] ? ` · ${CUR_VI[e.cur]}` : ""})</span></span>
       <span className="shrink-0 font-bold tabular-nums">{live ? `lúc ${hhmm(e.at)}` : `còn ${left(e.at - now)} · ${hhmm(e.at)}`}</span>
-      <span className="min-w-0 truncate opacity-70 max-sm:hidden">— giá thường giật mạnh, nới cắt lỗ hoặc đứng ngoài</span>
     </div>
   );
 }

@@ -15,9 +15,11 @@ const tone = (v) => (v == null ? "text-slate-400" : v > 0 ? "text-emerald-600" :
 const Badge = ({ v }) => <span className={`shrink-0 rounded px-1 py-px text-[9.5px] font-extrabold ${v === "forex" ? "bg-indigo-50 text-indigo-600" : "bg-amber-50 text-amber-600"}`}>{v === "forex" ? "FOREX" : "COIN"}</span>;
 const Mark = ({ v, sym }) => <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold ${v === "forex" ? "bg-indigo-100 text-indigo-700" : "bg-amber-100 text-amber-700"}`}>{sym.slice(0, v === "forex" ? 2 : 1)}</span>;
 
-function SymSearch({ coins, fxList, watched, onChoose, canFx }) {
-  const [q, setQ] = useState("");
-  const [open, setOpen] = useState(false);
+// inline = dùng trong hộp tìm nhanh (gõ phím bất kỳ): danh sách nằm ngay dưới ô, chọn xong / Esc thì đóng hộp
+export function SymSearch({ coins, fxList, watched, onChoose, canFx, initial = "", inline = false, onClose }) {
+  const [q, setQ] = useState(initial);
+  const [open, setOpen] = useState(inline);
+  const id = inline ? "mkt-quick" : "mkt-search";
   const [hi, setHi] = useState(0);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -31,14 +33,15 @@ function SymSearch({ coins, fxList, watched, onChoose, canFx }) {
   }, []);
   const choose = async (it) => {
     setErr("");
-    if (it) { onChoose(it.v, it.sym); setQ(""); setOpen(false); return; }
+    const done = (v, x) => { onChoose(v, x); setQ(""); setOpen(false); onClose?.(); };
+    if (it) { done(it.v, it.sym); return; }
     // gõ mã không có trong gợi ý + Enter → hỏi sàn (coin: Spot; forex: cầu nối MT5)
     const x = q.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/USDT$/, "");
     if (!x || busy) return;
     setBusy(true);
     try {
-      if (await symbolExists(x, "spot")) { onChoose("coin", x); setQ(""); setOpen(false); }
-      else if (canFx && (await symbolExists(x, "mt5"))) { onChoose("forex", x); setQ(""); setOpen(false); }
+      if (await symbolExists(x, "spot")) done("coin", x);
+      else if (canFx && (await symbolExists(x, "mt5"))) done("forex", x);
       else setErr(`Không tìm thấy mã ${x} trên Binance${canFx ? " lẫn MT5" : ""}`);
     } catch (e) { setErr(e.message || "Không kiểm tra được mã — thử lại"); }
     setBusy(false);
@@ -47,20 +50,20 @@ function SymSearch({ coins, fxList, watched, onChoose, canFx }) {
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, items.length - 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
     else if (e.key === "Enter") { e.preventDefault(); choose(items[hi] || null); }
-    else if (e.key === "Escape") { setOpen(false); e.currentTarget.blur(); }
+    else if (e.key === "Escape") { setOpen(false); e.currentTarget.blur(); onClose?.(); }
   };
   return (
     <div ref={box} className="relative z-30">{/* z-30: khung có hiệu ứng (transform) → ô gợi ý phải nổi trên danh sách bên dưới */}
       <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-2 focus-within:border-amber-400">
         <Search size={15} className="shrink-0 text-slate-400" />
-        <input id="mkt-search" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); setErr(""); }} onFocus={() => setOpen(true)} onKeyDown={onKey}
+        <input id={id} autoFocus={inline} value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); setErr(""); }} onFocus={() => setOpen(true)} onKeyDown={onKey}
           placeholder={canFx ? "Tìm mã: BTC, XAUUSD, EURUSD…" : "Tìm mã coin: BTC, SOL…"} autoComplete="off" spellCheck={false}
-          role="combobox" aria-expanded={open && items.length > 0} aria-controls="mkt-suggest" aria-label="Tìm mã"
+          role="combobox" aria-expanded={open && items.length > 0} aria-controls={`${id}-list`} aria-label="Tìm mã"
           className="w-full min-w-0 bg-transparent text-[13px] font-semibold uppercase outline-none placeholder:font-normal placeholder:normal-case placeholder:text-slate-400" />
         {busy ? <Loader2 size={14} className="shrink-0 animate-spin text-slate-400" /> : q && <button type="button" aria-label="Xoá ô tìm" onClick={() => { setQ(""); setErr(""); }} className="shrink-0 text-slate-400 hover:text-slate-600"><X size={14} /></button>}
       </label>
       {open && q && (
-        <div id="mkt-suggest" role="listbox" className="mkt-pop absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl shadow-xl">
+        <div id={`${id}-list`} role="listbox" className={inline ? "mt-1 overflow-hidden rounded-xl" : "mkt-pop absolute inset-x-0 top-full z-40 mt-1 overflow-hidden rounded-xl shadow-xl"}>
           {items.length ? items.map((it, i) => {
             const on = watched.has(`${it.v}:${it.sym}`);
             return (
@@ -87,10 +90,10 @@ function Row({ v, sym, q, on, onPick, onRemove }) {
   return (
     <div className={`group relative flex items-center rounded-lg ${on ? "bg-amber-50 ring-1 ring-amber-300" : "hover:bg-slate-50"}`}>
       <button type="button" onClick={() => onPick(v, sym)} aria-current={on ? "true" : undefined}
-        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] items-center gap-1.5 px-2 py-1.5 text-left text-[12.5px] tabular-nums">
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] items-center gap-1.5 px-2 py-1.5 text-left text-[12.5px] tabular-nums">
         <span className="flex min-w-0 items-center gap-1.5"><Mark v={v} sym={sym} /><b className="truncate text-slate-800">{sym}</b></span>
         <span className="truncate text-right font-semibold text-slate-700">{fmtP(q?.price, d)}</span>
-        <span className={`truncate text-right ${tone(q?.chg)}`}>{q?.chg == null ? "—" : `${sign(q.chg)}${fmtP(q.chg, d)}`}</span>
+        <span className={`truncate text-right xl:hidden ${tone(q?.chg)}`}>{q?.chg == null ? "—" : `${sign(q.chg)}${fmtP(q.chg, d)}`}</span>
         <span className={`truncate text-right font-bold ${tone(q?.pct)}`}>{q?.pct == null ? "—" : `${sign(q.pct)}${fmtNum(q.pct, 2, 2)}%`}</span>
       </button>
       {onRemove && <button type="button" aria-label={`Bỏ ${sym} khỏi danh sách`} title="Bỏ khỏi danh sách" onClick={() => onRemove(sym)}
@@ -158,8 +161,8 @@ export default function MarketWatch({ sel, onPick, coinWatch, fxWatch, coinExtra
         <button type="button" onClick={() => setFull((x) => !x)} aria-expanded={full} className="mt-1 w-full rounded-lg py-1.5 text-[12px] font-bold text-indigo-600">{full ? "Thu gọn bảng giá" : "Xem bảng giá đầy đủ"}</button>
       </div>
       <div className={full ? "" : "hidden sm:block"}>
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] gap-1.5 border-b border-slate-100 px-2 pb-1 text-[10.5px] font-bold text-slate-400">
-          <span>Mã</span><span className="text-right">Giá</span><span className="text-right">Th.đổi</span><span className="text-right">%</span>
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.8fr)] gap-1.5 border-b border-slate-100 px-2 pb-1 text-[10.5px] font-bold text-slate-400">
+          <span>Mã</span><span className="text-right">Giá</span><span className="text-right xl:hidden">Th.đổi</span><span className="text-right">%</span>
         </div>
         <div className="sm:max-h-[28vh] sm:overflow-y-auto sm:overscroll-contain xl:max-h-[46vh]">
           <Head>Coin · Binance</Head>

@@ -20,6 +20,8 @@ import { generateCalendarEvents } from "../lib/events.js";
 import { pushSupported, permission, enablePush, isSubscribed } from "../lib/push.js";
 import { todayISO, fmtDateVI } from "../lib/format.js";
 import { useOwnerUi } from "../lib/ownerUi.js";
+import { HeadSlotContext } from "../lib/headSlot.js";
+import { createPortal } from "react-dom";
 import { OFFICE_URL, officeHref, useOfficeNotifications, useOfficeAccess, officeAgo } from "../lib/office.js";
 import { MeasureList } from "./MeasureAlerts.jsx";
 
@@ -342,18 +344,21 @@ function ThemeButton() {
 }
 
 // Nút giả ô tìm kiếm → mở CommandPalette (Ctrl/Cmd+K, "/")
-function SearchButton({ onOpen }) {
+function SearchButton({ onOpen, compact = false }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={`Tìm mọi thứ… ${KBD_HINT}`}
-      className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-sm text-slate-400 transition hover:border-indigo-200 hover:text-slate-600 sm:px-3"
+      title={compact ? `Tìm mọi thứ… ${KBD_HINT}` : undefined}
+      className={`flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 text-sm text-slate-400 transition hover:border-indigo-200 hover:text-slate-600 ${compact ? "" : "sm:px-3"}`}
     >
-      <Search size={18} className="text-slate-500 sm:hidden" />
-      <Search size={16} className="hidden sm:block" />
-      <span className="hidden w-32 text-left sm:inline">Tìm mọi thứ…</span>
-      <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-slate-400 md:inline">{KBD_HINT}</kbd>
+      <Search size={18} className={`text-slate-500 ${compact ? "" : "sm:hidden"}`} />
+      {!compact && (<>
+        <Search size={16} className="hidden sm:block" />
+        <span className="hidden w-32 text-left sm:inline">Tìm mọi thứ…</span>
+        <kbd className="hidden rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-[10px] font-bold text-slate-400 md:inline">{KBD_HINT}</kbd>
+      </>)}
     </button>
   );
 }
@@ -629,6 +634,7 @@ export default function Layout({ children }) {
   const me = useAuth()?.user?.email || ""; // 03/12: chữ đầu email người đang đăng nhập (thành viên không còn thấy chữ "Q" của chủ)
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [headSlot, setHeadSlot] = useState(null); // trang cần trọn chiều cao (Thị trường) → bỏ thanh tiêu đề, nút chuyển vào thẻ của trang
   const [pins, togglePin] = useNavPins();
   // Thu gọn menu trái (máy tính): chỉ còn biểu tượng → nội dung (biểu đồ Coin…) rộng hơn; nhớ theo máy
   // 31/10 (giao diện bento): mặc định thanh icon tối; ai đã chủ động mở rộng ("0") thì giữ
@@ -716,8 +722,17 @@ export default function Layout({ children }) {
       )}
 
       {/* Main */}
-      <div className={`pb-20 transition-[padding] duration-200 lg:pb-0 ${mini ? "lg:pl-[92px]" : "lg:pl-64"}`}>
-        <header className="no-print sticky top-0 z-20 border-b border-white/50 bg-white/55 backdrop-blur-xl">
+      <div className={`pb-20 transition-[padding] duration-200 lg:pb-0 ${mini ? (headSlot ? "lg:pl-[84px]" : "lg:pl-[92px]") : "lg:pl-64"}`}>
+        {headSlot ? createPortal(<>
+          <UpdatePill />
+          <SyncBadge />
+          <SearchButton compact onOpen={() => setPaletteOpen(true)} />
+          <span className="max-sm:hidden"><ThemeButton /></span>
+          <Notifications />
+          <div title={me || undefined} aria-label={me ? `Đang đăng nhập: ${me}` : undefined} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-indigo-600 text-sm font-bold uppercase text-white max-xl:hidden">
+            {(me || "Q").charAt(0)}
+          </div>
+        </>, headSlot) : <header className="no-print sticky top-0 z-20 border-b border-white/50 bg-white/55 backdrop-blur-xl">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
             <button onClick={() => setOpen(true)} aria-label="Mở menu" className="rounded-lg p-2 text-slate-600 hover:bg-white lg:hidden">
               <Menu size={20} />
@@ -734,9 +749,11 @@ export default function Layout({ children }) {
               </div>
             </div>
           </div>
-        </header>
+        </header>}
 
-        <main className="qws-full w-full"><PushPrompt /><Suspense fallback={null}><OpenElsewhere /></Suspense><HubTabs items={navItems} />{children}</main>
+        <HeadSlotContext.Provider value={setHeadSlot}>
+          <main className="qws-full w-full"><PushPrompt /><Suspense fallback={null}><OpenElsewhere /></Suspense><HubTabs items={navItems} />{children}</main>
+        </HeadSlotContext.Provider>
       </div>
       <BottomBar items={navItems} onMenu={() => setOpen(true)} />
       <Suspense fallback={null}><PomodoroPill /><CommandPalette open={paletteOpen} setOpen={setPaletteOpen} navItems={navItems} menuItems={paletteMenu} hubLabel={paletteHub} /><IcalSync /></Suspense>

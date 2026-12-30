@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Play, Pause, StepForward, FastForward, X, Shuffle, Save, Loader2, AlertTriangle, RotateCcw, Crosshair, Trash2 } from "lucide-react";
 import { CandleChart, precisionOf, px } from "./CoinCharts.jsx";
-import { TF, fetchKlines, ema, atr } from "../lib/ta.js";
+import { CHART_TF as TF, fetchKlines, ema, atr } from "../lib/ta.js"; // đủ mọi khung biểu đồ: dùng bảng 5 khung của bot thì đang xem 30m / 2H mà bấm Backtest là sập trang
 import * as R from "../lib/replay.js";
 import { fmtNum } from "../lib/format.js";
 import { fxDigits } from "../lib/mt5Source.js";

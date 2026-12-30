@@ -88,6 +88,12 @@ export async function fetchOlder(symbol, interval, firstTime, opts = {}) {
   const got = await fetchKlines(symbol, interval, FIRST_BARS, { ...opts, endTime: firstTime * 1000 - 1 });
   return got.filter((b) => b.time < firstTime);
 }
+// Ghép nến cũ vào đầu: chỉ lấy nến thật sự cũ hơn. Máy chậm có thể nhận cùng một đợt 2 lần → trùng giờ là biểu đồ sập
+export function prependOlder(older, list) {
+  if (!list?.length) return list;
+  const add = older.filter((b) => b.time < list[0].time);
+  return add.length ? [...add, ...list] : list;
+}
 // Làm mới REST mỗi phút: giữ phần nến cũ đã tải thêm (không cắt về 1000 nến)
 export function keepHistory(prev, fresh) {
   if (!prev?.length || !fresh?.length) return fresh;
@@ -133,12 +139,12 @@ export function rsi(closes, p = 14) {
   return out;
 }
 
-export function macd(closes) {
-  const e12 = ema(closes, 12), e26 = ema(closes, 26);
+export function macd(closes, fast = 12, slow = 26, signal = 9) {
+  const e12 = ema(closes, fast), e26 = ema(closes, slow);
   const line = closes.map((_, i) => (e12[i] != null && e26[i] != null ? e12[i] - e26[i] : null));
   const start = line.findIndex((v) => v != null);
   const sig = new Array(closes.length).fill(null);
-  if (start >= 0) { const s = ema(line.slice(start), 9); s.forEach((v, j) => (sig[start + j] = v)); }
+  if (start >= 0) { const s = ema(line.slice(start), signal); s.forEach((v, j) => (sig[start + j] = v)); }
   return { line, signal: sig, hist: line.map((v, i) => (v != null && sig[i] != null ? v - sig[i] : null)) };
 }
 
