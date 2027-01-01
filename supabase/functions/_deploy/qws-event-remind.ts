@@ -227,10 +227,25 @@ function normEvent(f) {
     return { ...f, calendar: "duong", day: n(f.solarDay), month: n(f.solarMonth), repeat: "year", category: f.type === "birthday" ? "sinh nhật" : "giỗ", remindBefore: [7, 3, 1, 0], baseYear: null };
   return { ...f, calendar: "am", day: n(f.day), month: n(f.month), repeat: "year", category: "giỗ", remindBefore: [7, 3, 1, 0], baseYear: null };
 }
+function startDate(ev) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ev?.start || ""));
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : null;
+}
 function occurrencesInRange(ev, from, to) {
   const out = [];
   const ok = (dt) => dt && dt >= from && dt <= to;
-  if (ev.repeat === "month") {
+  if (ev.repeat === "2week") {
+    const s = startDate(ev);
+    if (!s) return out;
+    const skip = Math.max(0, Math.ceil(Math.round((dayOnly(from) - s) / 864e5) / 14));
+    for (let k = skip; ; k++) {
+      const dt = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 14 * k);
+      if (dt > to) break;
+      if (ok(dt)) out.push(dt);
+    }
+  } else if (ev.repeat === "month") {
     if (ev.calendar === "duong") {
       let cur = new Date(from.getFullYear(), from.getMonth(), 1);
       while (cur <= to) {
@@ -312,7 +327,7 @@ function upcomingEvents(familyEvents = [], fromDate = /* @__PURE__ */ new Date()
       daysUntil,
       done,
       manualDone: ev.done === true,
-      years: ev.baseYear && ev.repeat !== "once" && ev.repeat !== "quarter" ? occ.getFullYear() - ev.baseYear : null,
+      years: ev.baseYear && !["once", "quarter", "2week"].includes(ev.repeat) ? occ.getFullYear() - ev.baseYear : null,
       note: ev.note || "",
       remindBefore: remind,
       willRemind: !done && remind.includes(daysUntil),

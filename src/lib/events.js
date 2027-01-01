@@ -68,11 +68,29 @@ export function normEvent(f) {
   return { ...f, calendar: "am", day: n(f.day), month: n(f.month), repeat: "year", category: "giỗ", remindBefore: [7, 3, 1, 0], baseYear: null };
 }
 
+// "2 tuần / lần" (01/01/2027): tính từ NGÀY BẮT ĐẦU dương lịch (ev.start "YYYY-MM-DD"), cứ 14 ngày một lần
+export function startDate(ev) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ev?.start || ""));
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : null; // ngày không có thật (31/02) → bỏ
+}
+
 // Mọi lần xuất hiện (Date) của 1 sự kiện đã chuẩn hoá trong [from, to]
 function occurrencesInRange(ev, from, to) {
   const out = [];
   const ok = (dt) => dt && dt >= from && dt <= to;
-  if (ev.repeat === "month") {
+  if (ev.repeat === "2week") {
+    const s = startDate(ev);
+    if (!s) return out;
+    // nhảy thẳng tới lần đầu tiên ≥ from (không đếm lùi trước ngày bắt đầu)
+    const skip = Math.max(0, Math.ceil(Math.round((dayOnly(from) - s) / 86400000) / 14));
+    for (let k = skip; ; k++) {
+      const dt = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 14 * k);
+      if (dt > to) break;
+      if (ok(dt)) out.push(dt);
+    }
+  } else if (ev.repeat === "month") {
     if (ev.calendar === "duong") {
       let cur = new Date(from.getFullYear(), from.getMonth(), 1);
       while (cur <= to) {
@@ -182,7 +200,7 @@ export function upcomingEvents(familyEvents = [], fromDate = new Date(), days = 
       daysUntil,
       done,
       manualDone: ev.done === true,
-      years: ev.baseYear && ev.repeat !== "once" && ev.repeat !== "quarter" ? occ.getFullYear() - ev.baseYear : null,
+      years: ev.baseYear && !["once", "quarter", "2week"].includes(ev.repeat) ? occ.getFullYear() - ev.baseYear : null,
       note: ev.note || "",
       remindBefore: remind,
       willRemind: !done && remind.includes(daysUntil),
@@ -214,6 +232,7 @@ export function csvSplit(line, sep = String(line).includes("\t") ? "\t" : ",") {
 // Hằng năm / Một lần BẮT BUỘC có tháng (không có tháng thì lịch âm/dương tính ra ngày sai).
 export function validateEvent(ev) {
   if (!String(ev?.title || "").trim()) return "Thiếu tên sự kiện";
+  if (ev.repeat === "2week") return startDate(ev) ? null : "Sự kiện 2 tuần/lần cần có ngày bắt đầu";
   const day = Number(ev.day), month = Number(ev.month);
   const maxDay = ev.calendar === "am" ? 30 : 31;
   if (!Number.isInteger(day) || day < 1 || day > maxDay) return `Ngày phải từ 1 đến ${maxDay}`;
@@ -236,7 +255,7 @@ export function parseEventsCSVDetailed(text) {
   // bỏ dòng tiêu đề nếu có
   if (rows[0] && /tên/i.test(rows[0][1] || "") && /bật/i.test(rows[0][0] || "")) rows.shift();
   const catMap = { "lễ": "lễ", "le": "lễ", "giỗ": "giỗ", "gio": "giỗ", "sinh nhật": "sinh nhật", "sinh nhat": "sinh nhật", "kỷ niệm": "kỷ niệm", "ky niem": "kỷ niệm", "khác": "khác", "khac": "khác" };
-  const repMap = { "hằng năm": "year", "hang nam": "year", "hằng tháng": "month", "hang thang": "month", "hằng quý": "quarter", "hang quy": "quarter", "3 tháng": "quarter", "3 thang": "quarter", "một lần": "once", "mot lan": "once" };
+  const repMap = { "hằng năm": "year", "hang nam": "year", "hằng tháng": "month", "hang thang": "month", "hằng quý": "quarter", "hang quy": "quarter", "3 tháng": "quarter", "3 thang": "quarter", "2 tuần": "2week", "2 tuan": "2week", "một lần": "once", "mot lan": "once" };
   const out = [];
   for (const r of rows) {
     const on = (r[0] || "").trim().toUpperCase();
@@ -252,6 +271,10 @@ export function parseEventsCSVDetailed(text) {
     const remindBefore = parseRemind(r[8]);
     const note = (r[9] || "").trim();
     const ev = { title, category: cat, calendar, day, month: repeat === "month" ? 0 : month, repeat, baseYear, remindBefore, note };
+    if (repeat === "2week") { // Ngày/Tháng/Năm gốc = lần đầu tiên (dương lịch)
+      const p2 = (n) => String(n).padStart(2, "0");
+      Object.assign(ev, { calendar: "duong", baseYear: null, start: `${baseYear || new Date().getFullYear()}-${p2(month)}-${p2(day)}` });
+    }
     const err = validateEvent(ev);
     if (err) { skipped.push({ title, reason: err }); continue; }
     out.push(ev);

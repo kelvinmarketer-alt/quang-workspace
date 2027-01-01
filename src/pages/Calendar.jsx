@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Trash2, X, Cake, Flame, Heart, Sparkle
 import { Card, Badge } from "../components/ui.jsx";
 import { useData } from "../lib/store.jsx";
 import { solarToLunar, canChiDay, canChiYear } from "../lib/lunar.js";
-import { generateCalendarEvents, upcomingEvents, parseEventsCSVDetailed, normEvent, validateEvent } from "../lib/events.js";
+import { generateCalendarEvents, upcomingEvents, parseEventsCSVDetailed, normEvent, validateEvent, startDate } from "../lib/events.js";
 import { MY_EVENTS } from "../data/myEvents.js";
 import { projectedOccurrences } from "../lib/taskRepeat.js";
 import { ask, guardClose, markDirty } from "../components/ConfirmDialog.jsx";
@@ -23,6 +23,8 @@ const CATS = {
 };
 const CAT_KEYS = ["giỗ", "sinh nhật", "kỷ niệm", "lễ", "khác"];
 const inputCls = "w-full rounded-xl border border-slate-200 px-3 py-2 text-sm";
+const WEEKDAY_VN = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+const ddmm = (d) => `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
 
 function isoOf(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -39,6 +41,19 @@ function EventModal({ initial, onClose, onSave }) {
   const set = (k, v) => { setErr(""); setF((p) => ({ ...p, [k]: v })); };
   const editing = !!initial?.id;
   const monthly = f.repeat === "month";
+  const biweekly = f.repeat === "2week"; // 2 tuần/lần: chỉ cần 1 ngày bắt đầu (dương lịch)
+  const first = startDate(f);
+  const setRepeat = (v) => {
+    setErr("");
+    setF((p) => {
+      const next = { ...p, repeat: v };
+      if (v === "2week" && !p.start) next.start = isoOf(new Date());
+      // sự kiện mới: lặp 2 tuần thì nhắc 7-3 ngày trước là quá dày → mặc định trước 1 ngày + đúng hôm đó
+      if (!editing && v === "2week" && p.remindBefore === "7,3,1,0") next.remindBefore = "1,0";
+      if (!editing && v !== "2week" && p.repeat === "2week" && p.remindBefore === "1,0") next.remindBefore = "7,3,1,0";
+      return next;
+    });
+  };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" onInputCapture={markDirty}>
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={guardClose(onClose)} />
@@ -60,6 +75,10 @@ function EventModal({ initial, onClose, onSave }) {
         </div>
 
         <div className="mb-3 grid grid-cols-2 gap-3">
+          {biweekly ? (
+            <label className="text-sm"><span className="mb-1 block font-semibold text-slate-600">Ngày bắt đầu</span>
+              <input type="date" value={f.start || ""} onChange={(e) => set("start", e.target.value)} className={inputCls} /></label>
+          ) : (
           <div><span className="mb-1 block text-sm font-semibold text-slate-600">Lịch</span>
             <div className="flex gap-1.5">
               {[["am", "Âm"], ["duong", "Dương"]].map(([v, l]) => (
@@ -67,21 +86,24 @@ function EventModal({ initial, onClose, onSave }) {
               ))}
             </div>
           </div>
+          )}
           <div><span className="mb-1 block text-sm font-semibold text-slate-600">Lặp</span>
-            <select value={f.repeat} onChange={(e) => set("repeat", e.target.value)} className={inputCls}>
-              <option value="year">Hằng năm</option><option value="quarter">3 tháng / lần</option><option value="month">Hằng tháng</option><option value="once">Một lần</option>
+            <select value={f.repeat} onChange={(e) => setRepeat(e.target.value)} aria-label="Lặp" className={inputCls}>
+              <option value="year">Hằng năm</option><option value="quarter">3 tháng / lần</option><option value="month">Hằng tháng</option><option value="2week">2 tuần / lần</option><option value="once">Một lần</option>
             </select>
           </div>
         </div>
 
-        <div className="mb-3 grid grid-cols-3 gap-3">
+        {biweekly && first && <p className="-mt-1.5 mb-3 text-xs font-semibold text-slate-500">{WEEKDAY_VN[first.getDay()]}, 2 tuần một lần. Lần sau: {ddmm(new Date(first.getFullYear(), first.getMonth(), first.getDate() + 14))}</p>}
+
+        {!biweekly && <div className="mb-3 grid grid-cols-3 gap-3">
           <label className="text-sm"><span className="mb-1 block font-semibold text-slate-600">Ngày</span>
             <input type="number" min="1" max="31" value={f.day} onChange={(e) => set("day", e.target.value)} className={inputCls} /></label>
           <label className={`text-sm ${monthly ? "opacity-40" : ""}`}><span className="mb-1 block font-semibold text-slate-600">{f.repeat === "quarter" ? "Tháng đầu" : "Tháng"}</span>
             <input type="number" min="1" max="12" value={f.month} onChange={(e) => set("month", e.target.value)} disabled={monthly} className={inputCls} placeholder={monthly ? "mọi tháng" : f.repeat === "quarter" ? "tháng đầu" : ""} /></label>
           <label className="text-sm"><span className="mb-1 block font-semibold text-slate-600">Năm gốc</span>
             <input type="number" value={f.baseYear} onChange={(e) => set("baseYear", e.target.value)} className={inputCls} placeholder="vd 1992" /></label>
-        </div>
+        </div>}
 
         <label className="mb-3 block text-sm"><span className="mb-1 block font-semibold text-slate-600">Nhắc trước (số ngày, cách nhau dấu phẩy)</span>
           <input value={f.remindBefore} onChange={(e) => set("remindBefore", e.target.value)} className={inputCls} placeholder="7,3,1,0" /></label>
@@ -96,7 +118,9 @@ function EventModal({ initial, onClose, onSave }) {
             baseYear: Number(f.baseYear) || null,
             remindBefore: String(f.remindBefore).split(/[,;\s]+/).map((x) => parseInt(x, 10)).filter((n) => !isNaN(n)),
             note: f.note.trim(),
+            start: null,
           };
+          if (biweekly) Object.assign(ev, { start: f.start || null, calendar: "duong", day: first?.getDate() || 0, month: first ? first.getMonth() + 1 : 0, baseYear: null });
           const bad = validateEvent(ev); // hằng năm / một lần phải có tháng; ngày trong 1–31 (âm 1–30)
           if (bad) { setErr(bad); return; }
           onSave(ev);
